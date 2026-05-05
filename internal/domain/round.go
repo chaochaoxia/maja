@@ -10,6 +10,7 @@ const (
     RoundPhaseFinished   RoundPhase = "finished"
 )
 
+// RoundState 表示一小局的内存态运行状态。
 type RoundState struct {
     RoundIndex           int
     DealerSeatIndex      int
@@ -25,6 +26,7 @@ type RoundState struct {
     Finished             bool
 }
 
+// NewRound 创建一局新的牌局状态，并默认停留在发牌阶段。
 func NewRound(roundIndex int, dealerSeatIndex int) *RoundState {
     return &RoundState{
         RoundIndex:           roundIndex,

@@ -8,20 +8,22 @@ const (
     RoomStatusFinished RoomStatus = "finished"
 )
 
+// Seat 表示房间中的一个座位状态。
 type Seat struct {
-    SeatIndex int
-    PlayerID  string
-    Nickname  string
-    Online    bool
-    Owner     bool
+    SeatIndex int    `json:"seatIndex"`
+    PlayerID  string `json:"playerId"`
+    Nickname  string `json:"nickname"`
+    Online    bool   `json:"online"`
+    Owner     bool   `json:"owner"`
 }
 
+// Room 表示房间的对外可见基础信息。
 type Room struct {
-    ID            string
-    RoomCode      string
-    OwnerPlayerID string
-    TotalRounds   int
-    CurrentRound  int
-    Status        RoomStatus
-    Seats         [4]Seat
+    ID            string     `json:"id"`
+    RoomCode      string     `json:"roomCode"`
+    OwnerPlayerID string     `json:"ownerPlayerId"`
+    TotalRounds   int        `json:"totalRounds"`
+    CurrentRound  int        `json:"currentRound"`
+    Status        RoomStatus `json:"status"`
+    Seats         [4]Seat    `json:"seats"`
 }
