@@ -1,0 +1,188 @@
+.table-page {
+  align-items: stretch;
+}
+
+.table-shell {
+  width: 100%;
+  max-width: 1400px;
+  border-radius: 28px;
+  padding: 24px;
+  display: grid;
+  gap: 20px;
+}
+
+.table-header {
+  padding: 6px 8px 18px;
+  border-bottom: 1px solid rgba(212, 168, 92, 0.18);
+}
+
+.table-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr 220px;
+  grid-template-rows: auto 1fr;
+  gap: 18px;
+  align-items: center;
+}
+
+.top-slot {
+  grid-column: 2;
+}
+
+.left-slot {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.center-slot {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.right-slot {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.player-edge {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.player-edge.active {
+  box-shadow: 0 0 0 1px rgba(240, 201, 130, 0.65), 0 0 24px rgba(240, 201, 130, 0.28);
+}
+
+.player-name,
+.player-score {
+  margin: 0;
+}
+
+.center-desk {
+  background: radial-gradient(circle at center, rgba(28, 79, 63, 0.96), var(--table-deep));
+  border: 1px solid rgba(212, 168, 92, 0.24);
+  border-radius: 32px;
+  min-height: 420px;
+  padding: 20px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 18px;
+}
+
+.desk-middle {
+  display: grid;
+  grid-template-columns: 1fr 180px 1fr;
+  gap: 18px;
+  align-items: center;
+}
+
+.desk-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.tile-chip {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.mahjong-tile {
+  display: inline-flex;
+  width: 52px;
+  height: 76px;
+  align-items: center;
+  justify-content: center;
+}
+
+.mahjong-tile.compact {
+  width: 38px;
+  height: 56px;
+}
+
+.mahjong-tile-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.28));
+  user-select: none;
+  pointer-events: none;
+}
+
+.mahjong-tile-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5a4830;
+  font-weight: 700;
+}
+
+.desk-event {
+  text-align: center;
+  color: var(--accent-strong);
+  font-size: 18px;
+}
+
+.self-zone {
+  display: grid;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.hand-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tile-chip.latest-draw {
+  margin-left: 18px;
+  box-shadow: 0 0 0 1px rgba(212, 168, 92, 0.7);
+}
+
+.action-bar {
+  display: flex;
+  gap: 12px;
+}
+
+.action-bar button {
+  min-width: 88px;
+  background: rgba(212, 168, 92, 0.14);
+  color: var(--ink);
+  border: 1px solid rgba(212, 168, 92, 0.28);
+}
+
+.result-modal,
+.match-summary {
+  width: 420px;
+}
+
+.result-grid,
+.result-row {
+  display: grid;
+  gap: 10px;
+}
+
+.result-row {
+  grid-template-columns: 1fr auto;
+}
+
+.match-summary ol {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 12px;
+}
+
+.match-summary li {
+  display: grid;
+  gap: 4px;
+}
