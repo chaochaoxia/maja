@@ -3,27 +3,39 @@ package domain
 type RoomStatus string
 
 const (
-    RoomStatusWaiting  RoomStatus = "waiting"
-    RoomStatusPlaying  RoomStatus = "playing"
-    RoomStatusFinished RoomStatus = "finished"
+	RoomStatusWaiting  RoomStatus = "waiting"
+	RoomStatusPlaying  RoomStatus = "playing"
+	RoomStatusFinished RoomStatus = "finished"
 )
 
 // Seat 表示房间中的一个座位状态。
 type Seat struct {
-    SeatIndex int    `json:"seatIndex"`
-    PlayerID  string `json:"playerId"`
-    Nickname  string `json:"nickname"`
-    Online    bool   `json:"online"`
-    Owner     bool   `json:"owner"`
+	// SeatIndex 表示该座位在房间内的固定位置索引。
+	SeatIndex int `json:"seatIndex"`
+	// PlayerID 表示当前占用该座位的玩家标识。
+	PlayerID string `json:"playerId"`
+	// Nickname 表示当前座位玩家的展示昵称。
+	Nickname string `json:"nickname"`
+	// Online 表示当前座位玩家是否在线。
+	Online bool `json:"online"`
+	// Owner 表示当前座位玩家是否为房主。
+	Owner bool `json:"owner"`
 }
 
 // Room 表示房间的对外可见基础信息。
 type Room struct {
-    ID            string     `json:"id"`
-    RoomCode      string     `json:"roomCode"`
-    OwnerPlayerID string     `json:"ownerPlayerId"`
-    TotalRounds   int        `json:"totalRounds"`
-    CurrentRound  int        `json:"currentRound"`
-    Status        RoomStatus `json:"status"`
-    Seats         [4]Seat    `json:"seats"`
+	// ID 表示房间在存储层中的唯一标识。
+	ID string `json:"id"`
+	// RoomCode 表示玩家用于加入房间的房间编码。
+	RoomCode string `json:"roomCode"`
+	// OwnerPlayerID 表示当前房主的玩家标识。
+	OwnerPlayerID string `json:"ownerPlayerId"`
+	// TotalRounds 表示整场预定要进行的总局数。
+	TotalRounds int `json:"totalRounds"`
+	// CurrentRound 表示当前进行到的小局序号。
+	CurrentRound int `json:"currentRound"`
+	// Status 表示房间当前所处的生命周期状态。
+	Status RoomStatus `json:"status"`
+	// Seats 表示房间内四个固定座位的占用情况。
+	Seats [4]Seat `json:"seats"`
 }

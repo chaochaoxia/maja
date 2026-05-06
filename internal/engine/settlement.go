@@ -2,19 +2,404 @@ package engine
 
 import "maja/internal/domain"
 
+// huSettlementInput 表示生成单局胡牌结算结果所需的最小输入。
+type huSettlementInput struct {
+	// winners 表示本次胡牌的获胜座位索引列表。
+	winners []int
+	// sourceSeat 表示本次胡牌的支付来源座位索引。
+	sourceSeat int
+	// winType 表示本次胡牌的结果类型。
+	winType string
+	// paymentType 表示本次胡牌采用的支付关系类型。
+	paymentType string
+	// winningTile 表示本次胡牌使用的目标牌张。
+	winningTile domain.Tile
+	// bonusTile 表示本次翻到的码牌。
+	bonusTile domain.Tile
+	// bonusFromWall 表示本次码牌是否来自牌墙翻码。
+	bonusFromWall bool
+	// multiplier 表示本次胡牌最终采用的倍数。
+	multiplier int
+	// multiplierReason 表示本次倍数生效的原因。
+	multiplierReason string
+}
+
 // settleSelfDraw 生成自摸胡的基础分数变化。
 func settleSelfDraw(winnerSeat int) *domain.RoundResult {
-    deltas := map[int]int{}
-    for seat := 0; seat < 4; seat++ {
-        if seat == winnerSeat {
-            deltas[seat] = 3
-            continue
-        }
-        deltas[seat] = -1
-    }
-    return &domain.RoundResult{
-        WinnerSeats: []int{winnerSeat},
-        WinType:     "self_draw_hu",
-        ScoreDeltas: deltas,
-    }
+	deltas := map[int]int{}
+	for seat := 0; seat < 4; seat++ {
+		if seat == winnerSeat {
+			deltas[seat] = 3
+			continue
+		}
+		deltas[seat] = -1
+	}
+	return &domain.RoundResult{
+		WinnerSeats: []int{winnerSeat},
+		WinType:     "self_draw_hu",
+		ScoreDeltas: deltas,
+	}
+}
+
+// bonusScore 返回单张码牌对应的码分，不含底分。
+func bonusScore(tile domain.Tile) int {
+	tileCode := string(tile)
+	if tileCode == "" {
+		return 0
+	}
+
+	switch tileCode {
+	case "东", "南", "西", "北", "中", "发", "白":
+		return 5
+	}
+
+	switch tileCode[0] {
+	case '1':
+		return 10
+	case '2', '3', '4', '5':
+		return 5
+	case '6', '7', '8', '9':
+		return int(tileCode[0] - '0')
+	default:
+		return 0
+	}
+}
+
+// buildHuResult 根据统一输入生成完整的胡牌结算结果。
+func buildHuResult(input huSettlementInput) *domain.RoundResult {
+	appliedMultiplier := input.multiplier
+	if appliedMultiplier < 1 {
+		appliedMultiplier = 1
+	}
+
+	bonusTile := input.bonusTile
+	bonusTileSource := "wall"
+	if bonusTile == "" || !input.bonusFromWall {
+		bonusTile = input.winningTile
+		bonusTileSource = "winning_tile"
+	}
+
+	baseScore := 1 + bonusScore(bonusTile)
+	huUnit := baseScore * appliedMultiplier
+	huDeltas := map[int]int{}
+
+	switch input.paymentType {
+	case "zimo":
+		for seat := 0; seat < 4; seat++ {
+			if containsSeat(input.winners, seat) {
+				continue
+			}
+			huDeltas[seat] -= huUnit
+		}
+		for _, winner := range input.winners {
+			huDeltas[winner] += huUnit * (4 - len(input.winners))
+		}
+	case "qiang_bugang":
+		for _, winner := range input.winners {
+			huDeltas[winner] += huUnit * 3
+			huDeltas[input.sourceSeat] -= huUnit * 3
+		}
+	default:
+		for _, winner := range input.winners {
+			huDeltas[winner] += huUnit
+			huDeltas[input.sourceSeat] -= huUnit
+		}
+	}
+
+	scoreDeltas := cloneDeltas(huDeltas)
+	return &domain.RoundResult{
+		WinnerSeats:             append([]int(nil), input.winners...),
+		WinType:                 input.winType,
+		SourceSeat:              input.sourceSeat,
+		ScoreDeltas:             scoreDeltas,
+		PaymentType:             input.paymentType,
+		BonusTile:               bonusTile,
+		BonusTileSource:         bonusTileSource,
+		BaseScore:               baseScore,
+		AppliedMultiplier:       appliedMultiplier,
+		AppliedMultiplierReason: input.multiplierReason,
+		HuScoreDeltas:           huDeltas,
+		GangScoreDeltas:         map[int]int{},
+		FollowDealerScoreDeltas: map[int]int{},
+	}
+}
+
+// resolveAppliedMultiplier 返回结合牌型与场景后的最终最高倍数。
+func resolveAppliedMultiplier(round *domain.RoundState, winners []int, winningTile domain.Tile, selfDraw bool, currentMultiplier int, currentReason string) (int, string) {
+	multiplier := currentMultiplier
+	reason := currentReason
+	for _, winner := range winners {
+		candidateMultiplier, candidateReason := resolveHuMultiplier(round, winner, winningTile, selfDraw)
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, candidateMultiplier, candidateReason)
+	}
+	return multiplier, reason
+}
+
+// resolveHuMultiplier 返回单个赢家命中的最高胡牌倍数与原因。
+func resolveHuMultiplier(round *domain.RoundState, seatIndex int, winningTile domain.Tile, selfDraw bool) (int, string) {
+	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
+		return 1, "normal"
+	}
+
+	hand := round.Hands[seatIndex]
+	allTiles := collectWinningTiles(hand, winningTile, selfDraw)
+	concealedTiles := collectWinningConcealedTiles(hand, winningTile, selfDraw)
+	multiplier := 1
+	reason := "normal"
+
+	if isTianHu(round, seatIndex, winningTile, selfDraw) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 10, "tian_hu")
+	}
+	if isDiHu(round, seatIndex, winningTile, selfDraw) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 10, "di_hu")
+	}
+	if isShiSanYao(hand, allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 13, "shisanyao")
+	}
+	if isSiXi(allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "si_xi")
+	}
+	if isSanYuan(allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "san_yuan")
+	}
+	if isQiXiaoDui(hand, allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "qi_xiao_dui")
+	}
+	if isHunYiSe(allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "hun_yi_se")
+	}
+	if isPengPengHu(hand, concealedTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "pengpenghu")
+	}
+	return multiplier, reason
+}
+
+// chooseHigherMultiplier 在两个倍数来源之间保留更高的一项。
+func chooseHigherMultiplier(currentMultiplier int, currentReason string, candidateMultiplier int, candidateReason string) (int, string) {
+	if currentMultiplier < 1 {
+		currentMultiplier = 1
+		if currentReason == "" {
+			currentReason = "normal"
+		}
+	}
+	if candidateMultiplier > currentMultiplier {
+		return candidateMultiplier, candidateReason
+	}
+	return currentMultiplier, currentReason
+}
+
+// collectWinningTiles 返回用于整体牌型判定的完整牌张列表。
+func collectWinningTiles(hand domain.HandState, winningTile domain.Tile, selfDraw bool) []domain.Tile {
+	tiles := make([]domain.Tile, 0, len(hand.ConcealedTiles)+len(hand.Melds)*3+1)
+	tiles = append(tiles, hand.ConcealedTiles...)
+	if !selfDraw && winningTile != "" {
+		tiles = append(tiles, winningTile)
+	}
+	for _, meld := range hand.Melds {
+		tiles = append(tiles, meld...)
+	}
+	return tiles
+}
+
+// collectWinningConcealedTiles 返回用于暗手部分判定的完整牌张列表。
+func collectWinningConcealedTiles(hand domain.HandState, winningTile domain.Tile, selfDraw bool) []domain.Tile {
+	tiles := append([]domain.Tile(nil), hand.ConcealedTiles...)
+	if !selfDraw && winningTile != "" {
+		tiles = append(tiles, winningTile)
+	}
+	return tiles
+}
+
+// isTianHu 返回当前赢家是否满足天胡条件。
+func isTianHu(round *domain.RoundState, seatIndex int, winningTile domain.Tile, selfDraw bool) bool {
+	if !selfDraw || seatIndex != round.DealerSeatIndex || hasAnyDiscard(round) {
+		return false
+	}
+	hand := round.Hands[seatIndex]
+	return len(hand.Melds) == 0 && len(hand.ConcealedTiles) == 14 && hand.LatestDraw == winningTile
+}
+
+// isDiHu 返回当前赢家是否满足地胡条件。
+func isDiHu(round *domain.RoundState, seatIndex int, winningTile domain.Tile, selfDraw bool) bool {
+	if !selfDraw || seatIndex == round.DealerSeatIndex || hasAnyDiscard(round) {
+		return false
+	}
+	hand := round.Hands[seatIndex]
+	return len(hand.Melds) == 0 && len(hand.ConcealedTiles) == 14 && hand.LatestDraw == winningTile
+}
+
+// hasAnyDiscard 返回当前牌局是否已经出现过弃牌。
+func hasAnyDiscard(round *domain.RoundState) bool {
+	for _, hand := range round.Hands {
+		if len(hand.DiscardedTiles) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// isShiSanYao 返回当前牌张是否满足十三幺。
+func isShiSanYao(hand domain.HandState, tiles []domain.Tile) bool {
+	if len(hand.Melds) > 0 || len(tiles) != 14 {
+		return false
+	}
+	required := map[domain.Tile]bool{
+		"1W": true,
+		"9W": true,
+		"1T": true,
+		"9T": true,
+		"1B": true,
+		"9B": true,
+		"东":  true,
+		"南":  true,
+		"西":  true,
+		"北":  true,
+		"中":  true,
+		"发":  true,
+		"白":  true,
+	}
+	counts := countTiles(tiles)
+	pairCount := 0
+	for tile, count := range counts {
+		if !required[tile] {
+			return false
+		}
+		switch count {
+		case 1:
+		case 2:
+			pairCount++
+		default:
+			return false
+		}
+	}
+	return len(counts) == len(required) && pairCount == 1
+}
+
+// isSiXi 返回当前牌张是否满足四喜牌型。
+func isSiXi(tiles []domain.Tile) bool {
+	counts := countTiles(tiles)
+	return counts["东"] >= 3 && counts["南"] >= 3 && counts["西"] >= 3 && counts["北"] >= 3
+}
+
+// isSanYuan 返回当前牌张是否满足三元牌型。
+func isSanYuan(tiles []domain.Tile) bool {
+	counts := countTiles(tiles)
+	return counts["中"] >= 3 && counts["发"] >= 3 && counts["白"] >= 3
+}
+
+// isQiXiaoDui 返回当前牌张是否满足七小对。
+func isQiXiaoDui(hand domain.HandState, tiles []domain.Tile) bool {
+	if len(hand.Melds) > 0 || len(tiles) != 14 {
+		return false
+	}
+	counts := countTiles(tiles)
+	if len(counts) != 7 {
+		return false
+	}
+	for _, count := range counts {
+		if count != 2 {
+			return false
+		}
+	}
+	return true
+}
+
+// isHunYiSe 返回当前牌张是否满足混一色。
+func isHunYiSe(tiles []domain.Tile) bool {
+	hasHonor := false
+	suit := byte(0)
+	for _, tile := range tiles {
+		if isHonorTile(tile) {
+			hasHonor = true
+			continue
+		}
+		tileSuit := suitedTileSuit(tile)
+		if tileSuit == 0 {
+			return false
+		}
+		if suit == 0 {
+			suit = tileSuit
+			continue
+		}
+		if suit != tileSuit {
+			return false
+		}
+	}
+	return hasHonor && suit != 0
+}
+
+// isPengPengHu 返回当前牌张是否满足碰碰胡。
+func isPengPengHu(hand domain.HandState, concealedTiles []domain.Tile) bool {
+	for _, meld := range hand.Melds {
+		if len(meld) != 3 && len(meld) != 4 {
+			return false
+		}
+		for i := 1; i < len(meld); i++ {
+			if meld[i] != meld[0] {
+				return false
+			}
+		}
+	}
+
+	counts := countTiles(concealedTiles)
+	pairCount := 0
+	for _, count := range counts {
+		remainder := count % 3
+		if remainder == 0 {
+			continue
+		}
+		if remainder == 2 {
+			pairCount++
+			continue
+		}
+		return false
+	}
+	return pairCount == 1
+}
+
+// countTiles 返回各牌张在列表中的出现次数。
+func countTiles(tiles []domain.Tile) map[domain.Tile]int {
+	counts := make(map[domain.Tile]int, len(tiles))
+	for _, tile := range tiles {
+		counts[tile]++
+	}
+	return counts
+}
+
+// isHonorTile 返回当前牌张是否为字牌。
+func isHonorTile(tile domain.Tile) bool {
+	switch tile {
+	case "东", "南", "西", "北", "中", "发", "白":
+		return true
+	default:
+		return false
+	}
+}
+
+// suitedTileSuit 返回数牌所属花色编码。
+func suitedTileSuit(tile domain.Tile) byte {
+	tileCode := string(tile)
+	if len(tileCode) < 2 || tileCode[0] < '1' || tileCode[0] > '9' {
+		return 0
+	}
+	return tileCode[1]
+}
+
+// containsSeat 返回目标座位是否位于给定座位列表中。
+func containsSeat(seats []int, target int) bool {
+	for _, seat := range seats {
+		if seat == target {
+			return true
+		}
+	}
+	return false
+}
+
+// cloneDeltas 返回一份分数变化映射的拷贝。
+func cloneDeltas(src map[int]int) map[int]int {
+	copied := make(map[int]int, len(src))
+	for seat, delta := range src {
+		copied[seat] = delta
+	}
+	return copied
 }

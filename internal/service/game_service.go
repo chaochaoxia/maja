@@ -20,3 +20,17 @@ func (s *GameService) ValidateReactionWindow(round *domain.RoundState, windowID 
     }
     return nil
 }
+
+// ValidateReactionCandidate 校验当前座位是否真的拥有该响应动作。
+func (s *GameService) ValidateReactionCandidate(round *domain.RoundState, seatIndex int, action domain.ActionType) error {
+    if round.ReactionWindow == nil {
+        return fmt.Errorf("stale action")
+    }
+    candidates := round.ReactionWindow.CandidateActionsBySeat[seatIndex]
+    for _, candidate := range candidates {
+        if candidate == action {
+            return nil
+        }
+    }
+    return fmt.Errorf("illegal action")
+}

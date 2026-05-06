@@ -1,188 +1,317 @@
 package ws
 
 import (
-    "encoding/json"
-    "net/http"
+	"encoding/json"
+	"net/http"
 
-    "github.com/gin-gonic/gin"
-    "github.com/gorilla/websocket"
-    "maja/internal/domain"
-    "maja/internal/engine"
-    "maja/internal/service"
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
+	"maja/internal/domain"
+	"maja/internal/engine"
+	"maja/internal/service"
 )
 
 // roomQuery 约束 WebSocket 连接入口依赖的最小查房能力。
 type roomQuery interface {
-    GetRoom(roomCode string) (*domain.Room, error)
-    GetCurrentRound(roomCode string) (*domain.RoundState, error)
+	GetRoom(roomCode string) (*domain.Room, error)
+	GetCurrentRound(roomCode string) (*domain.RoundState, error)
+	GetMatchSummary(roomCode string) (domain.MatchSummary, error)
 }
 
 // Handler 表示 WebSocket 连接入口的占位骨架。
 type Handler struct {
-    rooms    roomQuery
-    sessions *service.SessionService
-    hub      *Hub
-    games    *service.GameService
-    engine   *engine.Engine
-    upgrader websocket.Upgrader
+	// rooms 表示连接入口依赖的房间查询能力。
+	rooms roomQuery
+	// sessions 表示用于恢复玩家身份的会话服务。
+	sessions *service.SessionService
+	// hub 表示当前连接所属房间的广播中心。
+	hub *Hub
+	// games 表示用于校验玩家动作合法性的对局服务。
+	games *service.GameService
+	// engine 表示用于推进小局状态的规则引擎。
+	engine *engine.Engine
+	// upgrader 表示将 HTTP 请求升级为 WebSocket 连接的工具。
+	upgrader websocket.Upgrader
 }
 
 // actionRejectError 表示可直接映射到协议拒绝事件的错误。
 type actionRejectError struct {
-    Reason  string
-    Message string
+	// Reason 表示对外协议使用的拒绝原因编码。
+	Reason string
+	// Message 表示返回给客户端展示的拒绝提示语。
+	Message string
 }
 
 func (e actionRejectError) Error() string {
-    return e.Reason
+	return e.Reason
 }
 
 // NewHandler 创建新的 WebSocket 连接处理器。
 func NewHandler(rooms roomQuery, sessions *service.SessionService, hub *Hub) *Handler {
-    return &Handler{
-        rooms:    rooms,
-        sessions: sessions,
-        hub:      hub,
-        games:    service.NewGameService(nil, nil),
-        engine:   engine.New(),
-        upgrader: websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }},
-    }
+	return &Handler{
+		rooms:    rooms,
+		sessions: sessions,
+		hub:      hub,
+		games:    service.NewGameService(nil, nil),
+		engine:   engine.New(),
+		upgrader: websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }},
+	}
 }
 
 // Handle 处理单个房间的 WebSocket 连接并立即发送房间快照。
 func (h *Handler) Handle(c *gin.Context) {
-    token := c.Query("token")
-    if token == "" {
-        c.Status(http.StatusUnauthorized)
-        return
-    }
-    playerID, ok := h.sessions.RestorePlayerID(token)
-    if !ok {
-        c.Status(http.StatusUnauthorized)
-        return
-    }
+	token := c.Query("token")
+	if token == "" {
+		c.Status(http.StatusUnauthorized)
+		return
+	}
+	playerID, ok := h.sessions.RestorePlayerID(token)
+	if !ok {
+		c.Status(http.StatusUnauthorized)
+		return
+	}
 
-    room, err := h.rooms.GetRoom(c.Param("roomCode"))
-    if err != nil {
-        c.Status(http.StatusNotFound)
-        return
-    }
+	room, err := h.rooms.GetRoom(c.Param("roomCode"))
+	if err != nil {
+		c.Status(http.StatusNotFound)
+		return
+	}
 
-    conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
-    if err != nil {
-        return
-    }
+	conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
+	if err != nil {
+		return
+	}
 
-    client := NewClient(conn)
-    h.hub.Subscribe(client)
-    if err := client.Send(Event{Type: EventRoomSnapshot, Data: room}); err != nil {
-        _ = conn.Close()
-        return
-    }
-    if snapshot, ok := h.hub.LatestTableSnapshot(room.RoomCode); ok {
-        if err := client.Send(snapshot); err != nil {
-            _ = conn.Close()
-            return
-        }
-    }
+	client := NewClient(conn)
+	h.hub.Subscribe(client)
+	if err := client.Send(Event{Type: EventRoomSnapshot, Data: room}); err != nil {
+		_ = conn.Close()
+		return
+	}
+	if snapshot, ok := h.hub.LatestTableSnapshot(room.RoomCode); ok {
+		if err := client.Send(snapshot); err != nil {
+			_ = conn.Close()
+			return
+		}
+	} else if room.Status == domain.RoomStatusPlaying {
+		round, err := h.rooms.GetCurrentRound(room.RoomCode)
+		if err == nil {
+			if err := client.Send(Event{Type: EventTableSnapshot, Data: TableSnapshot{
+				RoomCode:       room.RoomCode,
+				RoundIndex:     round.RoundIndex,
+				TotalRounds:    room.TotalRounds,
+				RemainingTiles: round.RemainingTileCount,
+				Phase:          round.Phase,
+			}}); err != nil {
+				_ = conn.Close()
+				return
+			}
+		}
+	}
+	if summary, ok := h.hub.LatestMatchSummary(room.RoomCode); ok {
+		if err := client.Send(summary); err != nil {
+			_ = conn.Close()
+			return
+		}
+	} else if room.Status == domain.RoomStatusFinished {
+		summary, err := h.rooms.GetMatchSummary(room.RoomCode)
+		if err == nil {
+			if err := client.Send(Event{Type: EventMatchSummary, Data: MatchSummarySnapshot{
+				RoomCode: room.RoomCode,
+				Summary:  summary,
+			}}); err != nil {
+				_ = conn.Close()
+				return
+			}
+		}
+	}
 
-    go h.handleIncoming(room.RoomCode, playerID, client)
+	go h.handleIncoming(room.RoomCode, playerID, client)
 }
 
 func (h *Handler) handleIncoming(roomCode string, playerID string, client *Client) {
-    for {
-        var event Event
-        if err := client.Read(&event); err != nil {
-            _ = client.conn.Close()
-            return
-        }
-        if event.Type != EventPlayerAction {
-            continue
-        }
-        if err := h.handlePlayerAction(roomCode, playerID, client, event.Data); err != nil {
-            rejected := ActionRejected{
-                Reason:  "illegal_action",
-                Message: "当前动作不合法",
-            }
-            if reject, ok := err.(actionRejectError); ok {
-                rejected.Reason = reject.Reason
-                rejected.Message = reject.Message
-            }
-            _ = client.Send(Event{Type: EventActionRejected, Data: rejected})
-        }
-    }
+	for {
+		var event Event
+		if err := client.Read(&event); err != nil {
+			_ = client.conn.Close()
+			return
+		}
+		if event.Type != EventPlayerAction {
+			continue
+		}
+		if err := h.handlePlayerAction(roomCode, playerID, client, event.Data); err != nil {
+			rejected := ActionRejected{
+				Reason:  "illegal_action",
+				Message: "当前动作不合法",
+			}
+			if reject, ok := err.(actionRejectError); ok {
+				rejected.Reason = reject.Reason
+				rejected.Message = reject.Message
+			}
+			_ = client.Send(Event{Type: EventActionRejected, Data: rejected})
+		}
+	}
 }
 
 func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *Client, data any) error {
-    payload, err := json.Marshal(data)
-    if err != nil {
-        return err
-    }
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
 
-    var action PlayerAction
-    if err := json.Unmarshal(payload, &action); err != nil {
-        return err
-    }
+	var action PlayerAction
+	if err := json.Unmarshal(payload, &action); err != nil {
+		return err
+	}
 
-    round, err := h.rooms.GetCurrentRound(roomCode)
-    if err != nil {
-        return mapActionError(err)
-    }
+	round, err := h.rooms.GetCurrentRound(roomCode)
+	if err != nil {
+		return mapActionError(err)
+	}
 
-    seatIndex := -1
-    room, err := h.rooms.GetRoom(roomCode)
-    if err != nil {
-        return err
-    }
-    for _, seat := range room.Seats {
-        if seat.PlayerID == playerID {
-            seatIndex = seat.SeatIndex
-            break
-        }
-    }
-    if seatIndex == -1 {
-        return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
-    }
+	seatIndex := -1
+	room, err := h.rooms.GetRoom(roomCode)
+	if err != nil {
+		return err
+	}
+	for _, seat := range room.Seats {
+		if seat.PlayerID == playerID {
+			seatIndex = seat.SeatIndex
+			break
+		}
+	}
+	if seatIndex == -1 {
+		return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
+	}
 
-    switch action.Action {
-    case string(domain.ActionPong):
-        if round.Phase != domain.RoundPhaseResponding {
-            return actionRejectError{Reason: "invalid_phase", Message: "当前不在响应阶段"}
-        }
-        if err := h.games.ValidateReactionWindow(round, action.ReactionWindowID); err != nil {
-            return mapActionError(err)
-        }
-        return nil
-    case string(domain.ActionDiscard):
-        if action.Tile == "" {
-            return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
-        }
-        if round.Phase != domain.RoundPhaseActing {
-            return actionRejectError{Reason: "invalid_phase", Message: "当前不在出牌阶段"}
-        }
-        if err := h.engine.ApplyDiscard(round, seatIndex, domain.Tile(action.Tile)); err != nil {
-            return mapActionError(err)
-        }
-        h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
-        return nil
-    default:
-        return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
-    }
+	switch action.Action {
+	case string(domain.ActionPong):
+		if round.Phase != domain.RoundPhaseResponding {
+			return actionRejectError{Reason: "invalid_phase", Message: "当前不在响应阶段"}
+		}
+		if err := h.games.ValidateReactionWindow(round, action.ReactionWindowID); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.games.ValidateReactionCandidate(round, seatIndex, domain.ActionPong); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.engine.ApplyReaction(round, seatIndex, action.ReactionWindowID, domain.ActionPong); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		return nil
+	case string(domain.ActionMingKong):
+		if round.Phase != domain.RoundPhaseResponding {
+			return actionRejectError{Reason: "invalid_phase", Message: "当前不在响应阶段"}
+		}
+		if err := h.games.ValidateReactionWindow(round, action.ReactionWindowID); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.games.ValidateReactionCandidate(round, seatIndex, domain.ActionMingKong); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.engine.ApplyReaction(round, seatIndex, action.ReactionWindowID, domain.ActionMingKong); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		return nil
+	case string(domain.ActionPass):
+		if round.Phase != domain.RoundPhaseResponding {
+			return actionRejectError{Reason: "invalid_phase", Message: "当前不在响应阶段"}
+		}
+		if err := h.games.ValidateReactionWindow(round, action.ReactionWindowID); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.games.ValidateReactionCandidate(round, seatIndex, domain.ActionPass); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.engine.ApplyReaction(round, seatIndex, action.ReactionWindowID, domain.ActionPass); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.engine.ResolveReactionWindow(round); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		return nil
+	case string(domain.ActionHu):
+		if round.Phase == domain.RoundPhaseActing {
+			if err := h.engine.ApplySelfDrawHu(round, seatIndex); err != nil {
+				return mapActionError(err)
+			}
+			h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+			return nil
+		}
+		if round.Phase != domain.RoundPhaseResponding {
+			return actionRejectError{Reason: "invalid_phase", Message: "当前不在响应阶段"}
+		}
+		if err := h.games.ValidateReactionWindow(round, action.ReactionWindowID); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.games.ValidateReactionCandidate(round, seatIndex, domain.ActionHu); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.engine.ApplyReaction(round, seatIndex, action.ReactionWindowID, domain.ActionHu); err != nil {
+			return mapActionError(err)
+		}
+		if err := h.engine.ResolveReactionWindow(round); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		return nil
+	case string(domain.ActionAnKong):
+		if action.Tile == "" {
+			return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
+		}
+		if round.Phase != domain.RoundPhaseActing {
+			return actionRejectError{Reason: "invalid_phase", Message: "当前不在出牌阶段"}
+		}
+		if err := h.engine.ApplyAnKong(round, seatIndex, domain.Tile(action.Tile)); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		return nil
+	case string(domain.ActionBuKong):
+		if action.Tile == "" {
+			return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
+		}
+		if round.Phase != domain.RoundPhaseActing {
+			return actionRejectError{Reason: "invalid_phase", Message: "当前不在出牌阶段"}
+		}
+		if err := h.engine.ApplyBuKong(round, seatIndex, domain.Tile(action.Tile)); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		return nil
+	case string(domain.ActionDiscard):
+		if action.Tile == "" {
+			return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
+		}
+		if round.Phase != domain.RoundPhaseActing {
+			return actionRejectError{Reason: "invalid_phase", Message: "当前不在出牌阶段"}
+		}
+		if err := h.engine.ApplyDiscard(round, seatIndex, domain.Tile(action.Tile)); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		return nil
+	default:
+		return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
+	}
 }
 
 // mapActionError 将内部错误映射为对外协议拒绝原因。
 func mapActionError(err error) error {
-    if err == nil {
-        return nil
-    }
-    switch err.Error() {
-    case "room not playing":
-        return actionRejectError{Reason: "room_not_playing", Message: "房间尚未开局"}
-    case "stale action":
-        return actionRejectError{Reason: "stale_action", Message: "当前操作已失效"}
-    case "not your turn":
-        return actionRejectError{Reason: "not_your_turn", Message: "当前还没轮到你出牌"}
-    default:
-        return err
-    }
+	if err == nil {
+		return nil
+	}
+	switch err.Error() {
+	case "room not playing":
+		return actionRejectError{Reason: "room_not_playing", Message: "房间尚未开局"}
+	case "stale action":
+		return actionRejectError{Reason: "stale_action", Message: "当前操作已失效"}
+	case "not your turn":
+		return actionRejectError{Reason: "not_your_turn", Message: "当前还没轮到你出牌"}
+	default:
+		return err
+	}
 }
