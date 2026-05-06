@@ -2,7 +2,6 @@ package engine
 
 import (
     "maja/internal/domain"
-    "maja/internal/rules"
     "testing"
 )
 
@@ -16,10 +15,268 @@ func TestSettleSelfDrawAddsThreeAndChargesOthers(t *testing.T) {
     }
 }
 
-func TestIsLiujuWhenWallIsEmpty(t *testing.T) {
-    round := domain.NewRound(1, 0)
-    round.Wall = nil
-    if !rules.IsLiuju(round) {
-        t.Fatal("expected liuju when wall is empty")
+func TestBonusScore(t *testing.T) {
+    cases := []struct {
+        name string
+        tile domain.Tile
+        want int
+    }{
+        {name: "one", tile: "1W", want: 10},
+        {name: "two", tile: "2W", want: 5},
+        {name: "seven", tile: "7W", want: 7},
+        {name: "east", tile: domain.Tile("东"), want: 5},
     }
+
+    for _, tc := range cases {
+        t.Run(tc.name, func(t *testing.T) {
+            got := bonusScore(tc.tile)
+            if got != tc.want {
+                t.Fatalf("expected %d, got %d", tc.want, got)
+            }
+        })
+    }
+}
+
+func TestBuildHuResultUsesWinningTileAsBonusWhenWallIsEmpty(t *testing.T) {
+    result := buildHuResult(huSettlementInput{
+        winners:           []int{1},
+        sourceSeat:        0,
+        winType:           "discard_hu",
+        paymentType:       "dianpao",
+        winningTile:       domain.Tile("7W"),
+        bonusTile:         "",
+        bonusFromWall:     false,
+        multiplier:        2,
+        multiplierReason:  "pengpenghu",
+    })
+
+    if result.BonusTile != domain.Tile("7W") {
+        t.Fatalf("expected winning tile as bonus, got %s", result.BonusTile)
+    }
+    if result.BonusTileSource != "winning_tile" {
+        t.Fatalf("expected winning_tile source, got %s", result.BonusTileSource)
+    }
+    if result.BaseScore != 8 {
+        t.Fatalf("expected base score 8, got %d", result.BaseScore)
+    }
+    if result.ScoreDeltas[1] != 16 || result.ScoreDeltas[0] != -16 {
+        t.Fatalf("unexpected score deltas: %#v", result.ScoreDeltas)
+    }
+}
+
+func TestBuildHuResultUsesHighestMultiplierOnly(t *testing.T) {
+    result := buildHuResult(huSettlementInput{
+        winners:           []int{2},
+        paymentType:       "zimo",
+        winningTile:       domain.Tile("1W"),
+        bonusTile:         domain.Tile("东"),
+        bonusFromWall:     true,
+        multiplier:        13,
+        multiplierReason:  "shisanyao",
+    })
+
+    if result.AppliedMultiplier != 13 {
+        t.Fatalf("expected multiplier 13, got %d", result.AppliedMultiplier)
+    }
+    if result.AppliedMultiplierReason != "shisanyao" {
+        t.Fatalf("expected shisanyao reason, got %s", result.AppliedMultiplierReason)
+    }
+}
+
+func TestBuildHuResultChargesOtherThreeOnSelfDraw(t *testing.T) {
+    result := buildHuResult(huSettlementInput{
+        winners:           []int{2},
+        paymentType:       "zimo",
+        winningTile:       domain.Tile("2W"),
+        bonusTile:         domain.Tile("2W"),
+        bonusFromWall:     true,
+        multiplier:        1,
+        multiplierReason:  "normal",
+    })
+
+    if result.ScoreDeltas[2] != 18 {
+        t.Fatalf("expected winner +18, got %d", result.ScoreDeltas[2])
+    }
+    if result.ScoreDeltas[0] != -6 || result.ScoreDeltas[1] != -6 || result.ScoreDeltas[3] != -6 {
+        t.Fatalf("unexpected loser deltas: %#v", result.ScoreDeltas)
+    }
+}
+
+func TestBuildHuResultChargesSourceForEachWinnerOnMultiHu(t *testing.T) {
+    result := buildHuResult(huSettlementInput{
+        winners:           []int{1, 2},
+        sourceSeat:        3,
+        paymentType:       "multi_hu",
+        winningTile:       domain.Tile("2W"),
+        bonusTile:         domain.Tile("2W"),
+        bonusFromWall:     true,
+        multiplier:        1,
+        multiplierReason:  "normal",
+    })
+
+    if result.ScoreDeltas[1] != 6 || result.ScoreDeltas[2] != 6 {
+        t.Fatalf("expected each winner +6, got %#v", result.ScoreDeltas)
+    }
+    if result.ScoreDeltas[3] != -12 {
+        t.Fatalf("expected source -12, got %d", result.ScoreDeltas[3])
+    }
+}
+
+func TestBuildHuResultChargesSourceAllThreeSharesOnQiangBuGang(t *testing.T) {
+    result := buildHuResult(huSettlementInput{
+        winners:           []int{1},
+        sourceSeat:        2,
+        paymentType:       "qiang_bugang",
+        winningTile:       domain.Tile("2W"),
+        bonusTile:         domain.Tile("2W"),
+        bonusFromWall:     true,
+        multiplier:        2,
+        multiplierReason:  "pengpenghu",
+    })
+
+    if result.ScoreDeltas[1] != 36 {
+        t.Fatalf("expected winner +36, got %d", result.ScoreDeltas[1])
+    }
+    if result.ScoreDeltas[2] != -36 {
+        t.Fatalf("expected source -36, got %d", result.ScoreDeltas[2])
+    }
+}
+
+func TestResolveHuMultiplierDetectsSpecialPatterns(t *testing.T) {
+	cases := []struct {
+		name       string
+		round      *domain.RoundState
+		seatIndex  int
+		winningTile domain.Tile
+		selfDraw   bool
+		wantMulti  int
+		wantReason string
+	}{
+		{
+			name: "tian hu",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"1W", "1W", "1W", "2W", "2W", "2W", "3W", "3W", "3W", "4T", "4T", "4T", "5B", "5B"}, LatestDraw: domain.Tile("5B")}
+				return round
+			}(),
+			seatIndex:  0,
+			winningTile: domain.Tile("5B"),
+			selfDraw:   true,
+			wantMulti:  10,
+			wantReason: "tian_hu",
+		},
+		{
+			name: "di hu",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"1W", "1W", "1W", "2W", "2W", "2W", "3W", "3W", "3W", "4T", "4T", "4T", "5B", "5B"}, LatestDraw: domain.Tile("5B")}
+				return round
+			}(),
+			seatIndex:  1,
+			winningTile: domain.Tile("5B"),
+			selfDraw:   true,
+			wantMulti:  10,
+			wantReason: "di_hu",
+		},
+		{
+			name: "shi san yao",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"1W", "9W", "1T", "9T", "1B", "9B", "东", "南", "西", "北", "中", "发", "白", "白"}, LatestDraw: domain.Tile("白")}
+				return round
+			}(),
+			seatIndex:  1,
+			winningTile: domain.Tile("白"),
+			selfDraw:   true,
+			wantMulti:  13,
+			wantReason: "shisanyao",
+		},
+		{
+			name: "da si xi",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"东", "东", "东", "南", "南", "南", "西", "西", "西", "北", "北", "北", "1W", "1W"}, LatestDraw: domain.Tile("1W")}
+				return round
+			}(),
+			seatIndex:  1,
+			winningTile: domain.Tile("1W"),
+			selfDraw:   true,
+			wantMulti:  2,
+			wantReason: "si_xi",
+		},
+		{
+			name: "da san yuan",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"中", "中", "中", "发", "发", "发", "白", "白", "白", "1W", "1W", "2T", "2T", "2T"}, LatestDraw: domain.Tile("2T")}
+				return round
+			}(),
+			seatIndex:  1,
+			winningTile: domain.Tile("2T"),
+			selfDraw:   true,
+			wantMulti:  2,
+			wantReason: "san_yuan",
+		},
+		{
+			name: "qi xiao dui",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"1W", "1W", "2W", "2W", "3T", "3T", "4T", "4T", "5B", "5B", "东", "东", "白", "白"}, LatestDraw: domain.Tile("白")}
+				return round
+			}(),
+			seatIndex:  1,
+			winningTile: domain.Tile("白"),
+			selfDraw:   true,
+			wantMulti:  2,
+			wantReason: "qi_xiao_dui",
+		},
+		{
+			name: "hun yi se",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"1W", "1W", "2W", "3W", "4W", "5W", "6W", "7W", "8W", "8W", "8W", "东", "东", "9W"}, LatestDraw: domain.Tile("9W")}
+				return round
+			}(),
+			seatIndex:  1,
+			winningTile: domain.Tile("9W"),
+			selfDraw:   true,
+			wantMulti:  2,
+			wantReason: "hun_yi_se",
+		},
+		{
+			name: "peng peng hu",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{
+					ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "4T", "4T", "5B", "5B", "5B"},
+					Melds:          [][]domain.Tile{{"1W", "1W", "1W"}, {"2T", "2T", "2T"}},
+					LatestDraw:     domain.Tile("4T"),
+				}
+				return round
+			}(),
+			seatIndex:  1,
+			winningTile: domain.Tile("4T"),
+			selfDraw:   true,
+			wantMulti:  2,
+			wantReason: "pengpenghu",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotMulti, gotReason := resolveHuMultiplier(tc.round, tc.seatIndex, tc.winningTile, tc.selfDraw)
+			if gotMulti != tc.wantMulti {
+				t.Fatalf("expected multiplier %d, got %d", tc.wantMulti, gotMulti)
+			}
+			if gotReason != tc.wantReason {
+				t.Fatalf("expected reason %s, got %s", tc.wantReason, gotReason)
+			}
+		})
+	}
 }

@@ -16,3 +16,23 @@ func TestApplyReactionRejectsStaleWindowID(t *testing.T) {
         t.Fatal("expected stale window error")
     }
 }
+
+func TestValidateReactionCandidateRejectsUnavailableAction(t *testing.T) {
+    svc := NewGameService(nil, nil)
+    round := domain.NewRound(1, 0)
+    round.Phase = domain.RoundPhaseResponding
+    round.ReactionWindow = &domain.ReactionWindow{
+        WindowID: "rw-current",
+        CandidateActionsBySeat: map[int][]domain.ActionType{
+            0: {domain.ActionPass},
+        },
+    }
+
+    err := svc.ValidateReactionCandidate(round, 0, domain.ActionHu)
+    if err == nil {
+        t.Fatal("expected illegal action error")
+    }
+    if err.Error() != "illegal action" {
+        t.Fatalf("expected illegal action error, got %v", err)
+    }
+}
