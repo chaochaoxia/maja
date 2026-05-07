@@ -2,8 +2,11 @@ package ws
 
 import (
 	"encoding/json"
+	"errors"
 	"maja/internal/domain"
+	"maja/internal/runtime"
 	"maja/internal/service"
+	"maja/internal/store"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -63,6 +66,42 @@ func TestHubPublishesTableSnapshotEvent(t *testing.T) {
 	}
 	if events[0].Type != EventTableSnapshot {
 		t.Fatalf("expected table.snapshot, got %s", events[0].Type)
+	}
+}
+
+func TestHubPublishesTableSnapshotTimeoutMetadata(t *testing.T) {
+	hub := NewHub()
+	round := domain.NewRound(1, 0)
+	round.Phase = domain.RoundPhaseActing
+	round.RemainingTileCount = 83
+
+	hub.PublishTableSnapshotWithTimeout("824613", 8, round, runtime.TimeoutSnapshot{
+		DeadlineAt:      time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
+		TimeoutSeconds:  15,
+		TimeoutAction:   runtime.TimeoutActionAutoDiscard,
+		Version:         1,
+	})
+
+	event, ok := hub.LatestTableSnapshot("824613")
+	if !ok {
+		t.Fatal("expected latest table snapshot")
+	}
+	payload, err := json.Marshal(event.Data)
+	if err != nil {
+		t.Fatalf("unexpected marshal event data error: %v", err)
+	}
+	var snapshot TableSnapshot
+	if err := json.Unmarshal(payload, &snapshot); err != nil {
+		t.Fatalf("unexpected unmarshal table snapshot error: %v", err)
+	}
+	if snapshot.TimeoutSeconds != 15 {
+		t.Fatalf("expected timeout seconds 15, got %d", snapshot.TimeoutSeconds)
+	}
+	if snapshot.TimeoutAction != TimeoutActionAutoDiscard {
+		t.Fatalf("expected timeout action auto_discard, got %s", snapshot.TimeoutAction)
+	}
+	if snapshot.DeadlineAt != "2026-05-06T12:00:00Z" {
+		t.Fatalf("expected deadline 2026-05-06T12:00:00Z, got %s", snapshot.DeadlineAt)
 	}
 }
 
@@ -222,6 +261,105 @@ func TestHandlerConnectsAndLoadsCurrentTableSnapshotForPlayingRoomWithoutHubCach
 	assertNextTableSnapshot(t, conn, "824613", 1, 8, 83, domain.RoundPhaseActing)
 }
 
+func TestHandlerConnectsAndLoadsCurrentTableSnapshotWithTimeoutMetadata(t *testing.T) {
+	gin.SetMode(gin.ReleaseMode)
+
+	sessions := service.NewSessionService()
+	playerToken := sessions.Issue("p_001")
+	hub := NewHub()
+	room := &domain.Room{RoomCode: "824613", OwnerPlayerID: "p_001", Status: domain.RoomStatusPlaying, CurrentRound: 1, TotalRounds: 8}
+	room.Seats[0] = domain.Seat{SeatIndex: 0, PlayerID: "p_001", Nickname: "阿杰", Online: true, Owner: true}
+
+	round := domain.NewRound(1, 0)
+	round.Phase = domain.RoundPhaseActing
+	round.RemainingTileCount = 83
+	hub.PublishTableSnapshotWithTimeout("824613", 8, round, runtime.TimeoutSnapshot{
+		DeadlineAt:      time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
+		TimeoutSeconds:  15,
+		TimeoutAction:   runtime.TimeoutActionAutoDiscard,
+		Version:         1,
+	})
+
+	handler := NewHandler(&stubRoomQuery{room: room}, sessions, hub)
+	router := gin.New()
+	router.GET("/ws/rooms/:roomCode", handler.Handle)
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/rooms/824613?token=" + playerToken
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("unexpected websocket dial error: %v", err)
+	}
+	defer conn.Close()
+
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("unexpected set deadline error: %v", err)
+	}
+
+	var initial Event
+	if err := conn.ReadJSON(&initial); err != nil {
+		t.Fatalf("unexpected read initial event error: %v", err)
+	}
+	if initial.Type != EventRoomSnapshot {
+		t.Fatalf("expected initial room.snapshot, got %s", initial.Type)
+	}
+
+	assertNextTableSnapshotWithTimeout(t, conn, "824613", 1, 8, 83, domain.RoundPhaseActing, "2026-05-06T12:00:00Z", 15, TimeoutActionAutoDiscard)
+}
+
+func TestHandlerLoadsFallbackTableSnapshotWithTimeoutMetadataWithoutHubCache(t *testing.T) {
+	gin.SetMode(gin.ReleaseMode)
+
+	sessions := service.NewSessionService()
+	playerToken := sessions.Issue("p_001")
+	hub := NewHub()
+	room := &domain.Room{RoomCode: "824613", OwnerPlayerID: "p_001", Status: domain.RoomStatusPlaying, CurrentRound: 1, TotalRounds: 8}
+	room.Seats[0] = domain.Seat{SeatIndex: 0, PlayerID: "p_001", Nickname: "阿杰", Online: true, Owner: true}
+
+	round := domain.NewRound(1, 0)
+	round.Phase = domain.RoundPhaseActing
+	round.RemainingTileCount = 83
+
+	handler := NewHandler(&stubRoomQuery{
+		room: room,
+		round: round,
+		timeout: runtime.TimeoutSnapshot{
+			DeadlineAt:      time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
+			TimeoutSeconds:  15,
+			TimeoutAction:   runtime.TimeoutActionAutoDiscard,
+			Version:         1,
+		},
+	}, sessions, hub)
+	router := gin.New()
+	router.GET("/ws/rooms/:roomCode", handler.Handle)
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/rooms/824613?token=" + playerToken
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("unexpected websocket dial error: %v", err)
+	}
+	defer conn.Close()
+
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("unexpected set deadline error: %v", err)
+	}
+
+	var initial Event
+	if err := conn.ReadJSON(&initial); err != nil {
+		t.Fatalf("unexpected read initial event error: %v", err)
+	}
+	if initial.Type != EventRoomSnapshot {
+		t.Fatalf("expected initial room.snapshot, got %s", initial.Type)
+	}
+
+	assertNextTableSnapshotWithTimeout(t, conn, "824613", 1, 8, 83, domain.RoundPhaseActing, "2026-05-06T12:00:00Z", 15, TimeoutActionAutoDiscard)
+}
+
 func TestHandlerConnectsAndReplaysMatchSummaryForFinishedRoom(t *testing.T) {
 	gin.SetMode(gin.ReleaseMode)
 
@@ -348,6 +486,257 @@ func TestConnectedClientReceivesHubBroadcast(t *testing.T) {
 	if followup.Type != EventMatchStarted {
 		t.Fatalf("expected followup room.match_started, got %s", followup.Type)
 	}
+}
+
+func TestHubSubscribeTracksRoomScopedClientsAndUnsubscribeRemovesClient(t *testing.T) {
+	hub := NewHub()
+	roomAClient := &Client{}
+	roomBClient := &Client{}
+
+	hub.Subscribe("111111", roomAClient)
+	hub.Subscribe("222222", roomBClient)
+
+	if got := len(hub.clientsByRoom["111111"]); got != 1 {
+		t.Fatalf("expected room 111111 to have 1 client, got %d", got)
+	}
+	if got := len(hub.clientsByRoom["222222"]); got != 1 {
+		t.Fatalf("expected room 222222 to have 1 client, got %d", got)
+	}
+	if roomCode, ok := hub.clientRooms[roomAClient]; !ok || roomCode != "111111" {
+		t.Fatalf("expected roomAClient to be tracked in room 111111, got %q", roomCode)
+	}
+
+	hub.Unsubscribe(roomAClient)
+
+	if _, ok := hub.clientRooms[roomAClient]; ok {
+		t.Fatal("expected roomAClient to be removed from clientRooms")
+	}
+	if got := len(hub.clientsByRoom["111111"]); got != 0 {
+		t.Fatalf("expected room 111111 to have 0 clients after unsubscribe, got %d", got)
+	}
+	if got := len(hub.clientsByRoom["222222"]); got != 1 {
+		t.Fatalf("expected room 222222 to remain at 1 client, got %d", got)
+	}
+}
+
+func TestConnectedClientReceivesOnlySameRoomBroadcast(t *testing.T) {
+	gin.SetMode(gin.ReleaseMode)
+
+	sessions := service.NewSessionService()
+	hub := NewHub()
+	rooms := service.NewRoomService(sessions, nil, hub)
+
+	roomA, _, tokenA, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room A error: %v", err)
+	}
+	roomB, _, tokenB, err := rooms.CreateRoom("阿强", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room B error: %v", err)
+	}
+
+	handler := NewHandler(rooms, sessions, hub)
+	router := gin.New()
+	router.GET("/ws/rooms/:roomCode", handler.Handle)
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	connA, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws/rooms/"+roomA.RoomCode+"?token="+tokenA, nil)
+	if err != nil {
+		t.Fatalf("unexpected websocket dial room A error: %v", err)
+	}
+	defer connA.Close()
+
+	connB, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws/rooms/"+roomB.RoomCode+"?token="+tokenB, nil)
+	if err != nil {
+		t.Fatalf("unexpected websocket dial room B error: %v", err)
+	}
+	defer connB.Close()
+
+	readInitialRoomSnapshot(t, connA, roomA.RoomCode)
+	readInitialRoomSnapshot(t, connB, roomB.RoomCode)
+
+	roomA.Status = domain.RoomStatusPlaying
+	roomA.CurrentRound = 1
+	hub.PublishMatchStarted(roomA)
+
+	var eventA Event
+	if err := connA.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("unexpected set deadline room A error: %v", err)
+	}
+	if err := connA.ReadJSON(&eventA); err != nil {
+		t.Fatalf("unexpected read room A followup error: %v", err)
+	}
+	if eventA.Type != EventMatchStarted {
+		t.Fatalf("expected room A followup room.match_started, got %s", eventA.Type)
+	}
+
+	assertNoEventWithin(t, connB, 200*time.Millisecond)
+}
+
+func TestHandlerReconnectsWithPersistedTokenAndReplaysTableSnapshotAfterRestore(t *testing.T) {
+	gin.SetMode(gin.ReleaseMode)
+
+	repo := &recordingWSRepository{}
+	originalSessions := service.NewSessionService(repo)
+	hub := NewHub()
+	originalRooms := service.NewRoomService(originalSessions, repo, hub)
+
+	room, ownerPlayerID, ownerToken, err := originalRooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = originalRooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = originalRooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = originalRooms.JoinRoom(room.RoomCode, "阿红")
+
+	startedRound, err := originalRooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	persistedRound, persistedTimeout, err := originalRooms.ApplyPlayerAction(room.RoomCode, ownerPlayerID, service.PlayerActionInput{
+		Action: domain.ActionDiscard,
+		Tile:   startedRound.Hands[0].ConcealedTiles[0],
+	})
+	if err != nil {
+		t.Fatalf("unexpected apply player action error: %v", err)
+	}
+
+	restoredSessions := service.NewSessionService(repo)
+	restoredRooms := service.NewRoomService(restoredSessions, repo, hub)
+	if err := restoredRooms.RestoreFromRepository(); err != nil {
+		t.Fatalf("unexpected restore from repository error: %v", err)
+	}
+
+	handler := NewHandler(restoredRooms, restoredSessions, hub)
+	router := gin.New()
+	router.GET("/ws/rooms/:roomCode", handler.Handle)
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws/rooms/"+room.RoomCode+"?token="+ownerToken, nil)
+	if err != nil {
+		t.Fatalf("unexpected websocket dial error: %v", err)
+	}
+	defer conn.Close()
+
+	initialRoom := readInitialRoomSnapshot(t, conn, room.RoomCode)
+	assertSeatOnlineState(t, initialRoom, ownerPlayerID, true)
+	assertNextTableSnapshotWithTimeout(t, conn, room.RoomCode, persistedRound.RoundIndex, room.TotalRounds, persistedRound.RemainingTileCount, persistedRound.Phase, persistedTimeout.DeadlineAt.UTC().Format(time.RFC3339), persistedTimeout.TimeoutSeconds, TimeoutAction(persistedTimeout.TimeoutAction))
+}
+
+func TestHandlerConnectMarksSeatOnlineBeforeInitialSnapshot(t *testing.T) {
+	gin.SetMode(gin.ReleaseMode)
+
+	sessions := service.NewSessionService()
+	hub := NewHub()
+	rooms := service.NewRoomService(sessions, nil, hub)
+
+	room, ownerPlayerID, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	room.Seats[0].Online = false
+
+	_, _, watcherToken, err := rooms.JoinRoom(room.RoomCode, "阿强")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+
+	handler := NewHandler(rooms, sessions, hub)
+	router := gin.New()
+	router.GET("/ws/rooms/:roomCode", handler.Handle)
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	watcherConn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws/rooms/"+room.RoomCode+"?token="+watcherToken, nil)
+	if err != nil {
+		t.Fatalf("unexpected watcher websocket dial error: %v", err)
+	}
+	defer watcherConn.Close()
+
+	watcherInitialRoom := readInitialRoomSnapshot(t, watcherConn, room.RoomCode)
+	if watcherInitialRoom.Seats[0].Online {
+		t.Fatal("expected owner seat to be offline before reconnect")
+	}
+
+	roomsRoom, err := rooms.GetRoom(room.RoomCode)
+	if err != nil {
+		t.Fatalf("unexpected get room error: %v", err)
+	}
+	roomsRoom.Seats[0].Online = false
+	roomsRoom.Seats[1].Online = true
+
+	ownerConn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws/rooms/"+room.RoomCode+"?token="+ownerToken, nil)
+	if err != nil {
+		t.Fatalf("unexpected owner websocket dial error: %v", err)
+	}
+	defer ownerConn.Close()
+
+	ownerInitialRoom := readInitialRoomSnapshot(t, ownerConn, room.RoomCode)
+	assertSeatOnlineState(t, ownerInitialRoom, ownerPlayerID, true)
+
+	watcherFollowupRoom := readNextRoomSnapshot(t, watcherConn, room.RoomCode)
+	assertSeatOnlineState(t, watcherFollowupRoom, ownerPlayerID, true)
+}
+
+func TestHandlerDisconnectMarksSeatOfflineAndUnsubscribesClient(t *testing.T) {
+	gin.SetMode(gin.ReleaseMode)
+
+	sessions := service.NewSessionService()
+	hub := NewHub()
+	rooms := service.NewRoomService(sessions, nil, hub)
+
+	room, ownerPlayerID, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	room.Seats[0].Online = false
+	_, _, watcherToken, err := rooms.JoinRoom(room.RoomCode, "阿强")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+
+	handler := NewHandler(rooms, sessions, hub)
+	router := gin.New()
+	router.GET("/ws/rooms/:roomCode", handler.Handle)
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	watcherConn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws/rooms/"+room.RoomCode+"?token="+watcherToken, nil)
+	if err != nil {
+		t.Fatalf("unexpected watcher websocket dial error: %v", err)
+	}
+	defer watcherConn.Close()
+
+	readInitialRoomSnapshot(t, watcherConn, room.RoomCode)
+
+	ownerConn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws/rooms/"+room.RoomCode+"?token="+ownerToken, nil)
+	if err != nil {
+		t.Fatalf("unexpected owner websocket dial error: %v", err)
+	}
+
+	readInitialRoomSnapshot(t, ownerConn, room.RoomCode)
+	readNextRoomSnapshot(t, watcherConn, room.RoomCode)
+
+	if got := len(hub.clientsByRoom[room.RoomCode]); got != 2 {
+		t.Fatalf("expected 2 subscribed clients before close, got %d", got)
+	}
+
+	_ = ownerConn.Close()
+
+	offlineRoom := readNextRoomSnapshot(t, watcherConn, room.RoomCode)
+	assertSeatOnlineState(t, offlineRoom, ownerPlayerID, false)
+
+	waitForCondition(t, time.Second, func() bool {
+		hub.mu.Lock()
+		defer hub.mu.Unlock()
+		return len(hub.clientsByRoom[room.RoomCode]) == 1 && len(hub.clientRooms) == 1
+	})
 }
 
 func TestHandlerRejectsStaleReactionAction(t *testing.T) {
@@ -797,6 +1186,67 @@ func TestHandlerAppliesDiscardAndBroadcastsTableSnapshot(t *testing.T) {
 	if round.ReactionWindow == nil {
 		t.Fatal("expected reaction window to be created")
 	}
+}
+
+func TestHandlerAppliesDiscardViaRoomServiceAndBroadcastsTimeoutMetadata(t *testing.T) {
+	gin.SetMode(gin.ReleaseMode)
+
+	sessions := service.NewSessionService()
+	hub := NewHub()
+	rooms := service.NewRoomService(sessions, nil, hub)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+
+	round, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"5T"}}
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"5T", "5T", "1W"}}
+	remainingTiles := round.RemainingTileCount
+
+	handler := NewHandler(rooms, sessions, hub)
+	router := gin.New()
+	router.GET("/ws/rooms/:roomCode", handler.Handle)
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/rooms/" + room.RoomCode + "?token=" + ownerToken
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("unexpected websocket dial error: %v", err)
+	}
+	defer conn.Close()
+
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("unexpected set deadline error: %v", err)
+	}
+
+	var initial Event
+	if err := conn.ReadJSON(&initial); err != nil {
+		t.Fatalf("unexpected read initial event error: %v", err)
+	}
+	if initial.Type != EventRoomSnapshot {
+		t.Fatalf("expected initial room.snapshot, got %s", initial.Type)
+	}
+
+	assertNextTableSnapshotWithTimeout(t, conn, room.RoomCode, 1, 8, remainingTiles, domain.RoundPhaseActing, "", 15, TimeoutActionAutoDiscard)
+
+	if err := conn.WriteJSON(Event{Type: "player.action", Data: map[string]any{
+		"action": "discard",
+		"tile":   "5T",
+	}}); err != nil {
+		t.Fatalf("unexpected write action error: %v", err)
+	}
+
+	assertNextTableSnapshotWithTimeout(t, conn, room.RoomCode, 1, 8, remainingTiles, domain.RoundPhaseResponding, "", 10, TimeoutActionAutoPass)
 }
 
 func TestHandlerAppliesPongAndBroadcastsTableSnapshot(t *testing.T) {
@@ -1276,6 +1726,9 @@ func TestHandlerAppliesPassAndBroadcastsResolvedTableSnapshotWhenAllCandidatesPa
 	round := domain.NewRound(1, 0)
 	round.Phase = domain.RoundPhaseResponding
 	round.CurrentTurnSeatIndex = 0
+	round.Wall = []domain.Tile{"3W", "8T"}
+	round.RemainingTileCount = 2
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"1W", "2W"}}
 	round.ReactionWindow = &domain.ReactionWindow{
 		WindowID:        "rw-current",
 		SourceSeatIndex: 0,
@@ -2010,6 +2463,12 @@ func TestConnectedClientReceivesMatchSummaryBroadcast(t *testing.T) {
 func assertNextTableSnapshot(t *testing.T, conn *websocket.Conn, expectedRoomCode string, expectedRoundIndex int, expectedTotalRounds int, expectedRemainingTiles int, expectedPhase domain.RoundPhase) {
 	t.Helper()
 
+	assertNextTableSnapshotWithTimeout(t, conn, expectedRoomCode, expectedRoundIndex, expectedTotalRounds, expectedRemainingTiles, expectedPhase, "", 0, TimeoutActionNone)
+}
+
+func assertNextTableSnapshotWithTimeout(t *testing.T, conn *websocket.Conn, expectedRoomCode string, expectedRoundIndex int, expectedTotalRounds int, expectedRemainingTiles int, expectedPhase domain.RoundPhase, expectedDeadlineAt string, expectedTimeoutSeconds int, expectedTimeoutAction TimeoutAction) {
+	t.Helper()
+
 	var followup Event
 	if err := conn.ReadJSON(&followup); err != nil {
 		t.Fatalf("unexpected read followup event error: %v", err)
@@ -2040,6 +2499,19 @@ func assertNextTableSnapshot(t *testing.T, conn *websocket.Conn, expectedRoomCod
 	}
 	if snapshot.Phase != expectedPhase {
 		t.Fatalf("expected phase %s, got %s", expectedPhase, snapshot.Phase)
+	}
+	if expectedDeadlineAt == "" {
+		if expectedTimeoutSeconds > 0 && snapshot.DeadlineAt == "" {
+			t.Fatal("expected non-empty deadline")
+		}
+	} else if snapshot.DeadlineAt != expectedDeadlineAt {
+		t.Fatalf("expected deadline %s, got %s", expectedDeadlineAt, snapshot.DeadlineAt)
+	}
+	if snapshot.TimeoutSeconds != expectedTimeoutSeconds {
+		t.Fatalf("expected timeout seconds %d, got %d", expectedTimeoutSeconds, snapshot.TimeoutSeconds)
+	}
+	if snapshot.TimeoutAction != expectedTimeoutAction {
+		t.Fatalf("expected timeout action %s, got %s", expectedTimeoutAction, snapshot.TimeoutAction)
 	}
 }
 
@@ -2073,9 +2545,226 @@ func assertNextMatchSummary(t *testing.T, conn *websocket.Conn, expectedRoomCode
 	}
 }
 
+func readInitialRoomSnapshot(t *testing.T, conn *websocket.Conn, expectedRoomCode string) domain.Room {
+	t.Helper()
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("unexpected set initial deadline error: %v", err)
+	}
+	var event Event
+	if err := conn.ReadJSON(&event); err != nil {
+		t.Fatalf("unexpected read initial event error: %v", err)
+	}
+	if event.Type != EventRoomSnapshot {
+		t.Fatalf("expected room.snapshot, got %s", event.Type)
+	}
+	return decodeRoomSnapshot(t, event, expectedRoomCode)
+}
+
+func readNextRoomSnapshot(t *testing.T, conn *websocket.Conn, expectedRoomCode string) domain.Room {
+	t.Helper()
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("unexpected set room snapshot deadline error: %v", err)
+	}
+	var event Event
+	if err := conn.ReadJSON(&event); err != nil {
+		t.Fatalf("unexpected read room snapshot event error: %v", err)
+	}
+	if event.Type != EventRoomSnapshot {
+		t.Fatalf("expected followup room.snapshot, got %s", event.Type)
+	}
+	return decodeRoomSnapshot(t, event, expectedRoomCode)
+}
+
+func decodeRoomSnapshot(t *testing.T, event Event, expectedRoomCode string) domain.Room {
+	t.Helper()
+	payload, err := json.Marshal(event.Data)
+	if err != nil {
+		t.Fatalf("unexpected marshal room snapshot error: %v", err)
+	}
+	var room domain.Room
+	if err := json.Unmarshal(payload, &room); err != nil {
+		t.Fatalf("unexpected unmarshal room snapshot error: %v", err)
+	}
+	if room.RoomCode != expectedRoomCode {
+		t.Fatalf("expected room code %s, got %s", expectedRoomCode, room.RoomCode)
+	}
+	return room
+}
+
+func assertSeatOnlineState(t *testing.T, room domain.Room, playerID string, expectedOnline bool) {
+	t.Helper()
+	for _, seat := range room.Seats {
+		if seat.PlayerID != playerID {
+			continue
+		}
+		if seat.Online != expectedOnline {
+			t.Fatalf("expected player %s online=%t, got %t", playerID, expectedOnline, seat.Online)
+		}
+		return
+	}
+	t.Fatalf("expected player %s to exist in room snapshot", playerID)
+}
+
+func assertNoEventWithin(t *testing.T, conn *websocket.Conn, duration time.Duration) {
+	t.Helper()
+	if err := conn.SetReadDeadline(time.Now().Add(duration)); err != nil {
+		t.Fatalf("unexpected set no-event deadline error: %v", err)
+	}
+	var event Event
+	if err := conn.ReadJSON(&event); err == nil {
+		t.Fatalf("expected no event, got %s", event.Type)
+	} else if !isTimeoutError(err) {
+		t.Fatalf("expected timeout while waiting for no event, got %v", err)
+	}
+}
+
+func waitForCondition(t *testing.T, timeout time.Duration, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if condition() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("condition not satisfied before timeout")
+}
+
+func isTimeoutError(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(err.Error(), "i/o timeout")
+}
+
+type recordingWSRepository struct {
+	savedRooms          []store.RoomModel
+	deletedRoomCode     string
+	runtimeByRoom       map[string]store.RoomRuntimeModel
+	savedRoundResults   []store.RoundResultModel
+	savedMatchSummaries []store.MatchSummaryModel
+	sessions            []store.SessionModel
+}
+
+func (r *recordingWSRepository) SaveRoom(model store.RoomModel) error {
+	for i := range r.savedRooms {
+		if r.savedRooms[i].RoomCode == model.RoomCode {
+			model.ID = r.savedRooms[i].ID
+			model.CreatedAt = r.savedRooms[i].CreatedAt
+			model.DeletedAt = store.RoomModel{}.DeletedAt
+			r.savedRooms[i] = model
+			return nil
+		}
+	}
+	r.savedRooms = append(r.savedRooms, model)
+	return nil
+}
+
+func (r *recordingWSRepository) ListRooms() ([]store.RoomModel, error) {
+	rooms := make([]store.RoomModel, 0, len(r.savedRooms))
+	for _, model := range r.savedRooms {
+		if model.DeletedAt.Valid {
+			continue
+		}
+		rooms = append(rooms, model)
+	}
+	return rooms, nil
+}
+
+func (r *recordingWSRepository) DeleteRoom(roomCode string) error {
+	r.deletedRoomCode = roomCode
+	for i := range r.savedRooms {
+		if r.savedRooms[i].RoomCode == roomCode {
+			r.savedRooms[i].DeletedAt.Valid = true
+			return nil
+		}
+	}
+	return nil
+}
+
+func (r *recordingWSRepository) SaveRoomRuntime(model store.RoomRuntimeModel) error {
+	if r.runtimeByRoom == nil {
+		r.runtimeByRoom = map[string]store.RoomRuntimeModel{}
+	}
+	if existing, ok := r.runtimeByRoom[model.RoomCode]; ok {
+		model.ID = existing.ID
+		model.CreatedAt = existing.CreatedAt
+	}
+	model.DeletedAt = store.RoomRuntimeModel{}.DeletedAt
+	r.runtimeByRoom[model.RoomCode] = model
+	return nil
+}
+
+func (r *recordingWSRepository) GetRoomRuntime(roomCode string) (store.RoomRuntimeModel, error) {
+	if r.runtimeByRoom == nil {
+		return store.RoomRuntimeModel{}, errors.New("room runtime not found")
+	}
+	model, ok := r.runtimeByRoom[roomCode]
+	if !ok || model.DeletedAt.Valid {
+		return store.RoomRuntimeModel{}, errors.New("room runtime not found")
+	}
+	return model, nil
+}
+
+func (r *recordingWSRepository) DeleteRoomRuntime(roomCode string) error {
+	if r.runtimeByRoom != nil {
+		model, ok := r.runtimeByRoom[roomCode]
+		if ok {
+			model.DeletedAt.Valid = true
+			r.runtimeByRoom[roomCode] = model
+		}
+	}
+	return nil
+}
+
+func (r *recordingWSRepository) SaveRoundResult(model store.RoundResultModel) error {
+	r.savedRoundResults = append(r.savedRoundResults, model)
+	return nil
+}
+
+func (r *recordingWSRepository) ListRoundResults(roomCode string) ([]store.RoundResultModel, error) {
+	results := make([]store.RoundResultModel, 0, len(r.savedRoundResults))
+	for _, model := range r.savedRoundResults {
+		if model.RoomCode == roomCode {
+			results = append(results, model)
+		}
+	}
+	return results, nil
+}
+
+func (r *recordingWSRepository) SaveMatchSummary(model store.MatchSummaryModel) error {
+	r.savedMatchSummaries = append(r.savedMatchSummaries, model)
+	return nil
+}
+
+func (r *recordingWSRepository) GetMatchSummary(roomCode string) (store.MatchSummaryModel, error) {
+	for i := len(r.savedMatchSummaries) - 1; i >= 0; i-- {
+		if r.savedMatchSummaries[i].RoomCode == roomCode {
+			return r.savedMatchSummaries[i], nil
+		}
+	}
+	return store.MatchSummaryModel{}, errors.New("match summary not found")
+}
+
+func (r *recordingWSRepository) SaveSession(model store.SessionModel) error {
+	for i := range r.sessions {
+		if r.sessions[i].Token == model.Token {
+			r.sessions[i] = model
+			return nil
+		}
+	}
+	r.sessions = append(r.sessions, model)
+	return nil
+}
+
+func (r *recordingWSRepository) ListSessions() ([]store.SessionModel, error) {
+	return append([]store.SessionModel(nil), r.sessions...), nil
+}
+
 type stubRoomQuery struct {
 	room    *domain.Room
 	round   *domain.RoundState
+	timeout runtime.TimeoutSnapshot
 	summary domain.MatchSummary
 }
 
@@ -2097,6 +2786,13 @@ func (s *stubRoomQuery) GetCurrentRound(roomCode string) (*domain.RoundState, er
 		return nil, domainErr("round not found")
 	}
 	return s.round, nil
+}
+
+func (s *stubRoomQuery) GetRoundTimeout(roomCode string) runtime.TimeoutSnapshot {
+	if s.room == nil || s.room.RoomCode != roomCode || s.room.Status != domain.RoomStatusPlaying {
+		return runtime.TimeoutSnapshot{}
+	}
+	return s.timeout
 }
 
 func (s *stubRoomQuery) GetMatchSummary(roomCode string) (domain.MatchSummary, error) {

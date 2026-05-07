@@ -24,6 +24,14 @@
   align-items: center;
 }
 
+.table-layout:has(.top-slot):has(.left-slot):has(.right-slot) {
+  grid-template-rows: auto 1fr;
+}
+
+.table-layout:not(:has(.top-slot)) {
+  grid-template-rows: 1fr;
+}
+
 .top-slot {
   grid-column: 2;
 }

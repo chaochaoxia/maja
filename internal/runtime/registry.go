@@ -29,3 +29,10 @@ func (r *Registry) GetOrCreate(roomCode string) *RoomRuntime {
 	r.rooms[roomCode] = room
 	return room
 }
+
+// Delete 删除指定房间的运行时实例。
+func (r *Registry) Delete(roomCode string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.rooms, roomCode)
+}

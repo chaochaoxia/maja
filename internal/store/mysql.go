@@ -17,7 +17,7 @@ func OpenMySQL(dsn string) (Repository, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := db.AutoMigrate(&RoomModel{}, &RoundResultModel{}, &MatchSummaryModel{}); err != nil {
+	if err := db.AutoMigrate(&RoomModel{}, &RoomRuntimeModel{}, &RoundResultModel{}, &MatchSummaryModel{}, &SessionModel{}); err != nil {
 		return nil, err
 	}
 	return &MySQLRepository{db: db}, nil
@@ -25,7 +25,62 @@ func OpenMySQL(dsn string) (Repository, error) {
 
 // SaveRoom 保存房间基础信息。
 func (r *MySQLRepository) SaveRoom(model RoomModel) error {
+	var existing RoomModel
+	err := r.db.Where("room_code = ?", model.RoomCode).First(&existing).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return r.db.Create(&model).Error
+		}
+		return err
+	}
+	model.ID = existing.ID
+	model.CreatedAt = existing.CreatedAt
+	model.DeletedAt = existing.DeletedAt
 	return r.db.Save(&model).Error
+}
+
+// ListRooms 读取当前已保存的全部房间基础信息。
+func (r *MySQLRepository) ListRooms() ([]RoomModel, error) {
+	var models []RoomModel
+	if err := r.db.Order("room_code asc").Find(&models).Error; err != nil {
+		return nil, err
+	}
+	return models, nil
+}
+
+// DeleteRoom 删除指定房间基础信息。
+func (r *MySQLRepository) DeleteRoom(roomCode string) error {
+	return r.db.Where("room_code = ?", roomCode).Delete(&RoomModel{}).Error
+}
+
+// SaveRoomRuntime 保存指定房间当前运行态快照。
+func (r *MySQLRepository) SaveRoomRuntime(model RoomRuntimeModel) error {
+	var existing RoomRuntimeModel
+	err := r.db.Where("room_code = ?", model.RoomCode).First(&existing).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return r.db.Create(&model).Error
+		}
+		return err
+	}
+	model.ID = existing.ID
+	model.CreatedAt = existing.CreatedAt
+	model.DeletedAt = existing.DeletedAt
+	return r.db.Save(&model).Error
+}
+
+// GetRoomRuntime 读取指定房间最新保存的运行态快照。
+func (r *MySQLRepository) GetRoomRuntime(roomCode string) (RoomRuntimeModel, error) {
+	var model RoomRuntimeModel
+	if err := r.db.Where("room_code = ?", roomCode).First(&model).Error; err != nil {
+		return RoomRuntimeModel{}, err
+	}
+	return model, nil
+}
+
+// DeleteRoomRuntime 删除指定房间的运行态快照。
+func (r *MySQLRepository) DeleteRoomRuntime(roomCode string) error {
+	return r.db.Where("room_code = ?", roomCode).Delete(&RoomRuntimeModel{}).Error
 }
 
 // SaveRoundResult 保存单局结果。
@@ -54,4 +109,28 @@ func (r *MySQLRepository) GetMatchSummary(roomCode string) (MatchSummaryModel, e
 		return MatchSummaryModel{}, err
 	}
 	return model, nil
+}
+
+// SaveSession 保存玩家 token 与 playerID 的映射关系。
+func (r *MySQLRepository) SaveSession(model SessionModel) error {
+	var existing SessionModel
+	err := r.db.Where("token = ?", model.Token).First(&existing).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return r.db.Create(&model).Error
+		}
+		return err
+	}
+	model.ID = existing.ID
+	model.CreatedAt = existing.CreatedAt
+	return r.db.Save(&model).Error
+}
+
+// ListSessions 读取当前已保存的全部会话映射。
+func (r *MySQLRepository) ListSessions() ([]SessionModel, error) {
+	var models []SessionModel
+	if err := r.db.Order("id asc").Find(&models).Error; err != nil {
+		return nil, err
+	}
+	return models, nil
 }

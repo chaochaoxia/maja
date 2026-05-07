@@ -1,9 +1,59 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { WaitingRoomPage } from '../pages/WaitingRoomPage'
 
+const mockedNavigate = vi.fn()
+const mockedGetRoom = vi.fn()
+const mockedConnectRoomSocket = vi.fn()
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => mockedNavigate,
+  }
+})
+
+vi.mock('../lib/api', () => ({
+  getRoom: (...args: unknown[]) => mockedGetRoom(...args),
+}))
+
+vi.mock('../lib/ws', () => ({
+  connectRoomSocket: (...args: unknown[]) => mockedConnectRoomSocket(...args),
+}))
+
 describe('WaitingRoomPage', () => {
-  it('renders four seats and a start button', () => {
+  beforeEach(() => {
+    mockedNavigate.mockReset()
+    mockedGetRoom.mockReset()
+    mockedConnectRoomSocket.mockReset()
+    localStorage.clear()
+  })
+
+  it('renders room snapshot from API and keeps start disabled for non-owner session', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '玩家一', online: true, owner: true },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    localStorage.setItem('maja.playerId', 'p2')
+    localStorage.setItem('maja.playerToken', 'token-p2')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    })
+
     render(
       <MemoryRouter initialEntries={['/room/824613/waiting']}>
         <Routes>
@@ -12,8 +62,113 @@ describe('WaitingRoomPage', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('房号 824613')).toBeInTheDocument()
-    expect(screen.getAllByText(/空座位|玩家一|林叔|阿强/).length).toBeGreaterThanOrEqual(4)
+    await waitFor(() => {
+      expect(mockedGetRoom).toHaveBeenCalledWith('824613')
+    })
+    expect(await screen.findByText('房号 824613')).toBeInTheDocument()
+    expect(screen.getByText('2-4 人可开局')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '开始对局' })).toBeDisabled()
+    expect(mockedConnectRoomSocket).toHaveBeenCalledWith('824613', 'token-p2')
+  })
+
+  it('enables start button for owner session when at least two players are seated', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('房主：阿杰')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '开始对局' })).toBeEnabled()
+  })
+
+  it('navigates to table when room.match_started arrives', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('房号 824613')
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'room.match_started',
+            data: {
+              id: 'room-1',
+              roomCode: '824613',
+              ownerPlayerId: 'p1',
+              totalRounds: 8,
+              currentRound: 1,
+              status: 'playing',
+              seats: [
+                { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+                { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+                { index: 2, online: false },
+                { index: 3, online: false },
+              ],
+            },
+          }),
+        }),
+      )
+    })
+
+    await waitFor(() => {
+      expect(mockedNavigate).toHaveBeenCalledWith('/room/824613/table')
+    })
   })
 })

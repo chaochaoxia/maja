@@ -49,10 +49,7 @@ func (e *Engine) ApplyDiscard(round *domain.RoundState, seatIndex int, tile doma
 		ResponsesBySeat:        map[int]domain.ActionType{},
 	}
 
-	for otherSeat := 0; otherSeat < 4; otherSeat++ {
-		if otherSeat == seatIndex {
-			continue
-		}
+	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
 		if rules.CanPong(round.Hands[otherSeat], tile) {
 			window.CandidateActionsBySeat[otherSeat] = append(window.CandidateActionsBySeat[otherSeat], domain.ActionPong)
 		}
@@ -93,10 +90,7 @@ func (e *Engine) ApplyAnKong(round *domain.RoundState, seatIndex int, tile domai
 
 	round.Hands[seatIndex].ConcealedTiles = remaining
 	round.Hands[seatIndex].Melds = append(round.Hands[seatIndex].Melds, []domain.Tile{tile, tile, tile, tile})
-	for otherSeat := 0; otherSeat < 4; otherSeat++ {
-		if otherSeat == seatIndex {
-			continue
-		}
+	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
 		addDelta(round.PendingGangScoreDeltas, otherSeat, -2)
 		addDelta(round.PendingGangScoreDeltas, seatIndex, 2)
 	}
@@ -146,19 +140,13 @@ func (e *Engine) ApplyBuKong(round *domain.RoundState, seatIndex int, tile domai
 
 	round.Hands[seatIndex].ConcealedTiles = remaining
 	round.Hands[seatIndex].Melds = melds
-	for otherSeat := 0; otherSeat < 4; otherSeat++ {
-		if otherSeat == seatIndex {
-			continue
-		}
+	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
 		addDelta(round.PendingGangScoreDeltas, otherSeat, -1)
 		addDelta(round.PendingGangScoreDeltas, seatIndex, 1)
 	}
 
 	candidates := map[int][]domain.ActionType{}
-	for otherSeat := 0; otherSeat < 4; otherSeat++ {
-		if otherSeat == seatIndex {
-			continue
-		}
+	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
 		if canQiangBuGangHu(round.Hands[otherSeat], tile) {
 			candidates[otherSeat] = append(candidates[otherSeat], domain.ActionHu)
 		}
@@ -200,6 +188,7 @@ func (e *Engine) ApplySelfDrawHu(round *domain.RoundState, seatIndex int) error 
 	result := buildHuResult(huSettlementInput{
 		winners:          []int{seatIndex},
 		sourceSeat:       seatIndex,
+		activeSeats:      round.GetActiveSeatIndices(),
 		winType:          "self_draw_hu",
 		paymentType:      "zimo",
 		winningTile:      round.LatestDraw,
@@ -217,7 +206,7 @@ func (e *Engine) ApplySelfDrawHu(round *domain.RoundState, seatIndex int) error 
 	return nil
 }
 
-// ApplyReaction 记录响应窗口中的玩家选择，并在碰/明杠成立时切回行动阶段。
+// ApplyReaction 记录响应窗口中的玩家选择；真正的优先级裁决与收束由 ResolveReactionWindow 统一处理。
 func (e *Engine) ApplyReaction(round *domain.RoundState, seatIndex int, windowID string, action domain.ActionType) error {
 	if round.Phase != domain.RoundPhaseResponding {
 		return fmt.Errorf("invalid phase")
@@ -227,25 +216,6 @@ func (e *Engine) ApplyReaction(round *domain.RoundState, seatIndex int, windowID
 	}
 
 	round.ReactionWindow.ResponsesBySeat[seatIndex] = action
-
-	highestSeat := -1
-	highestAction := domain.ActionPass
-	for responseSeat, responseAction := range round.ReactionWindow.ResponsesBySeat {
-		if rules.ComparePriority(string(responseAction), string(highestAction)) > 0 {
-			highestSeat = responseSeat
-			highestAction = responseAction
-		}
-	}
-
-	if highestAction == domain.ActionPong || highestAction == domain.ActionMingKong {
-		stopFollowDealerTracking(round)
-		if err := applyClaimedMeld(round, highestSeat, highestAction); err != nil {
-			return err
-		}
-		round.CurrentTurnSeatIndex = highestSeat
-		round.Phase = domain.RoundPhaseActing
-		round.ReactionWindow.Resolved = true
-	}
 	return nil
 }
 
@@ -296,59 +266,32 @@ func applyClaimedMeld(round *domain.RoundState, seatIndex int, action domain.Act
 	return nil
 }
 
-// ResolveReactionWindow 在收齐或主动结算时处理响应窗口，优先支持多家胡牌场景。
+// ResolveReactionWindow 在收齐或主动结算时处理响应窗口，统一裁决碰/明杠/胡牌与无人响应场景。
 func (e *Engine) ResolveReactionWindow(round *domain.RoundState) error {
-	winners := make([]int, 0)
-	for seat, action := range round.ReactionWindow.ResponsesBySeat {
-		if action == domain.ActionHu {
-			winners = append(winners, seat)
-		}
+	if round == nil || round.ReactionWindow == nil {
+		return fmt.Errorf("stale action")
 	}
-	if len(winners) > 0 {
+
+	winningAction, winningSeats := resolveWinningReaction(round)
+	switch winningAction {
+	case domain.ActionHu:
+		return resolveHuReaction(round, winningSeats)
+	case domain.ActionMingKong, domain.ActionPong:
+		winnerSeat := rules.ResolveClockwiseTie(round.ReactionWindow.SourceSeatIndex, winningSeats, round.GetActiveSeatIndices())
+		if winnerSeat == -1 {
+			return fmt.Errorf("illegal action")
+		}
 		stopFollowDealerTracking(round)
-		sourceSeat := round.ReactionWindow.SourceSeatIndex
-		discarded := round.Hands[sourceSeat].DiscardedTiles
-		if len(discarded) > 0 && discarded[len(discarded)-1] == round.ReactionWindow.Tile {
-			round.Hands[sourceSeat].DiscardedTiles = discarded[:len(discarded)-1]
+		if err := applyClaimedMeld(round, winnerSeat, winningAction); err != nil {
+			return err
 		}
-
-		paymentType := paymentTypeForWinners(len(winners))
-		gangScoreDeltas := cloneDeltas(round.PendingGangScoreDeltas)
-		multiplier := 1
-		multiplierReason := "normal"
-		if isQiangBuGangWindow(round.ReactionWindow) {
-			paymentType = "qiang_bugang"
-			rollbackBuKongMeld(round, sourceSeat, round.ReactionWindow.Tile)
-			gangScoreDeltas = map[int]int{}
-		} else if isGangHouDianPao(round, sourceSeat) {
-			multiplier = 2
-			multiplierReason = "gang_hou_dian_pao"
-		}
-		multiplier, multiplierReason = resolveAppliedMultiplier(round, winners, round.ReactionWindow.Tile, false, multiplier, multiplierReason)
-
-		result := buildHuResult(huSettlementInput{
-			winners:          winners,
-			sourceSeat:       round.ReactionWindow.SourceSeatIndex,
-			winType:          "discard_hu",
-			paymentType:      paymentType,
-			winningTile:      round.ReactionWindow.Tile,
-			bonusTile:        round.ReactionWindow.Tile,
-			bonusFromWall:    true,
-			multiplier:       multiplier,
-			multiplierReason: multiplierReason,
-		})
-		result.GangScoreDeltas = gangScoreDeltas
-		result.FollowDealerScoreDeltas = cloneDeltas(round.PendingFollowDealerScoreDeltas)
-		result.ScoreDeltas = mergeDeltas(result.HuScoreDeltas, result.GangScoreDeltas, result.FollowDealerScoreDeltas)
-		round.Result = result
-		round.Phase = domain.RoundPhaseSettling
+		round.CurrentTurnSeatIndex = winnerSeat
+		round.Phase = domain.RoundPhaseActing
 		round.ReactionWindow.Resolved = true
-		round.ReactionWindow = nil
-		clearGangContext(round)
 		return nil
 	}
 
-	if len(round.ReactionWindow.ResponsesBySeat) != len(round.ReactionWindow.CandidateActionsBySeat) {
+	if !allReactionCandidatesResponded(round.ReactionWindow) {
 		return nil
 	}
 
@@ -367,12 +310,28 @@ func (e *Engine) ResolveReactionWindow(round *domain.RoundState) error {
 		drawSupplementTile(round, round.ReactionWindow.SourceSeatIndex)
 		markGangContext(round, round.ReactionWindow.SourceSeatIndex)
 		round.CurrentTurnSeatIndex = round.ReactionWindow.SourceSeatIndex
+		if rules.IsLiuju(round) {
+			settleLiuju(round)
+			round.ReactionWindow.Resolved = true
+			return nil
+		}
 		round.Phase = domain.RoundPhaseActing
 		round.ReactionWindow.Resolved = true
 		return nil
 	}
 
-	round.CurrentTurnSeatIndex = (round.ReactionWindow.SourceSeatIndex + 1) % 4
+	nextSeat, ok := nextActiveSeat(round, round.ReactionWindow.SourceSeatIndex)
+	if !ok {
+		return fmt.Errorf("illegal action")
+	}
+	round.CurrentTurnSeatIndex = nextSeat
+	drawNextTurnTile(round)
+	if rules.IsLiuju(round) {
+		settleLiuju(round)
+		round.ReactionWindow.Resolved = true
+		clearGangContext(round)
+		return nil
+	}
 	round.Phase = domain.RoundPhaseActing
 	round.ReactionWindow.Resolved = true
 	clearGangContext(round)
@@ -385,6 +344,82 @@ func paymentTypeForWinners(winnerCount int) string {
 		return "multi_hu"
 	}
 	return "dianpao"
+}
+
+// allReactionCandidatesResponded 返回当前响应窗口的全部候选座位是否都已提交响应。
+func allReactionCandidatesResponded(window *domain.ReactionWindow) bool {
+	if window == nil {
+		return false
+	}
+	return len(window.ResponsesBySeat) == len(window.CandidateActionsBySeat)
+}
+
+// resolveWinningReaction 返回当前响应窗口已出现的最高优先级动作以及对应座位列表。
+func resolveWinningReaction(round *domain.RoundState) (domain.ActionType, []int) {
+	if round == nil || round.ReactionWindow == nil {
+		return domain.ActionPass, nil
+	}
+
+	winningAction := domain.ActionPass
+	winningSeats := make([]int, 0)
+	for seat, action := range round.ReactionWindow.ResponsesBySeat {
+		comparison := rules.ComparePriority(string(action), string(winningAction))
+		if comparison > 0 {
+			winningAction = action
+			winningSeats = []int{seat}
+			continue
+		}
+		if comparison == 0 && action != domain.ActionPass {
+			winningSeats = append(winningSeats, seat)
+		}
+	}
+	return winningAction, winningSeats
+}
+
+// resolveHuReaction 处理当前响应窗口中的胡牌结算收束。
+func resolveHuReaction(round *domain.RoundState, winners []int) error {
+	stopFollowDealerTracking(round)
+	sourceSeat := round.ReactionWindow.SourceSeatIndex
+	discarded := round.Hands[sourceSeat].DiscardedTiles
+	if len(discarded) > 0 && discarded[len(discarded)-1] == round.ReactionWindow.Tile {
+		round.Hands[sourceSeat].DiscardedTiles = discarded[:len(discarded)-1]
+	}
+
+	paymentType := paymentTypeForWinners(len(winners))
+	gangScoreDeltas := cloneDeltas(round.PendingGangScoreDeltas)
+	multiplier := 1
+	multiplierReason := "normal"
+	if isQiangBuGangWindow(round.ReactionWindow) {
+		paymentType = "qiang_bugang"
+		rollbackBuKongMeld(round, sourceSeat, round.ReactionWindow.Tile)
+		gangScoreDeltas = map[int]int{}
+	} else if isGangHouDianPao(round, sourceSeat) {
+		multiplier = 2
+		multiplierReason = "gang_hou_dian_pao"
+	}
+	multiplier, multiplierReason = resolveAppliedMultiplier(round, winners, round.ReactionWindow.Tile, false, multiplier, multiplierReason)
+
+	result := buildHuResult(huSettlementInput{
+		winners:          winners,
+		sourceSeat:       round.ReactionWindow.SourceSeatIndex,
+		winType:          "discard_hu",
+		paymentType:      paymentType,
+		winningTile:      round.ReactionWindow.Tile,
+		bonusTile:        round.ReactionWindow.Tile,
+		bonusFromWall:    true,
+		multiplier:       multiplier,
+		multiplierReason: multiplierReason,
+		activeSeats:      round.GetActiveSeatIndices(),
+	})
+	result.GangScoreDeltas = gangScoreDeltas
+	result.FollowDealerScoreDeltas = cloneDeltas(round.PendingFollowDealerScoreDeltas)
+	result.ScoreDeltas = mergeDeltas(result.HuScoreDeltas, result.GangScoreDeltas, result.FollowDealerScoreDeltas)
+	round.Result = result
+	round.Phase = domain.RoundPhaseSettling
+	round.ReactionWindow.Resolved = true
+	round.ReactionWindow = nil
+	clearGangContext(round)
+	return nil
 }
 
 // mergeDeltas 合并多份分数变化映射。
@@ -404,11 +439,15 @@ func recordFollowDealerDiscard(round *domain.RoundState, seatIndex int, tile dom
 		return
 	}
 	if seatIndex == round.DealerSeatIndex {
+		nextSeat, ok := nextActiveSeat(round, seatIndex)
+		if !ok {
+			return
+		}
 		round.FollowDealerActive = true
 		round.FollowDealerPendingAward = false
 		round.FollowDealerTile = tile
 		round.FollowDealerDealerSeat = seatIndex
-		round.FollowDealerNextSeat = (seatIndex + 1) % 4
+		round.FollowDealerNextSeat = nextSeat
 		round.FollowDealerMatchedCount = 0
 		return
 	}
@@ -421,19 +460,19 @@ func recordFollowDealerDiscard(round *domain.RoundState, seatIndex int, tile dom
 	}
 
 	round.FollowDealerMatchedCount++
-	round.FollowDealerNextSeat = (seatIndex + 1) % 4
-	if round.FollowDealerMatchedCount == 3 {
+	nextSeat, ok := nextActiveSeat(round, seatIndex)
+	if ok {
+		round.FollowDealerNextSeat = nextSeat
+	}
+	if round.FollowDealerMatchedCount == round.ActiveSeatCount()-1 {
 		round.FollowDealerPendingAward = true
 	}
 }
 
-// applyFollowDealerScore 在三家全部完成跟张后结算对应分数。
+// applyFollowDealerScore 在全部闲家完成跟张后结算对应分数。
 func applyFollowDealerScore(round *domain.RoundState) {
 	dealerSeat := round.FollowDealerDealerSeat
-	for seat := 0; seat < 4; seat++ {
-		if seat == dealerSeat {
-			continue
-		}
+	for _, seat := range otherActiveSeats(round, dealerSeat) {
 		addDelta(round.PendingFollowDealerScoreDeltas, seat, 1)
 		addDelta(round.PendingFollowDealerScoreDeltas, dealerSeat, -1)
 	}
@@ -454,6 +493,40 @@ func addDelta(deltas map[int]int, seat int, delta int) {
 	deltas[seat] += delta
 }
 
+// otherActiveSeats 返回除指定座位外的其他活跃座位列表。
+func otherActiveSeats(round *domain.RoundState, seatIndex int) []int {
+	if round == nil {
+		return nil
+	}
+	activeSeats := round.GetActiveSeatIndices()
+	otherSeats := make([]int, 0, len(activeSeats))
+	for _, seat := range activeSeats {
+		if seat == seatIndex {
+			continue
+		}
+		otherSeats = append(otherSeats, seat)
+	}
+	return otherSeats
+}
+
+// nextActiveSeat 返回当前活跃座位环中的下一位座位。
+func nextActiveSeat(round *domain.RoundState, seatIndex int) (int, bool) {
+	if round == nil {
+		return 0, false
+	}
+	activeSeats := round.GetActiveSeatIndices()
+	for index, seat := range activeSeats {
+		if seat != seatIndex {
+			continue
+		}
+		if len(activeSeats) == 1 {
+			return seatIndex, true
+		}
+		return activeSeats[(index+1)%len(activeSeats)], true
+	}
+	return 0, false
+}
+
 // drawSupplementTile 为杠后当前行动位补摸一张牌，并同步最近摸牌状态。
 func drawSupplementTile(round *domain.RoundState, seatIndex int) {
 	if len(round.Wall) == 0 || round.RemainingTileCount == 0 {
@@ -466,6 +539,24 @@ func drawSupplementTile(round *domain.RoundState, seatIndex int) {
 	round.Hands[seatIndex].ConcealedTiles = append(round.Hands[seatIndex].ConcealedTiles, tile)
 	round.Hands[seatIndex].LatestDraw = tile
 	round.LatestDraw = tile
+}
+
+// drawNextTurnTile 为下一位行动玩家执行常规摸牌，并同步最近摸牌状态。
+func drawNextTurnTile(round *domain.RoundState) {
+	drawSupplementTile(round, round.CurrentTurnSeatIndex)
+}
+
+// settleLiuju 生成流局结果并切入结算阶段。
+func settleLiuju(round *domain.RoundState) {
+	round.Result = &domain.RoundResult{
+		ScoreDeltas:             map[int]int{},
+		IsLiuju:                 true,
+		HuScoreDeltas:           map[int]int{},
+		GangScoreDeltas:         cloneDeltas(round.PendingGangScoreDeltas),
+		FollowDealerScoreDeltas: cloneDeltas(round.PendingFollowDealerScoreDeltas),
+	}
+	round.Result.ScoreDeltas = mergeDeltas(round.Result.ScoreDeltas, round.Result.GangScoreDeltas, round.Result.FollowDealerScoreDeltas)
+	round.Phase = domain.RoundPhaseSettling
 }
 
 // canQiangBuGangHu 返回当前座位是否具备最小抢补杠胡牌候选条件。

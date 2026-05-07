@@ -8,6 +8,9 @@ import (
 	"maja/internal/runtime"
 	"maja/internal/store"
 	"sort"
+	"strconv"
+	"strings"
+	"time"
 )
 
 // roomBroadcaster 约束房间服务依赖的最小广播能力。
@@ -15,7 +18,8 @@ type roomBroadcaster interface {
 	PublishRoomSnapshot(room *domain.Room)
 	PublishMatchStarted(room *domain.Room)
 	PublishMatchSummary(roomCode string, summary domain.MatchSummary)
-	PublishTableSnapshot(roomCode string, totalRounds int, round *domain.RoundState)
+	PublishTableSnapshotForRoom(room *domain.Room, round *domain.RoundState, scores map[int]int)
+	PublishTableSnapshotWithTimeoutForRoom(room *domain.Room, round *domain.RoundState, scores map[int]int, timeout runtime.TimeoutSnapshot)
 }
 
 // noopRoomBroadcaster 表示默认不发消息的房间广播器。
@@ -31,7 +35,10 @@ func (noopRoomBroadcaster) PublishMatchStarted(_ *domain.Room) {}
 func (noopRoomBroadcaster) PublishMatchSummary(_ string, _ domain.MatchSummary) {}
 
 // PublishTableSnapshot 在未接通 WS 前保持空实现。
-func (noopRoomBroadcaster) PublishTableSnapshot(_ string, _ int, _ *domain.RoundState) {}
+func (noopRoomBroadcaster) PublishTableSnapshotForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int) {}
+
+// PublishTableSnapshotWithTimeout 在未接通 WS 前保持空实现。
+func (noopRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int, _ runtime.TimeoutSnapshot) {}
 
 // RoomService 负责房间创建、入房和基础房间状态维护。
 type RoomService struct {
@@ -41,6 +48,8 @@ type RoomService struct {
 	runtimes *runtime.Registry
 	// engine 表示负责推进小局状态流转的规则引擎。
 	engine *engine.Engine
+	// games 表示负责校验玩家动作与响应窗口合法性的对局服务。
+	games *GameService
 	// repo 表示用于持久化房间基础数据的仓储接口。
 	repo store.Repository
 	// broadcaster 表示对外发布房间与牌桌事件的广播器。
@@ -51,10 +60,27 @@ type RoomService struct {
 	roundResults map[string][]domain.RoundResult
 	// summaries 表示当前进程内按房间编码缓存的整场汇总结果。
 	summaries map[string]domain.MatchSummary
-	// nextRoom 表示下一个待分配的房间编码种子。
-	nextRoom int
+	// roomCodeGenerator 表示当前服务使用的房号生成器。
+	roomCodeGenerator roomCodeGenerator
 	// nextPlayer 表示下一个待分配的玩家标识序号。
 	nextPlayer int
+}
+
+const (
+	// actingTimeoutSeconds 表示出牌阶段自动弃牌的固定超时时长。
+	actingTimeoutSeconds = 15
+	// respondingTimeoutSeconds 表示响应阶段自动 pass 的固定超时时长。
+	respondingTimeoutSeconds = 10
+)
+
+// PlayerActionInput 表示服务层接收的一次玩家动作请求。
+type PlayerActionInput struct {
+	// Action 表示玩家本次提交的动作类型。
+	Action domain.ActionType
+	// Tile 表示动作携带的目标牌张编码。
+	Tile domain.Tile
+	// ReactionWindowID 表示响应动作对应的窗口标识。
+	ReactionWindowID string
 }
 
 // NewRoomService 创建新的房间服务实例。
@@ -67,14 +93,24 @@ func NewRoomService(sessions *SessionService, repo store.Repository, broadcaster
 		sessions:     sessions,
 		runtimes:     runtime.NewRegistry(),
 		engine:       engine.New(),
+		games:        NewGameService(nil, nil),
 		repo:         repo,
 		broadcaster:  broadcaster,
-		rooms:        map[string]*domain.Room{},
-		roundResults: map[string][]domain.RoundResult{},
-		summaries:    map[string]domain.MatchSummary{},
-		nextRoom:     824613,
-		nextPlayer:   1,
+		rooms:             map[string]*domain.Room{},
+		roundResults:      map[string][]domain.RoundResult{},
+		summaries:         map[string]domain.MatchSummary{},
+		roomCodeGenerator: newSnowflakeRoomCodeGenerator(),
+		nextPlayer:        1,
 	}
+}
+
+// SetRoomCodeGenerator 使用指定生成函数覆盖默认房号生成策略。
+func (s *RoomService) SetRoomCodeGenerator(next func() string) {
+	if next == nil {
+		s.roomCodeGenerator = newSnowflakeRoomCodeGenerator()
+		return
+	}
+	s.roomCodeGenerator = roomCodeGeneratorFunc(next)
 }
 
 // CreateRoom 创建房间、占用房主座位并返回身份与 token。
@@ -82,8 +118,7 @@ func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room
 	playerID := fmt.Sprintf("p_%03d", s.nextPlayer)
 	s.nextPlayer++
 
-	roomCode := fmt.Sprintf("%06d", s.nextRoom)
-	s.nextRoom++
+	roomCode := s.nextRoomCode()
 
 	room := &domain.Room{
 		RoomCode:      roomCode,
@@ -100,11 +135,10 @@ func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room
 	}
 
 	s.rooms[roomCode] = room
+	token := s.sessions.Issue(playerID)
 	if err := s.saveRoom(room); err != nil {
 		return nil, "", "", err
 	}
-
-	token := s.sessions.Issue(playerID)
 	return room, playerID, token, nil
 }
 
@@ -113,6 +147,12 @@ func (s *RoomService) JoinRoom(roomCode string, nickname string) (*domain.Room, 
 	room, ok := s.rooms[roomCode]
 	if !ok {
 		return nil, "", "", fmt.Errorf("room not found")
+	}
+	if room.Status == domain.RoomStatusPlaying {
+		return nil, "", "", fmt.Errorf("room already started")
+	}
+	if room.Status == domain.RoomStatusFinished {
+		return nil, "", "", fmt.Errorf("room already finished")
 	}
 
 	seatIndex := -1
@@ -136,6 +176,9 @@ func (s *RoomService) JoinRoom(roomCode string, nickname string) (*domain.Room, 
 	}
 
 	token := s.sessions.Issue(playerID)
+	if err := s.saveRoom(room); err != nil {
+		return nil, "", "", err
+	}
 	return room, playerID, token, nil
 }
 
@@ -146,6 +189,117 @@ func (s *RoomService) GetRoom(roomCode string) (*domain.Room, error) {
 		return nil, fmt.Errorf("room not found")
 	}
 	return room, nil
+}
+
+// LeaveRoomByToken 根据 token 恢复玩家身份并退出 waiting 房间。
+func (s *RoomService) LeaveRoomByToken(roomCode string, token string) (*domain.Room, error) {
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return nil, fmt.Errorf("invalid token")
+	}
+	return s.leaveRoom(roomCode, playerID)
+}
+
+// DismissRoomByToken 根据 token 恢复玩家身份并解散 waiting 房间。
+func (s *RoomService) DismissRoomByToken(roomCode string, token string) error {
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return fmt.Errorf("invalid token")
+	}
+	return s.dismissRoom(roomCode, playerID)
+}
+
+// MarkSeatOnline 将指定玩家所在座位标记为在线，并在状态变化时广播房间快照。
+func (s *RoomService) MarkSeatOnline(roomCode string, playerID string) (*domain.Room, bool, error) {
+	return s.setSeatOnline(roomCode, playerID, true)
+}
+
+// MarkSeatOffline 将指定玩家所在座位标记为离线，并在状态变化时广播房间快照。
+func (s *RoomService) MarkSeatOffline(roomCode string, playerID string) (*domain.Room, bool, error) {
+	return s.setSeatOnline(roomCode, playerID, false)
+}
+
+// setSeatOnline 统一维护指定玩家座位的在线状态，并在状态变化时广播房间快照。
+func (s *RoomService) setSeatOnline(roomCode string, playerID string, online bool) (*domain.Room, bool, error) {
+	room, ok := s.rooms[roomCode]
+	if !ok {
+		return nil, false, fmt.Errorf("room not found")
+	}
+	for i := range room.Seats {
+		if room.Seats[i].PlayerID != playerID {
+			continue
+		}
+		if room.Seats[i].Online == online {
+			return room, false, nil
+		}
+		room.Seats[i].Online = online
+		s.broadcaster.PublishRoomSnapshot(room)
+		return room, true, nil
+	}
+	return nil, false, fmt.Errorf("player not in room")
+}
+
+func (s *RoomService) leaveRoom(roomCode string, playerID string) (*domain.Room, error) {
+	room, ok := s.rooms[roomCode]
+	if !ok {
+		return nil, fmt.Errorf("room not found")
+	}
+	if room.Status != domain.RoomStatusWaiting {
+		return nil, fmt.Errorf("room not waiting")
+	}
+
+	seatIndex := -1
+	for i := range room.Seats {
+		if room.Seats[i].PlayerID == playerID {
+			seatIndex = i
+			break
+		}
+	}
+	if seatIndex == -1 {
+		return nil, fmt.Errorf("player not in room")
+	}
+	if room.OwnerPlayerID == playerID {
+		for i := range room.Seats {
+			if i == seatIndex || room.Seats[i].PlayerID == "" {
+				continue
+			}
+			return nil, fmt.Errorf("owner must dismiss room before leaving")
+		}
+	}
+
+	room.Seats[seatIndex] = domain.Seat{SeatIndex: seatIndex}
+	if err := s.saveRoom(room); err != nil {
+		return nil, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	return room, nil
+}
+
+func (s *RoomService) dismissRoom(roomCode string, playerID string) error {
+	room, ok := s.rooms[roomCode]
+	if !ok {
+		return fmt.Errorf("room not found")
+	}
+	if room.Status != domain.RoomStatusWaiting {
+		return fmt.Errorf("room not waiting")
+	}
+	if room.OwnerPlayerID != playerID {
+		return fmt.Errorf("only owner can dismiss")
+	}
+	delete(s.rooms, roomCode)
+	delete(s.roundResults, roomCode)
+	delete(s.summaries, roomCode)
+	s.runtimes.Delete(roomCode)
+	if s.repo == nil {
+		return nil
+	}
+	if err := s.repo.DeleteRoom(roomCode); err != nil {
+		return err
+	}
+	if err := s.repo.DeleteRoomRuntime(roomCode); err != nil {
+		return err
+	}
+	return nil
 }
 
 // GetCurrentRound 读取房间当前活跃牌局状态。
@@ -163,6 +317,84 @@ func (s *RoomService) GetCurrentRound(roomCode string) (*domain.RoundState, erro
 		return nil, fmt.Errorf("round not found")
 	}
 	return round, nil
+}
+
+// GetRoundTimeout 读取房间当前牌桌快照对应的超时展示信息。
+func (s *RoomService) GetRoundTimeout(roomCode string) runtime.TimeoutSnapshot {
+	runtimeState := s.runtimes.GetOrCreate(roomCode)
+	runtimeState.SetTimeoutHandler(func(version int64) {
+		_ = s.ProcessRoundTimeout(roomCode, version)
+	})
+	return runtimeState.SnapshotTimeout()
+}
+
+// ProcessRoundTimeout 按当前小局阶段执行一次超时自动动作。
+func (s *RoomService) ProcessRoundTimeout(roomCode string, versions ...int64) error {
+	room, ok := s.rooms[roomCode]
+	if !ok {
+		return fmt.Errorf("room not found")
+	}
+	if room.Status != domain.RoomStatusPlaying {
+		return fmt.Errorf("room not playing")
+	}
+
+	runtimeState := s.runtimes.GetOrCreate(roomCode)
+	version := runtimeState.SnapshotTimeout().Version
+	if len(versions) > 0 {
+		version = versions[0]
+	}
+	applied, round, timeout, err := runtimeState.ApplyTimeoutMutation(version, func(current *domain.RoundState) error {
+		return s.applyTimeoutAction(current)
+	}, s.nextTimeoutPlan)
+	if err != nil {
+		return err
+	}
+	if !applied || round == nil {
+		return nil
+	}
+	if err := s.saveRoomRuntime(roomCode, round, timeout); err != nil {
+		return err
+	}
+	s.publishTableSnapshotWithTimeout(room, round, timeout)
+	return nil
+}
+
+// ApplyPlayerAction 串行执行一次玩家主动动作，并返回更新后的牌局与超时快照。
+func (s *RoomService) ApplyPlayerAction(roomCode string, playerID string, input PlayerActionInput) (*domain.RoundState, runtime.TimeoutSnapshot, error) {
+	room, ok := s.rooms[roomCode]
+	if !ok {
+		return nil, runtime.TimeoutSnapshot{}, fmt.Errorf("room not found")
+	}
+	if room.Status != domain.RoomStatusPlaying {
+		return nil, runtime.TimeoutSnapshot{}, fmt.Errorf("room not playing")
+	}
+
+	seatIndex := -1
+	for _, seat := range room.Seats {
+		if seat.PlayerID == playerID {
+			seatIndex = seat.SeatIndex
+			break
+		}
+	}
+	if seatIndex == -1 {
+		return nil, runtime.TimeoutSnapshot{}, fmt.Errorf("illegal action")
+	}
+
+	runtimeState := s.runtimes.GetOrCreate(roomCode)
+	runtimeState.SetTimeoutHandler(func(version int64) {
+		_ = s.ProcessRoundTimeout(roomCode, version)
+	})
+	updatedRound, timeout, err := runtimeState.MutateCurrentRound(func(current *domain.RoundState) error {
+		return s.applyPlayerAction(current, seatIndex, input)
+	}, s.nextTimeoutPlan)
+	if err != nil {
+		return nil, runtime.TimeoutSnapshot{}, err
+	}
+	if err := s.saveRoomRuntime(roomCode, updatedRound, timeout); err != nil {
+		return nil, runtime.TimeoutSnapshot{}, err
+	}
+	s.publishTableSnapshotWithTimeout(room, updatedRound, timeout)
+	return updatedRound, timeout, nil
 }
 
 // GetMatchSummary 读取房间整场结束后的汇总结果。
@@ -212,6 +444,39 @@ func (s *RoomService) StartNextRoundByToken(roomCode string, token string) (*dom
 	return s.startNextRound(roomCode, playerID)
 }
 
+// RestoreFromRepository 从持久化层恢复房间、会话与运行态到当前进程内存。
+func (s *RoomService) RestoreFromRepository() error {
+	if err := s.sessions.RestoreSessions(); err != nil {
+		return err
+	}
+	if s.repo == nil {
+		return nil
+	}
+
+	models, err := s.repo.ListRooms()
+	if err != nil {
+		return err
+	}
+	for _, model := range models {
+		room, err := decodeRoomModel(model)
+		if err != nil {
+			return err
+		}
+		for i := range room.Seats {
+			room.Seats[i].Online = false
+		}
+		s.rooms[room.RoomCode] = room
+		s.advanceSeedsFromRoom(room)
+		if room.Status != domain.RoomStatusPlaying {
+			continue
+		}
+		if err := s.restoreRuntime(room.RoomCode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *RoomService) startMatch(roomCode string, ownerPlayerID string) (*domain.RoundState, error) {
 	room, ok := s.rooms[roomCode]
 	if !ok {
@@ -221,26 +486,41 @@ func (s *RoomService) startMatch(roomCode string, ownerPlayerID string) (*domain
 		return nil, fmt.Errorf("only owner can start")
 	}
 
-	for _, seat := range room.Seats {
-		if seat.PlayerID == "" {
-			return nil, fmt.Errorf("room is not full")
-		}
+	activeSeatIndices := occupiedSeatIndices(room)
+	if len(activeSeatIndices) < 2 {
+		return nil, fmt.Errorf("at least 2 players required")
 	}
 
-	round := domain.NewRound(1, 0)
+	dealerSeatIndex := activeSeatIndices[0]
+	round := domain.NewRound(1, dealerSeatIndex)
+	round.SetActiveSeatIndices(activeSeatIndices)
 	if err := s.engine.StartRound(round); err != nil {
+		return nil, err
+	}
+
+	runtimeState := s.runtimes.GetOrCreate(roomCode)
+	runtimeState.SetTimeoutHandler(func(version int64) {
+		_ = s.ProcessRoundTimeout(roomCode, version)
+	})
+	runtimeState.SetCurrentRound(round)
+	if _, _, err := runtimeState.MutateCurrentRound(func(current *domain.RoundState) error {
+		return nil
+	}, s.nextTimeoutPlan); err != nil {
 		return nil, err
 	}
 
 	room.Status = domain.RoomStatusPlaying
 	room.CurrentRound = 1
-	s.runtimes.GetOrCreate(roomCode).SetCurrentRound(round)
 	if err := s.saveRoom(room); err != nil {
+		return nil, err
+	}
+	timeout := runtimeState.SnapshotTimeout()
+	if err := s.saveRoomRuntime(roomCode, round, timeout); err != nil {
 		return nil, err
 	}
 	s.broadcaster.PublishRoomSnapshot(room)
 	s.broadcaster.PublishMatchStarted(room)
-	s.broadcaster.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+	s.publishTableSnapshotWithTimeout(room, round, timeout)
 	return round, nil
 }
 
@@ -283,6 +563,9 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 		if err := s.saveRoom(room); err != nil {
 			return nil, err
 		}
+		if err := s.deleteRoomRuntime(roomCode); err != nil {
+			return nil, err
+		}
 		s.broadcaster.PublishRoomSnapshot(room)
 		s.broadcaster.PublishMatchSummary(room.RoomCode, summary)
 		return nil, nil
@@ -296,18 +579,33 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 	}
 
 	nextRound := domain.NewRound(nextRoundIndex, dealerSeatIndex)
+	nextRound.SetActiveSeatIndices(currentRound.GetActiveSeatIndices())
 	if err := s.engine.StartRound(nextRound); err != nil {
+		return nil, err
+	}
+
+	runtimeState := s.runtimes.GetOrCreate(roomCode)
+	runtimeState.SetTimeoutHandler(func(version int64) {
+		_ = s.ProcessRoundTimeout(roomCode, version)
+	})
+	runtimeState.SetCurrentRound(nextRound)
+	if _, _, err := runtimeState.MutateCurrentRound(func(current *domain.RoundState) error {
+		return nil
+	}, s.nextTimeoutPlan); err != nil {
 		return nil, err
 	}
 
 	room.CurrentRound = nextRoundIndex
 	room.Status = domain.RoomStatusPlaying
-	s.runtimes.GetOrCreate(roomCode).SetCurrentRound(nextRound)
 	if err := s.saveRoom(room); err != nil {
 		return nil, err
 	}
+	timeout := runtimeState.SnapshotTimeout()
+	if err := s.saveRoomRuntime(roomCode, nextRound, timeout); err != nil {
+		return nil, err
+	}
 	s.broadcaster.PublishRoomSnapshot(room)
-	s.broadcaster.PublishTableSnapshot(room.RoomCode, room.TotalRounds, nextRound)
+	s.publishTableSnapshotWithTimeout(room, nextRound, timeout)
 	return nextRound, nil
 }
 
@@ -315,11 +613,115 @@ func (s *RoomService) saveRoom(room *domain.Room) error {
 	if s.repo == nil {
 		return nil
 	}
+	payload, err := json.Marshal(room.Seats)
+	if err != nil {
+		return err
+	}
 	return s.repo.SaveRoom(store.RoomModel{
-		RoomCode:    room.RoomCode,
-		TotalRounds: room.TotalRounds,
-		Status:      string(room.Status),
+		RoomCode:      room.RoomCode,
+		OwnerPlayerID: room.OwnerPlayerID,
+		TotalRounds:   room.TotalRounds,
+		CurrentRound:  room.CurrentRound,
+		Status:        string(room.Status),
+		SeatsJSON:     payload,
 	})
+}
+
+// saveRoomRuntime 将当前进行中小局与超时快照持久化保存。
+func (s *RoomService) saveRoomRuntime(roomCode string, round *domain.RoundState, timeout runtime.TimeoutSnapshot) error {
+	if s.repo == nil || round == nil {
+		return nil
+	}
+	payload, err := json.Marshal(round)
+	if err != nil {
+		return err
+	}
+	model := store.RoomRuntimeModel{
+		RoomCode:       roomCode,
+		RoundJSON:      payload,
+		TimeoutSeconds: timeout.TimeoutSeconds,
+		TimeoutAction:  string(timeout.TimeoutAction),
+		TimeoutVersion: timeout.Version,
+	}
+	if !timeout.DeadlineAt.IsZero() {
+		deadline := timeout.DeadlineAt
+		model.TimeoutDeadlineAt = &deadline
+	}
+	return s.repo.SaveRoomRuntime(model)
+}
+
+// deleteRoomRuntime 删除指定房间已保存的运行态快照。
+func (s *RoomService) deleteRoomRuntime(roomCode string) error {
+	if s.repo == nil {
+		return nil
+	}
+	return s.repo.DeleteRoomRuntime(roomCode)
+}
+
+func (s *RoomService) restoreRuntime(roomCode string) error {
+	model, err := s.repo.GetRoomRuntime(roomCode)
+	if err != nil {
+		return err
+	}
+	var round domain.RoundState
+	if err := json.Unmarshal(model.RoundJSON, &round); err != nil {
+		return err
+	}
+	timeout := runtime.TimeoutSnapshot{
+		TimeoutSeconds: model.TimeoutSeconds,
+		TimeoutAction:  runtime.TimeoutAction(model.TimeoutAction),
+		Version:        model.TimeoutVersion,
+	}
+	if model.TimeoutDeadlineAt != nil {
+		timeout.DeadlineAt = *model.TimeoutDeadlineAt
+	}
+	s.runtimes.GetOrCreate(roomCode).Restore(&round, timeout, func(version int64) {
+		_ = s.ProcessRoundTimeout(roomCode, version)
+	})
+	return nil
+}
+
+func decodeRoomModel(model store.RoomModel) (*domain.Room, error) {
+	room := &domain.Room{
+		RoomCode:      model.RoomCode,
+		OwnerPlayerID: model.OwnerPlayerID,
+		TotalRounds:   model.TotalRounds,
+		CurrentRound:  model.CurrentRound,
+		Status:        domain.RoomStatus(model.Status),
+	}
+	if len(model.SeatsJSON) == 0 {
+		return room, nil
+	}
+	if err := json.Unmarshal(model.SeatsJSON, &room.Seats); err != nil {
+		return nil, err
+	}
+	return room, nil
+}
+
+// nextRoomCode 生成下一个房间号。
+func (s *RoomService) nextRoomCode() string {
+	if s.roomCodeGenerator == nil {
+		s.roomCodeGenerator = newSnowflakeRoomCodeGenerator()
+	}
+	return s.roomCodeGenerator.Next()
+}
+
+func (s *RoomService) advanceSeedsFromRoom(room *domain.Room) {
+	if room == nil {
+		return
+	}
+	for _, seat := range room.Seats {
+		if !strings.HasPrefix(seat.PlayerID, "p_") {
+			continue
+		}
+		playerNumber, err := strconv.Atoi(strings.TrimPrefix(seat.PlayerID, "p_"))
+		if err != nil {
+			continue
+		}
+		if playerNumber >= s.nextPlayer {
+			s.nextPlayer = playerNumber + 1
+		}
+	}
 }
 
 // saveRoundResult 将当前已结算小局结果持久化保存。
@@ -381,7 +783,8 @@ func (s *RoomService) buildMatchSummary(room *domain.Room) (domain.MatchSummary,
 	}
 
 	rankings := make([]domain.PlayerRanking, 0, len(room.Seats))
-	for seatIndex, seat := range room.Seats {
+	for _, seatIndex := range occupiedSeatIndices(room) {
+		seat := room.Seats[seatIndex]
 		ranking := domain.PlayerRanking{Nickname: seat.Nickname}
 		for _, result := range results {
 			ranking.Score += result.ScoreDeltas[seatIndex]
@@ -430,4 +833,178 @@ func countSeat(seats []int, target int) int {
 		}
 	}
 	return count
+}
+
+func occupiedSeatIndices(room *domain.Room) []int {
+	if room == nil {
+		return nil
+	}
+	seatIndices := make([]int, 0, len(room.Seats))
+	for _, seat := range room.Seats {
+		if seat.PlayerID == "" {
+			continue
+		}
+		seatIndices = append(seatIndices, seat.SeatIndex)
+	}
+	return seatIndices
+}
+
+func (s *RoomService) applyTimeoutAction(round *domain.RoundState) error {
+	if round == nil {
+		return fmt.Errorf("round not found")
+	}
+	switch round.Phase {
+	case domain.RoundPhaseActing:
+		seatIndex := round.CurrentTurnSeatIndex
+		if len(round.Hands[seatIndex].ConcealedTiles) == 0 {
+			return fmt.Errorf("illegal action")
+		}
+		return s.engine.ApplyDiscard(round, seatIndex, round.Hands[seatIndex].ConcealedTiles[0])
+	case domain.RoundPhaseResponding:
+		if round.ReactionWindow == nil {
+			return fmt.Errorf("stale action")
+		}
+		for seatIndex := range round.ReactionWindow.CandidateActionsBySeat {
+			if _, ok := round.ReactionWindow.ResponsesBySeat[seatIndex]; ok {
+				continue
+			}
+			if err := s.engine.ApplyReaction(round, seatIndex, round.ReactionWindow.WindowID, domain.ActionPass); err != nil {
+				return err
+			}
+		}
+		return s.engine.ResolveReactionWindow(round)
+	default:
+		return nil
+	}
+}
+
+func (s *RoomService) applyPlayerAction(round *domain.RoundState, seatIndex int, input PlayerActionInput) error {
+	if round == nil {
+		return fmt.Errorf("round not found")
+	}
+	switch input.Action {
+	case domain.ActionPong:
+		if round.Phase != domain.RoundPhaseResponding {
+			return fmt.Errorf("invalid phase")
+		}
+		if err := s.games.ValidateReactionWindow(round, input.ReactionWindowID); err != nil {
+			return err
+		}
+		if err := s.games.ValidateReactionCandidate(round, seatIndex, domain.ActionPong); err != nil {
+			return err
+		}
+		if err := s.engine.ApplyReaction(round, seatIndex, input.ReactionWindowID, domain.ActionPong); err != nil {
+			return err
+		}
+		return s.engine.ResolveReactionWindow(round)
+	case domain.ActionMingKong:
+		if round.Phase != domain.RoundPhaseResponding {
+			return fmt.Errorf("invalid phase")
+		}
+		if err := s.games.ValidateReactionWindow(round, input.ReactionWindowID); err != nil {
+			return err
+		}
+		if err := s.games.ValidateReactionCandidate(round, seatIndex, domain.ActionMingKong); err != nil {
+			return err
+		}
+		if err := s.engine.ApplyReaction(round, seatIndex, input.ReactionWindowID, domain.ActionMingKong); err != nil {
+			return err
+		}
+		return s.engine.ResolveReactionWindow(round)
+	case domain.ActionPass:
+		if round.Phase != domain.RoundPhaseResponding {
+			return fmt.Errorf("invalid phase")
+		}
+		if err := s.games.ValidateReactionWindow(round, input.ReactionWindowID); err != nil {
+			return err
+		}
+		if err := s.games.ValidateReactionCandidate(round, seatIndex, domain.ActionPass); err != nil {
+			return err
+		}
+		if err := s.engine.ApplyReaction(round, seatIndex, input.ReactionWindowID, domain.ActionPass); err != nil {
+			return err
+		}
+		return s.engine.ResolveReactionWindow(round)
+	case domain.ActionHu:
+		if round.Phase == domain.RoundPhaseActing {
+			return s.engine.ApplySelfDrawHu(round, seatIndex)
+		}
+		if round.Phase != domain.RoundPhaseResponding {
+			return fmt.Errorf("invalid phase")
+		}
+		if err := s.games.ValidateReactionWindow(round, input.ReactionWindowID); err != nil {
+			return err
+		}
+		if err := s.games.ValidateReactionCandidate(round, seatIndex, domain.ActionHu); err != nil {
+			return err
+		}
+		if err := s.engine.ApplyReaction(round, seatIndex, input.ReactionWindowID, domain.ActionHu); err != nil {
+			return err
+		}
+		return s.engine.ResolveReactionWindow(round)
+	case domain.ActionAnKong:
+		if input.Tile == "" {
+			return fmt.Errorf("illegal action")
+		}
+		if round.Phase != domain.RoundPhaseActing {
+			return fmt.Errorf("invalid phase")
+		}
+		return s.engine.ApplyAnKong(round, seatIndex, input.Tile)
+	case domain.ActionBuKong:
+		if input.Tile == "" {
+			return fmt.Errorf("illegal action")
+		}
+		if round.Phase != domain.RoundPhaseActing {
+			return fmt.Errorf("invalid phase")
+		}
+		return s.engine.ApplyBuKong(round, seatIndex, input.Tile)
+	case domain.ActionDiscard:
+		if input.Tile == "" {
+			return fmt.Errorf("illegal action")
+		}
+		if round.Phase != domain.RoundPhaseActing {
+			return fmt.Errorf("invalid phase")
+		}
+		return s.engine.ApplyDiscard(round, seatIndex, input.Tile)
+	default:
+		return fmt.Errorf("illegal action")
+	}
+}
+
+func (s *RoomService) publishTableSnapshotWithTimeout(room *domain.Room, round *domain.RoundState, timeout runtime.TimeoutSnapshot) {
+	s.broadcaster.PublishTableSnapshotWithTimeoutForRoom(room, round, s.buildLiveScores(room.RoomCode), timeout)
+}
+
+// buildLiveScores 聚合指定房间当前已结算小局的累计总分，用于实时牌桌展示。
+func (s *RoomService) buildLiveScores(roomCode string) map[int]int {
+	scores := map[int]int{}
+	for _, result := range s.roundResults[roomCode] {
+		for seatIndex, delta := range result.ScoreDeltas {
+			scores[seatIndex] += delta
+		}
+	}
+	return scores
+}
+
+// nextTimeoutPlan 根据当前小局阶段生成下一次应展示的超时计划。
+func (s *RoomService) nextTimeoutPlan(round *domain.RoundState) runtime.TimeoutPlan {
+	if round == nil {
+		return runtime.TimeoutPlan{}
+	}
+	switch round.Phase {
+	case domain.RoundPhaseActing:
+		return runtime.TimeoutPlan{TimeoutSeconds: actingTimeoutSeconds, TimeoutAction: runtime.TimeoutActionAutoDiscard}
+	case domain.RoundPhaseResponding:
+		return runtime.TimeoutPlan{TimeoutSeconds: respondingTimeoutSeconds, TimeoutAction: runtime.TimeoutActionAutoPass}
+	default:
+		return runtime.TimeoutPlan{}
+	}
+}
+
+// formatTimeoutDeadline 将 runtime 的绝对截止时间格式化为 WS 可直接下发的 RFC3339 字符串。
+func formatTimeoutDeadline(deadline time.Time) string {
+	if deadline.IsZero() {
+		return ""
+	}
+	return deadline.UTC().Format(time.RFC3339)
 }

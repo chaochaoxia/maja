@@ -1,3 +1,6 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { readSession } from '../app/session-context'
 import { ActionBar } from '../components/ActionBar'
 import { CenterDesk } from '../components/CenterDesk'
 import { HandTileRow } from '../components/HandTileRow'
@@ -5,28 +8,32 @@ import { MatchSummaryPage } from '../components/MatchSummaryPage'
 import { PlayerEdgePanel } from '../components/PlayerEdgePanel'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
-import type { TableState } from '../types/protocol'
+import { connectRoomSocket } from '../lib/ws'
+import type { TableAction, TableEvent, TableState, TableStatePayload } from '../types/protocol'
 
 const mockTableState: TableState = {
   roomCode: '824613',
   roundIndex: 3,
   totalRounds: 8,
   remainingTiles: 42,
+  phase: 'acting',
   networkStatus: '网络正常',
   phaseText: '当前阶段：出牌中',
   currentEvent: '当前事件：阿发打出 8筒',
-  topPlayer: { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: ['碰', '碰'] },
-  leftPlayer: { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: ['杠'] },
-  rightPlayer: { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: ['碰'], isCurrentTurn: true },
+  opponents: [
+    { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: ['碰', '碰'] },
+    { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: ['杠'] },
+    { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: ['碰'], isCurrentTurn: true },
+  ],
   selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: ['碰', '杠'] },
   selfMelds: ['碰', '杠'],
   handTiles: ['1万', '2万', '3万', '5条', '5条', '5条', '7筒', '8筒', '9筒', '东', '东', '白', '白', '9万'],
   latestDraw: '9万',
   selfActions: [
-    { type: 'pong', label: '碰' },
-    { type: 'ming_kong', label: '杠' },
-    { type: 'hu', label: '胡' },
-    { type: 'pass', label: '过' },
+    { type: 'pong', label: '碰', reactionWindowId: 'rw-1' },
+    { type: 'ming_kong', label: '杠', reactionWindowId: 'rw-1' },
+    { type: 'hu', label: '胡', reactionWindowId: 'rw-1' },
+    { type: 'pass', label: '过', reactionWindowId: 'rw-1' },
   ],
   centerDiscards: {
     top: ['3万', '7万', '2条'],
@@ -35,6 +42,7 @@ const mockTableState: TableState = {
     bottom: ['东', '白'],
   },
   countdown: 9,
+  timeoutAction: 'auto_discard',
   roundResult: {
     title: '本局结算',
     winnerLine: '阿强 · 点炮胡',
@@ -61,49 +69,182 @@ const mockTableState: TableState = {
   },
 }
 
-export function TablePage({ state = mockTableState }: { state?: TableState }) {
+type OpponentSlot = {
+  player: TableState['opponents'][number]
+  position: 'top' | 'left' | 'right'
+}
+
+function buildOpponentSlots(opponents: TableState['opponents']): OpponentSlot[] {
+  if (opponents.length <= 1) {
+    return opponents.map((player) => ({ player, position: 'top' }))
+  }
+  if (opponents.length === 2) {
+    return [
+      { player: opponents[0], position: 'left' },
+      { player: opponents[1], position: 'right' },
+    ]
+  }
+  return [
+    { player: opponents[0], position: 'top' },
+    { player: opponents[1], position: 'left' },
+    { player: opponents[2], position: 'right' },
+  ]
+}
+
+function withNetworkStatus(payload: TableStatePayload, networkStatus: string, previous?: TableState): TableState {
+  return {
+    ...payload,
+    networkStatus,
+    matchSummary: previous?.matchSummary,
+  }
+}
+
+function toPlayerAction(action: TableAction, tile?: string) {
+  return {
+    action: action.type,
+    tile: tile ?? action.tile,
+    reactionWindowId: action.reactionWindowId,
+  }
+}
+
+export function TablePage({ state }: { state?: TableState }) {
+  const { roomCode = state?.roomCode ?? mockTableState.roomCode } = useParams()
+  const navigate = useNavigate()
+  const session = readSession()
+  const socketRef = useRef<WebSocket | null>(null)
+  const [tableState, setTableState] = useState<TableState | null>(state ?? null)
+  const [socketDisconnected, setSocketDisconnected] = useState(false)
+  const [actionError, setActionError] = useState('')
+
+  useEffect(() => {
+    if (state) {
+      setTableState(state)
+      return
+    }
+    if (!session || session.roomCode !== roomCode) {
+      setTableState(mockTableState)
+      return
+    }
+
+    const socket = connectRoomSocket(roomCode, session.playerToken)
+    socketRef.current = socket
+    socket.onopen = () => {
+      setSocketDisconnected(false)
+      setActionError('')
+      setTableState((current) => (current ? { ...current, networkStatus: '网络正常' } : current))
+    }
+    socket.onmessage = (event) => {
+      const payload = JSON.parse(event.data) as TableEvent
+      if (payload.type === 'table.snapshot') {
+        setSocketDisconnected(false)
+        setActionError('')
+        setTableState((current) => withNetworkStatus(payload.data, '网络正常', current ?? undefined))
+        return
+      }
+      if (payload.type === 'match.summary') {
+        setTableState((current) => {
+          if (!current) {
+            return null
+          }
+          return {
+            ...current,
+            matchSummary: payload.data.summary,
+          }
+        })
+        return
+      }
+      if (payload.type === 'action.rejected') {
+        setActionError(payload.data.message)
+      }
+    }
+    socket.onerror = () => {
+      setSocketDisconnected(true)
+      setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
+    }
+    socket.onclose = () => {
+      socketRef.current = null
+      setSocketDisconnected(true)
+      setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
+    }
+
+    return () => {
+      socketRef.current = null
+      socket.close()
+    }
+  }, [roomCode, session, state])
+
+  useEffect(() => {
+    if (tableState?.matchSummary) {
+      navigate(`/room/${roomCode}/table`, { replace: true })
+    }
+  }, [navigate, roomCode, tableState?.matchSummary])
+
+  const currentState = tableState ?? state ?? mockTableState
+  const opponentSlots = buildOpponentSlots(currentState.opponents)
+  const discardActions = useMemo(
+    () => currentState.selfActions.filter((action) => action.type === 'discard').map((action) => action.tile ?? ''),
+    [currentState.selfActions],
+  )
+
+  const handleAction = (action: TableAction, tile?: string) => {
+    if (!session || session.roomCode !== roomCode || !socketRef.current || socketDisconnected) {
+      return
+    }
+    setActionError('')
+    socketRef.current.send(JSON.stringify({ type: 'player.action', data: toPlayerAction(action, tile) }))
+  }
+
   return (
     <main className="shell-page table-page">
       <section className="table-shell">
         <header className="table-header">
-          <span>房号 {state.roomCode}</span>
-          <span>{state.roundIndex}/{state.totalRounds}局</span>
-          <span>剩余牌 {state.remainingTiles}</span>
-          <span>{state.networkStatus}</span>
+          <span>房号 {currentState.roomCode}</span>
+          <span>{currentState.roundIndex}/{currentState.totalRounds}局</span>
+          <span>剩余牌 {currentState.remainingTiles}</span>
+          <span>{currentState.networkStatus}</span>
         </header>
 
+        <p className="table-phase-text">{currentState.phaseText}</p>
+
         <div className="table-layout">
-          <div className="top-slot">
-            <PlayerEdgePanel player={state.topPlayer} position="top" />
-          </div>
-          <div className="left-slot">
-            <PlayerEdgePanel player={state.leftPlayer} position="left" />
-          </div>
+          {opponentSlots.map(({ player, position }) => (
+            <div key={`${position}-${player.seatIndex}`} className={`${position}-slot`}>
+              <PlayerEdgePanel player={player} position={position} />
+            </div>
+          ))}
           <div className="center-slot">
-            <CenterDesk discards={state.centerDiscards} currentEvent={state.currentEvent} />
-          </div>
-          <div className="right-slot">
-            <PlayerEdgePanel player={state.rightPlayer} position="right" />
+            <CenterDesk discards={currentState.centerDiscards} currentEvent={currentState.currentEvent} />
           </div>
         </div>
 
         <section className="self-zone">
           <div className="self-status-row">
             <div>
-              <strong>{state.selfPlayer.nickname}</strong>
-              <span>{state.selfPlayer.score > 0 ? ` +${state.selfPlayer.score}` : ` ${state.selfPlayer.score}`}</span>
+              <strong>{currentState.selfPlayer.nickname}</strong>
+              <span>{currentState.selfPlayer.score > 0 ? ` +${currentState.selfPlayer.score}` : ` ${currentState.selfPlayer.score}`}</span>
             </div>
-            <span>倒计时 {state.countdown.toString().padStart(2, '0')}</span>
+            <span>倒计时 {currentState.countdown.toString().padStart(2, '0')}</span>
           </div>
-          <div className="self-melds">已碰杠：{state.selfMelds.map((meld) => `[${meld}]`).join('')}</div>
-          <HandTileRow tiles={state.handTiles} latestDraw={state.latestDraw} />
-          <ActionBar actions={state.selfActions} />
+          <div className="self-melds">已碰杠：{currentState.selfMelds.map((meld) => `[${meld}]`).join('')}</div>
+          <HandTileRow
+            tiles={currentState.handTiles}
+            latestDraw={currentState.latestDraw}
+            actionableTiles={discardActions}
+            onTileSelect={(tile) => {
+              const discardAction = currentState.selfActions.find((action) => action.type === 'discard' && action.tile === tile)
+              if (discardAction) {
+                handleAction(discardAction, tile)
+              }
+            }}
+          />
+          <ActionBar actions={currentState.selfActions.filter((action) => action.type !== 'discard')} onAction={handleAction} />
+          {actionError ? <p role="alert">{actionError}</p> : null}
         </section>
       </section>
 
-      <RoundResultModal open={false} result={state.roundResult} />
-      <MatchSummaryPage />
-      <ReconnectOverlay open={false} />
+      <RoundResultModal open={Boolean(currentState.roundResult)} result={currentState.roundResult} />
+      <MatchSummaryPage summary={currentState.matchSummary} />
+      <ReconnectOverlay open={socketDisconnected} />
     </main>
   )
 }

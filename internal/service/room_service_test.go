@@ -4,13 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"maja/internal/domain"
+	"maja/internal/runtime"
 	"maja/internal/store"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 )
 
 func TestCreateRoomReturnsOwnerSeatAndToken(t *testing.T) {
 	sessions := NewSessionService()
 	rooms := NewRoomService(sessions, nil, nil)
+	rooms.roomCodeGenerator = &fixedRoomCodeGenerator{codes: []string{"824613"}}
 
 	room, playerID, token, err := rooms.CreateRoom("阿杰", 8)
 	if err != nil {
@@ -28,6 +33,7 @@ func TestCreateRoomPersistsRoomSnapshot(t *testing.T) {
 	sessions := NewSessionService()
 	repo := &recordingRoomRepository{}
 	rooms := NewRoomService(sessions, nil, nil)
+	rooms.roomCodeGenerator = &fixedRoomCodeGenerator{codes: []string{"824613"}}
 	rooms.repo = repo
 
 	room, _, _, err := rooms.CreateRoom("阿杰", 8)
@@ -43,11 +49,56 @@ func TestCreateRoomPersistsRoomSnapshot(t *testing.T) {
 	if repo.savedRooms[0].Status != "waiting" {
 		t.Fatalf("expected saved status waiting, got %s", repo.savedRooms[0].Status)
 	}
+	if repo.savedRooms[0].OwnerPlayerID != room.OwnerPlayerID {
+		t.Fatalf("expected saved owner %s, got %s", room.OwnerPlayerID, repo.savedRooms[0].OwnerPlayerID)
+	}
+	if repo.savedRooms[0].CurrentRound != 0 {
+		t.Fatalf("expected saved current round 0, got %d", repo.savedRooms[0].CurrentRound)
+	}
+	var seats [4]domain.Seat
+	if err := json.Unmarshal(repo.savedRooms[0].SeatsJSON, &seats); err != nil {
+		t.Fatalf("unexpected unmarshal seats json error: %v", err)
+	}
+	if seats[0].PlayerID != room.OwnerPlayerID {
+		t.Fatalf("expected persisted owner seat %s, got %s", room.OwnerPlayerID, seats[0].PlayerID)
+	}
+}
+
+func TestJoinRoomPersistsUpdatedSeats(t *testing.T) {
+	sessions := NewSessionService()
+	repo := &recordingRoomRepository{}
+	rooms := NewRoomService(sessions, nil, nil)
+	rooms.roomCodeGenerator = &fixedRoomCodeGenerator{codes: []string{"824613"}}
+	rooms.repo = repo
+
+	room, _, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	joinedRoom, joinedPlayerID, _, err := rooms.JoinRoom(room.RoomCode, "阿强")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	if len(repo.savedRooms) != 1 {
+		t.Fatalf("expected one active persisted room record after join, got %d", len(repo.savedRooms))
+	}
+	last := repo.savedRooms[0]
+	var seats [4]domain.Seat
+	if err := json.Unmarshal(last.SeatsJSON, &seats); err != nil {
+		t.Fatalf("unexpected unmarshal seats json error: %v", err)
+	}
+	if seats[1].PlayerID != joinedPlayerID {
+		t.Fatalf("expected persisted joined player %s, got %s", joinedPlayerID, seats[1].PlayerID)
+	}
+	if joinedRoom.Seats[1].PlayerID != joinedPlayerID {
+		t.Fatalf("expected joined room seat 1 player %s, got %s", joinedPlayerID, joinedRoom.Seats[1].PlayerID)
+	}
 }
 
 func TestJoinRoomAssignsNextAvailableSeatAndReturnsToken(t *testing.T) {
 	sessions := NewSessionService()
 	rooms := NewRoomService(sessions, nil, nil)
+	rooms.roomCodeGenerator = &fixedRoomCodeGenerator{codes: []string{"824613"}}
 
 	room, _, _, err := rooms.CreateRoom("阿杰", 8)
 	if err != nil {
@@ -69,6 +120,265 @@ func TestJoinRoomAssignsNextAvailableSeatAndReturnsToken(t *testing.T) {
 	}
 }
 
+func TestJoinRoomRejectsPlayingRoomWithoutSideEffects(t *testing.T) {
+	sessions := NewSessionService()
+	repo := &recordingRoomRepository{}
+	rooms := NewRoomService(sessions, repo, nil)
+	rooms.roomCodeGenerator = &fixedRoomCodeGenerator{codes: []string{"824613"}}
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+	_, err = rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+
+	beforeNextPlayer := rooms.nextPlayer
+	beforeSavedRooms := len(repo.savedRooms)
+	beforeSeats := room.Seats
+
+	joinedRoom, playerID, token, err := rooms.JoinRoom(room.RoomCode, "路人")
+	if err == nil {
+		t.Fatal("expected join on playing room to be rejected")
+	}
+	if err.Error() != "room already started" {
+		t.Fatalf("expected room already started, got %v", err)
+	}
+	if joinedRoom != nil || playerID != "" || token != "" {
+		t.Fatalf("expected no join result on rejection, got room=%v playerID=%q token=%q", joinedRoom, playerID, token)
+	}
+	if rooms.nextPlayer != beforeNextPlayer {
+		t.Fatalf("expected nextPlayer to stay %d, got %d", beforeNextPlayer, rooms.nextPlayer)
+	}
+	if len(repo.savedRooms) != beforeSavedRooms {
+		t.Fatalf("expected saved room count to stay %d, got %d", beforeSavedRooms, len(repo.savedRooms))
+	}
+	if room.Seats != beforeSeats {
+		t.Fatalf("expected seats unchanged, got before=%+v after=%+v", beforeSeats, room.Seats)
+	}
+}
+
+func TestJoinRoomRejectsFinishedRoomWithoutSideEffects(t *testing.T) {
+	sessions := NewSessionService()
+	repo := &recordingRoomRepository{}
+	rooms := NewRoomService(sessions, repo, nil)
+	rooms.roomCodeGenerator = &fixedRoomCodeGenerator{codes: []string{"824613"}}
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 1)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+	startedRound, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	startedRound.Phase = domain.RoundPhaseSettling
+	startedRound.Result = &domain.RoundResult{WinnerSeats: []int{0}}
+	_, err = rooms.StartNextRoundByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected finish match error: %v", err)
+	}
+
+	beforeNextPlayer := rooms.nextPlayer
+	beforeSavedRooms := len(repo.savedRooms)
+	beforeSeats := room.Seats
+
+	joinedRoom, playerID, token, err := rooms.JoinRoom(room.RoomCode, "路人")
+	if err == nil {
+		t.Fatal("expected join on finished room to be rejected")
+	}
+	if err.Error() != "room already finished" {
+		t.Fatalf("expected room already finished, got %v", err)
+	}
+	if joinedRoom != nil || playerID != "" || token != "" {
+		t.Fatalf("expected no join result on rejection, got room=%v playerID=%q token=%q", joinedRoom, playerID, token)
+	}
+	if rooms.nextPlayer != beforeNextPlayer {
+		t.Fatalf("expected nextPlayer to stay %d, got %d", beforeNextPlayer, rooms.nextPlayer)
+	}
+	if len(repo.savedRooms) != beforeSavedRooms {
+		t.Fatalf("expected saved room count to stay %d, got %d", beforeSavedRooms, len(repo.savedRooms))
+	}
+	if room.Seats != beforeSeats {
+		t.Fatalf("expected seats unchanged, got before=%+v after=%+v", beforeSeats, room.Seats)
+	}
+}
+
+func TestLeaveRoomByTokenClearsSeatPersistsAndPublishesSnapshot(t *testing.T) {
+	repo := &recordingRoomRepository{}
+	sessions := NewSessionService(repo)
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, repo, broadcaster)
+
+	room, _, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, joinedPlayerID, joinedToken, err := rooms.JoinRoom(room.RoomCode, "阿强")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	broadcaster.eventTypes = nil
+
+	updatedRoom, err := rooms.LeaveRoomByToken(room.RoomCode, joinedToken)
+	if err != nil {
+		t.Fatalf("unexpected leave room error: %v", err)
+	}
+	if updatedRoom.Seats[1].PlayerID != "" {
+		t.Fatalf("expected seat 1 to be cleared, got %s", updatedRoom.Seats[1].PlayerID)
+	}
+	if updatedRoom.Seats[1].Nickname != "" || updatedRoom.Seats[1].Owner || updatedRoom.Seats[1].Online {
+		t.Fatalf("expected cleared seat fields, got %+v", updatedRoom.Seats[1])
+	}
+	last := repo.savedRooms[len(repo.savedRooms)-1]
+	var seats [4]domain.Seat
+	if err := json.Unmarshal(last.SeatsJSON, &seats); err != nil {
+		t.Fatalf("unexpected unmarshal seats json error: %v", err)
+	}
+	if seats[1].PlayerID != "" {
+		t.Fatalf("expected persisted seat 1 cleared, got %s", seats[1].PlayerID)
+	}
+	if len(broadcaster.eventTypes) != 1 || broadcaster.eventTypes[0] != "room.snapshot" {
+		t.Fatalf("expected one room.snapshot broadcast, got %+v", broadcaster.eventTypes)
+	}
+	if updatedRoom.Seats[0].PlayerID == joinedPlayerID {
+		t.Fatal("expected owner seat to stay unchanged")
+	}
+}
+
+func TestLeaveRoomByTokenRejectsOwnerWhenOtherPlayersRemain(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, err = rooms.JoinRoom(room.RoomCode, "阿强")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+
+	updatedRoom, err := rooms.LeaveRoomByToken(room.RoomCode, ownerToken)
+	if err == nil {
+		t.Fatal("expected owner leave to be rejected")
+	}
+	if updatedRoom != nil {
+		t.Fatal("expected no room result on rejected owner leave")
+	}
+}
+
+func TestLeaveRoomByTokenRejectsPlayingRoom(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+	_, err = rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+
+	updatedRoom, err := rooms.LeaveRoomByToken(room.RoomCode, ownerToken)
+	if err == nil {
+		t.Fatal("expected leave on playing room to be rejected")
+	}
+	if updatedRoom != nil {
+		t.Fatal("expected no room result when leave is rejected")
+	}
+}
+
+func TestDismissRoomByTokenDeletesRoomAndRuntime(t *testing.T) {
+	repo := &recordingRoomRepository{runtimeByRoom: map[string]store.RoomRuntimeModel{"824613": {RoomCode: "824613"}}}
+	sessions := NewSessionService(repo)
+	rooms := NewRoomService(sessions, repo, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	repo.runtimeByRoom[room.RoomCode] = store.RoomRuntimeModel{RoomCode: room.RoomCode}
+	rooms.runtimes.GetOrCreate(room.RoomCode)
+
+	if err := rooms.DismissRoomByToken(room.RoomCode, ownerToken); err != nil {
+		t.Fatalf("unexpected dismiss room error: %v", err)
+	}
+	if _, err := rooms.GetRoom(room.RoomCode); err == nil {
+		t.Fatal("expected dismissed room to be removed from memory")
+	}
+	if repo.deletedRoomCode != room.RoomCode {
+		t.Fatalf("expected deleted room code %s, got %s", room.RoomCode, repo.deletedRoomCode)
+	}
+	if _, err := repo.GetRoomRuntime(room.RoomCode); err == nil {
+		t.Fatal("expected runtime snapshot to be deleted")
+	}
+}
+
+func TestDismissRoomByTokenRejectsNonOwner(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+
+	room, _, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, joinedToken, err := rooms.JoinRoom(room.RoomCode, "阿强")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+
+	if err := rooms.DismissRoomByToken(room.RoomCode, joinedToken); err == nil {
+		t.Fatal("expected non-owner dismiss to be rejected")
+	}
+}
+
+func TestDismissRoomByTokenRejectsPlayingAndFinishedRoom(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 1)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+	_, err = rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	if err := rooms.DismissRoomByToken(room.RoomCode, ownerToken); err == nil {
+		t.Fatal("expected dismiss on playing room to be rejected")
+	}
+
+	currentRound, err := rooms.GetCurrentRound(room.RoomCode)
+	if err != nil {
+		t.Fatalf("unexpected get current round error: %v", err)
+	}
+	currentRound.Phase = domain.RoundPhaseSettling
+	currentRound.Result = &domain.RoundResult{WinnerSeats: []int{0}}
+	_, err = rooms.StartNextRoundByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected finish match error: %v", err)
+	}
+	if err := rooms.DismissRoomByToken(room.RoomCode, ownerToken); err == nil {
+		t.Fatal("expected dismiss on finished room to be rejected")
+	}
+}
+
 func TestGetRoomReturnsExistingRoomByCode(t *testing.T) {
 	sessions := NewSessionService()
 	rooms := NewRoomService(sessions, nil, nil)
@@ -87,7 +397,268 @@ func TestGetRoomReturnsExistingRoomByCode(t *testing.T) {
 	}
 }
 
-func TestStartMatchRequiresOwnerAndFourOccupiedSeats(t *testing.T) {
+func TestMarkSeatOnlineUpdatesSeatAndPublishesRoomSnapshot(t *testing.T) {
+	sessions := NewSessionService()
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, nil, broadcaster)
+
+	room, playerID, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	room.Seats[0].Online = false
+
+	updatedRoom, changed, err := rooms.MarkSeatOnline(room.RoomCode, playerID)
+	if err != nil {
+		t.Fatalf("unexpected mark seat online error: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected online state to change")
+	}
+	if !updatedRoom.Seats[0].Online {
+		t.Fatal("expected owner seat to be online")
+	}
+	if len(broadcaster.eventTypes) != 1 || broadcaster.eventTypes[0] != "room.snapshot" {
+		t.Fatalf("expected one room.snapshot broadcast, got %+v", broadcaster.eventTypes)
+	}
+}
+
+func TestMarkSeatOfflineUpdatesSeatAndPublishesRoomSnapshot(t *testing.T) {
+	sessions := NewSessionService()
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, nil, broadcaster)
+
+	room, playerID, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+
+	updatedRoom, changed, err := rooms.MarkSeatOffline(room.RoomCode, playerID)
+	if err != nil {
+		t.Fatalf("unexpected mark seat offline error: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected online state to change")
+	}
+	if updatedRoom.Seats[0].Online {
+		t.Fatal("expected owner seat to be offline")
+	}
+	if len(broadcaster.eventTypes) != 1 || broadcaster.eventTypes[0] != "room.snapshot" {
+		t.Fatalf("expected one room.snapshot broadcast, got %+v", broadcaster.eventTypes)
+	}
+}
+
+func TestMarkSeatOnlineDoesNotPublishWhenStateUnchanged(t *testing.T) {
+	sessions := NewSessionService()
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, nil, broadcaster)
+
+	room, playerID, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+
+	updatedRoom, changed, err := rooms.MarkSeatOnline(room.RoomCode, playerID)
+	if err != nil {
+		t.Fatalf("unexpected mark seat online error: %v", err)
+	}
+	if changed {
+		t.Fatal("expected online state to remain unchanged")
+	}
+	if !updatedRoom.Seats[0].Online {
+		t.Fatal("expected owner seat to remain online")
+	}
+	if len(broadcaster.eventTypes) != 0 {
+		t.Fatalf("expected no broadcasts, got %+v", broadcaster.eventTypes)
+	}
+}
+
+func TestMarkSeatOfflineDoesNotPublishWhenStateUnchanged(t *testing.T) {
+	sessions := NewSessionService()
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, nil, broadcaster)
+
+	room, playerID, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	room.Seats[0].Online = false
+
+	updatedRoom, changed, err := rooms.MarkSeatOffline(room.RoomCode, playerID)
+	if err != nil {
+		t.Fatalf("unexpected mark seat offline error: %v", err)
+	}
+	if changed {
+		t.Fatal("expected online state to remain unchanged")
+	}
+	if updatedRoom.Seats[0].Online {
+		t.Fatal("expected owner seat to remain offline")
+	}
+	if len(broadcaster.eventTypes) != 0 {
+		t.Fatalf("expected no broadcasts, got %+v", broadcaster.eventTypes)
+	}
+}
+
+func TestRestoreFromRepositoryRecoversSessionsAndRoomRuntime(t *testing.T) {
+	repo := &recordingRoomRepository{}
+	originalSessions := NewSessionService(repo)
+	originalRooms := NewRoomService(originalSessions, repo, nil)
+
+	room, ownerPlayerID, ownerToken, err := originalRooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = originalRooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = originalRooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = originalRooms.JoinRoom(room.RoomCode, "阿红")
+
+	startedRound, err := originalRooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	startedRound.RemainingTileCount = 66
+	persistedRound, persistedTimeout, err := originalRooms.ApplyPlayerAction(room.RoomCode, ownerPlayerID, PlayerActionInput{
+		Action: domain.ActionDiscard,
+		Tile:   startedRound.Hands[0].ConcealedTiles[0],
+	})
+	if err != nil {
+		t.Fatalf("unexpected apply player action error: %v", err)
+	}
+
+	restoredSessions := NewSessionService(repo)
+	restoredRooms := NewRoomService(restoredSessions, repo, nil)
+	if err := restoredRooms.RestoreFromRepository(); err != nil {
+		t.Fatalf("unexpected restore from repository error: %v", err)
+	}
+	if restoredPlayerID, ok := restoredSessions.RestorePlayerID(ownerToken); !ok || restoredPlayerID != ownerPlayerID {
+		t.Fatalf("expected token %s to restore player %s, got %s ok=%t", ownerToken, ownerPlayerID, restoredPlayerID, ok)
+	}
+	restoredRoom, err := restoredRooms.GetRoom(room.RoomCode)
+	if err != nil {
+		t.Fatalf("unexpected get restored room error: %v", err)
+	}
+	if restoredRoom.OwnerPlayerID != room.OwnerPlayerID {
+		t.Fatalf("expected restored owner %s, got %s", room.OwnerPlayerID, restoredRoom.OwnerPlayerID)
+	}
+	if restoredRoom.CurrentRound != room.CurrentRound {
+		t.Fatalf("expected restored current round %d, got %d", room.CurrentRound, restoredRoom.CurrentRound)
+	}
+	for _, seat := range restoredRoom.Seats {
+		if seat.Online {
+			t.Fatal("expected restored seats to default offline")
+		}
+	}
+	restoredRound, err := restoredRooms.GetCurrentRound(room.RoomCode)
+	if err != nil {
+		t.Fatalf("unexpected get restored round error: %v", err)
+	}
+	if restoredRound.RoundIndex != persistedRound.RoundIndex {
+		t.Fatalf("expected restored round index %d, got %d", persistedRound.RoundIndex, restoredRound.RoundIndex)
+	}
+	if restoredRound.RemainingTileCount != persistedRound.RemainingTileCount {
+		t.Fatalf("expected restored remaining tiles %d, got %d", persistedRound.RemainingTileCount, restoredRound.RemainingTileCount)
+	}
+	restoredTimeout := restoredRooms.GetRoundTimeout(room.RoomCode)
+	if restoredTimeout.TimeoutAction != persistedTimeout.TimeoutAction {
+		t.Fatalf("expected restored timeout action %s, got %s", persistedTimeout.TimeoutAction, restoredTimeout.TimeoutAction)
+	}
+	if restoredTimeout.Version != persistedTimeout.Version {
+		t.Fatalf("expected restored timeout version %d, got %d", persistedTimeout.Version, restoredTimeout.Version)
+	}
+	if restoredTimeout.TimeoutSeconds != persistedTimeout.TimeoutSeconds {
+		t.Fatalf("expected restored timeout seconds %d, got %d", persistedTimeout.TimeoutSeconds, restoredTimeout.TimeoutSeconds)
+	}
+}
+
+func TestRestoreFromRepositorySkipsSoftDeletedRooms(t *testing.T) {
+	repo := &recordingRoomRepository{}
+	sessions := NewSessionService(repo)
+	rooms := NewRoomService(sessions, repo, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	if err := rooms.DismissRoomByToken(room.RoomCode, ownerToken); err != nil {
+		t.Fatalf("unexpected dismiss room error: %v", err)
+	}
+
+	restoredSessions := NewSessionService(repo)
+	restoredRooms := NewRoomService(restoredSessions, repo, nil)
+	if err := restoredRooms.RestoreFromRepository(); err != nil {
+		t.Fatalf("unexpected restore from repository error: %v", err)
+	}
+	if _, err := restoredRooms.GetRoom(room.RoomCode); err == nil {
+		t.Fatal("expected soft-deleted room to be skipped during restore")
+	}
+}
+
+func TestRestoreFromRepositoryRecoversSessionsWithoutSoftDeletedRoomAndRuntime(t *testing.T) {
+	deletedAt := gorm.DeletedAt{Time: time.Now(), Valid: true}
+	repo := &recordingRoomRepository{
+		savedRooms: []store.RoomModel{{
+			RoomCode:      "824613",
+			OwnerPlayerID: "p_001",
+			TotalRounds:   8,
+			Status:        string(domain.RoomStatusPlaying),
+			DeletedAt:     deletedAt,
+		}},
+		runtimeByRoom: map[string]store.RoomRuntimeModel{
+			"824613": {
+				RoomCode:  "824613",
+				RoundJSON: []byte(`{"roundIndex":1}`),
+				DeletedAt: deletedAt,
+			},
+		},
+		sessions: []store.SessionModel{{Token: "token-p_001", PlayerID: "p_001"}},
+	}
+
+	restoredSessions := NewSessionService(repo)
+	restoredRooms := NewRoomService(restoredSessions, repo, nil)
+	if err := restoredRooms.RestoreFromRepository(); err != nil {
+		t.Fatalf("unexpected restore from repository error: %v", err)
+	}
+	if restoredPlayerID, ok := restoredSessions.RestorePlayerID("token-p_001"); !ok || restoredPlayerID != "p_001" {
+		t.Fatalf("expected token restoration for soft-deleted room session, got %s ok=%t", restoredPlayerID, ok)
+	}
+	if _, err := restoredRooms.GetRoom("824613"); err == nil {
+		t.Fatal("expected soft-deleted room to stay absent during restore")
+	}
+	if _, err := restoredRooms.GetCurrentRound("824613"); err == nil {
+		t.Fatal("expected soft-deleted runtime to stay absent during restore")
+	}
+}
+
+func TestStartNextRoundByTokenDeletesPersistedRuntimeWhenMatchEnds(t *testing.T) {
+	sessions := NewSessionService()
+	repo := &recordingRoomRepository{}
+	rooms := NewRoomService(sessions, repo, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 1)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+
+	startedRound, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	startedRound.Phase = domain.RoundPhaseSettling
+	startedRound.Result = &domain.RoundResult{WinnerSeats: []int{0}}
+
+	_, err = rooms.StartNextRoundByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start next round error: %v", err)
+	}
+	if _, err := repo.GetRoomRuntime(room.RoomCode); err == nil {
+		t.Fatal("expected persisted runtime to be deleted when match ends")
+	}
+}
+
+func TestStartMatchRequiresOwnerAndAtLeastTwoOccupiedSeats(t *testing.T) {
 	sessions := NewSessionService()
 	rooms := NewRoomService(sessions, nil, nil)
 
@@ -95,12 +666,32 @@ func TestStartMatchRequiresOwnerAndFourOccupiedSeats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected create room error: %v", err)
 	}
-	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
-	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
 
 	err = rooms.StartMatch(room.RoomCode, ownerID)
 	if err == nil {
-		t.Fatal("expected start match to fail when room is not full")
+		t.Fatal("expected start match to fail when fewer than 2 players joined")
+	}
+	if err.Error() != "at least 2 players required" {
+		t.Fatalf("expected at least 2 players required, got %v", err)
+	}
+}
+
+func TestStartMatchAllowsTwoOccupiedSeats(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+
+	round, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	if activeSeatIndices := round.GetActiveSeatIndices(); len(activeSeatIndices) != 2 || activeSeatIndices[0] != 0 || activeSeatIndices[1] != 1 {
+		t.Fatalf("expected active seats [0 1], got %v", activeSeatIndices)
 	}
 }
 
@@ -132,6 +723,19 @@ func TestStartMatchByTokenStartsRoundAndMarksRoomPlaying(t *testing.T) {
 	if round.Phase != "acting" {
 		t.Fatalf("expected round phase acting, got %s", round.Phase)
 	}
+	if activeSeatIndices := round.GetActiveSeatIndices(); len(activeSeatIndices) != 4 {
+		t.Fatalf("expected 4 active seats, got %v", activeSeatIndices)
+	}
+	snapshot := rooms.GetRoundTimeout(room.RoomCode)
+	if snapshot.TimeoutAction != "auto_discard" {
+		t.Fatalf("expected acting timeout action auto_discard, got %s", snapshot.TimeoutAction)
+	}
+	if snapshot.TimeoutSeconds == 0 {
+		t.Fatal("expected acting timeout seconds to be initialized")
+	}
+	if snapshot.DeadlineAt.IsZero() {
+		t.Fatal("expected acting timeout deadline to be initialized")
+	}
 }
 
 func TestStartMatchByTokenPersistsPlayingRoom(t *testing.T) {
@@ -148,19 +752,39 @@ func TestStartMatchByTokenPersistsPlayingRoom(t *testing.T) {
 	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
 	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
 
-	_, err = rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	startedRound, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
 	if err != nil {
 		t.Fatalf("unexpected start match error: %v", err)
 	}
-	if len(repo.savedRooms) < 2 {
-		t.Fatalf("expected at least 2 saved room snapshots, got %d", len(repo.savedRooms))
+	if len(repo.savedRooms) != 1 {
+		t.Fatalf("expected one active persisted room record, got %d", len(repo.savedRooms))
 	}
-	last := repo.savedRooms[len(repo.savedRooms)-1]
+	last := repo.savedRooms[0]
 	if last.RoomCode != room.RoomCode {
 		t.Fatalf("expected saved room code %s, got %s", room.RoomCode, last.RoomCode)
 	}
 	if last.Status != "playing" {
 		t.Fatalf("expected saved status playing, got %s", last.Status)
+	}
+	if last.CurrentRound != 1 {
+		t.Fatalf("expected saved current round 1, got %d", last.CurrentRound)
+	}
+	runtimeModel, err := repo.GetRoomRuntime(room.RoomCode)
+	if err != nil {
+		t.Fatalf("expected runtime snapshot to be persisted: %v", err)
+	}
+	if runtimeModel.TimeoutAction != string(runtime.TimeoutActionAutoDiscard) {
+		t.Fatalf("expected persisted timeout action auto_discard, got %s", runtimeModel.TimeoutAction)
+	}
+	if runtimeModel.TimeoutVersion == 0 {
+		t.Fatal("expected persisted timeout version")
+	}
+	var persistedRound domain.RoundState
+	if err := json.Unmarshal(runtimeModel.RoundJSON, &persistedRound); err != nil {
+		t.Fatalf("unexpected unmarshal persisted round error: %v", err)
+	}
+	if persistedRound.RoundIndex != startedRound.RoundIndex {
+		t.Fatalf("expected persisted round index %d, got %d", startedRound.RoundIndex, persistedRound.RoundIndex)
 	}
 }
 
@@ -256,6 +880,9 @@ func TestStartNextRoundByTokenStartsNextRoundWithWinnerAsDealer(t *testing.T) {
 	if nextRound.Phase != domain.RoundPhaseActing {
 		t.Fatalf("expected next round phase acting, got %s", nextRound.Phase)
 	}
+	if snapshot := rooms.GetRoundTimeout(room.RoomCode); snapshot.TimeoutAction != "auto_discard" {
+		t.Fatalf("expected next round timeout action auto_discard, got %s", snapshot.TimeoutAction)
+	}
 	if room.CurrentRound != 2 {
 		t.Fatalf("expected room current round 2, got %d", room.CurrentRound)
 	}
@@ -329,6 +956,148 @@ func TestStartNextRoundByTokenPublishesRoomAndTableEvents(t *testing.T) {
 	}
 	if broadcaster.eventTypes[1] != "table.snapshot" {
 		t.Fatalf("expected second next-round event table.snapshot, got %s", broadcaster.eventTypes[1])
+	}
+}
+
+func TestProcessRoundTimeoutAutoDiscardsFirstTile(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+
+	round, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"2W", "5T"}}
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"2W"}}
+
+	if err := rooms.ProcessRoundTimeout(room.RoomCode); err != nil {
+		t.Fatalf("unexpected process timeout error: %v", err)
+	}
+	if round.Phase != domain.RoundPhaseResponding {
+		t.Fatalf("expected phase responding after auto discard, got %s", round.Phase)
+	}
+	if round.LatestDiscard != domain.Tile("2W") {
+		t.Fatalf("expected latest discard 2W, got %s", round.LatestDiscard)
+	}
+	if got := len(round.Hands[0].ConcealedTiles); got != 1 {
+		t.Fatalf("expected 1 concealed tile left, got %d", got)
+	}
+	if round.Hands[0].ConcealedTiles[0] != domain.Tile("5T") {
+		t.Fatalf("expected remaining tile 5T, got %s", round.Hands[0].ConcealedTiles[0])
+	}
+	if snapshot := rooms.GetRoundTimeout(room.RoomCode); snapshot.TimeoutAction != "auto_pass" {
+		t.Fatalf("expected timeout action auto_pass after discard, got %s", snapshot.TimeoutAction)
+	}
+}
+
+func TestProcessRoundTimeoutAutoPassesRemainingCandidates(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+
+	room, _, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+
+	round, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Phase = domain.RoundPhaseResponding
+	round.CurrentTurnSeatIndex = 0
+	round.Wall = []domain.Tile{"3W", "8T"}
+	round.RemainingTileCount = 2
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"1W", "2W"}}
+	round.ReactionWindow = &domain.ReactionWindow{
+		WindowID:        "rw-1",
+		SourceSeatIndex: 0,
+		Tile:            domain.Tile("5T"),
+		CandidateActionsBySeat: map[int][]domain.ActionType{
+			1: {domain.ActionPass},
+			2: {domain.ActionPass},
+			3: {domain.ActionPass},
+		},
+		ResponsesBySeat: map[int]domain.ActionType{
+			1: domain.ActionPass,
+		},
+	}
+	runtimeState := rooms.runtimes.GetOrCreate(room.RoomCode)
+	if _, _, err := runtimeState.MutateCurrentRound(func(current *domain.RoundState) error {
+		return nil
+	}, rooms.nextTimeoutPlan); err != nil {
+		t.Fatalf("unexpected timeout reset error: %v", err)
+	}
+
+	if err := rooms.ProcessRoundTimeout(room.RoomCode); err != nil {
+		t.Fatalf("unexpected process timeout error: %v", err)
+	}
+	if round.Phase != domain.RoundPhaseActing {
+		t.Fatalf("expected phase acting after auto pass resolve, got %s", round.Phase)
+	}
+	if round.CurrentTurnSeatIndex != 1 {
+		t.Fatalf("expected current turn seat 1, got %d", round.CurrentTurnSeatIndex)
+	}
+	if got := round.ReactionWindow.ResponsesBySeat[2]; got != domain.ActionPass {
+		t.Fatalf("expected seat 2 auto pass, got %s", got)
+	}
+	if got := round.ReactionWindow.ResponsesBySeat[3]; got != domain.ActionPass {
+		t.Fatalf("expected seat 3 auto pass, got %s", got)
+	}
+}
+
+func TestApplyPlayerActionUpdatesTimeoutAfterDiscard(t *testing.T) {
+	sessions := NewSessionService()
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, nil, broadcaster)
+
+	room, ownerPlayerID, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿强")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿明")
+	_, _, _, _ = rooms.JoinRoom(room.RoomCode, "阿红")
+
+	round, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"5T"}}
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"5T", "5T", "1W"}}
+	broadcaster.eventTypes = nil
+
+	updatedRound, timeout, err := rooms.ApplyPlayerAction(room.RoomCode, ownerPlayerID, PlayerActionInput{
+		Action: domain.ActionDiscard,
+		Tile:   domain.Tile("5T"),
+	})
+	if err != nil {
+		t.Fatalf("unexpected apply player action error: %v", err)
+	}
+	if updatedRound.Phase != domain.RoundPhaseResponding {
+		t.Fatalf("expected phase responding after discard, got %s", updatedRound.Phase)
+	}
+	if updatedRound.LatestDiscard != domain.Tile("5T") {
+		t.Fatalf("expected latest discard 5T, got %s", updatedRound.LatestDiscard)
+	}
+	if timeout.TimeoutAction != runtime.TimeoutActionAutoPass {
+		t.Fatalf("expected timeout action auto_pass, got %s", timeout.TimeoutAction)
+	}
+	if timeout.TimeoutSeconds != respondingTimeoutSeconds {
+		t.Fatalf("expected timeout seconds %d, got %d", respondingTimeoutSeconds, timeout.TimeoutSeconds)
+	}
+	if len(broadcaster.eventTypes) != 1 || broadcaster.eventTypes[0] != "table.snapshot" {
+		t.Fatalf("expected one table.snapshot broadcast, got %+v", broadcaster.eventTypes)
 	}
 }
 
@@ -811,10 +1580,10 @@ func TestBuildMatchSummaryCountsHighMultipliersAsBigHu(t *testing.T) {
 	room := &domain.Room{
 		RoomCode: "824613",
 		Seats: [4]domain.Seat{
-			{SeatIndex: 0, Nickname: "阿杰"},
-			{SeatIndex: 1, Nickname: "阿强"},
-			{SeatIndex: 2, Nickname: "阿明"},
-			{SeatIndex: 3, Nickname: "阿红"},
+			{SeatIndex: 0, PlayerID: "p_001", Nickname: "阿杰"},
+			{SeatIndex: 1, PlayerID: "p_002", Nickname: "阿强"},
+			{SeatIndex: 2, PlayerID: "p_003", Nickname: "阿明"},
+			{SeatIndex: 3, PlayerID: "p_004", Nickname: "阿红"},
 		},
 	}
 
@@ -861,10 +1630,10 @@ func TestBuildMatchSummarySortsEqualScoresBySeatOrder(t *testing.T) {
 	}
 	rooms := NewRoomService(sessions, repo, nil)
 	room := &domain.Room{RoomCode: "824613"}
-	room.Seats[0] = domain.Seat{SeatIndex: 0, Nickname: "阿杰"}
-	room.Seats[1] = domain.Seat{SeatIndex: 1, Nickname: "阿强"}
-	room.Seats[2] = domain.Seat{SeatIndex: 2, Nickname: "阿明"}
-	room.Seats[3] = domain.Seat{SeatIndex: 3, Nickname: "阿红"}
+	room.Seats[0] = domain.Seat{SeatIndex: 0, PlayerID: "p_001", Nickname: "阿杰"}
+	room.Seats[1] = domain.Seat{SeatIndex: 1, PlayerID: "p_002", Nickname: "阿强"}
+	room.Seats[2] = domain.Seat{SeatIndex: 2, PlayerID: "p_003", Nickname: "阿明"}
+	room.Seats[3] = domain.Seat{SeatIndex: 3, PlayerID: "p_004", Nickname: "阿红"}
 
 	summary, err := rooms.buildMatchSummary(room)
 	if err != nil {
@@ -894,12 +1663,81 @@ func mustMarshalRoundResult(t *testing.T, result domain.RoundResult) []byte {
 
 type recordingRoomRepository struct {
 	savedRooms          []store.RoomModel
+	deletedRoomCode     string
+	runtimeByRoom       map[string]store.RoomRuntimeModel
 	savedRoundResults   []store.RoundResultModel
 	savedMatchSummaries []store.MatchSummaryModel
+	sessions            []store.SessionModel
 }
 
 func (r *recordingRoomRepository) SaveRoom(model store.RoomModel) error {
+	for i := range r.savedRooms {
+		if r.savedRooms[i].RoomCode == model.RoomCode {
+			model.ID = r.savedRooms[i].ID
+			model.CreatedAt = r.savedRooms[i].CreatedAt
+			model.DeletedAt = store.RoomModel{}.DeletedAt
+			r.savedRooms[i] = model
+			return nil
+		}
+	}
 	r.savedRooms = append(r.savedRooms, model)
+	return nil
+}
+
+func (r *recordingRoomRepository) ListRooms() ([]store.RoomModel, error) {
+	rooms := make([]store.RoomModel, 0, len(r.savedRooms))
+	for _, model := range r.savedRooms {
+		if model.DeletedAt.Valid {
+			continue
+		}
+		rooms = append(rooms, model)
+	}
+	return rooms, nil
+}
+
+func (r *recordingRoomRepository) DeleteRoom(roomCode string) error {
+	r.deletedRoomCode = roomCode
+	for i := range r.savedRooms {
+		if r.savedRooms[i].RoomCode == roomCode {
+			r.savedRooms[i].DeletedAt.Valid = true
+			return nil
+		}
+	}
+	return nil
+}
+
+func (r *recordingRoomRepository) SaveRoomRuntime(model store.RoomRuntimeModel) error {
+	if r.runtimeByRoom == nil {
+		r.runtimeByRoom = map[string]store.RoomRuntimeModel{}
+	}
+	if existing, ok := r.runtimeByRoom[model.RoomCode]; ok {
+		model.ID = existing.ID
+		model.CreatedAt = existing.CreatedAt
+	}
+	model.DeletedAt = store.RoomRuntimeModel{}.DeletedAt
+	r.runtimeByRoom[model.RoomCode] = model
+	return nil
+}
+
+func (r *recordingRoomRepository) GetRoomRuntime(roomCode string) (store.RoomRuntimeModel, error) {
+	if r.runtimeByRoom == nil {
+		return store.RoomRuntimeModel{}, fmt.Errorf("room runtime not found")
+	}
+	model, ok := r.runtimeByRoom[roomCode]
+	if !ok || model.DeletedAt.Valid {
+		return store.RoomRuntimeModel{}, fmt.Errorf("room runtime not found")
+	}
+	return model, nil
+}
+
+func (r *recordingRoomRepository) DeleteRoomRuntime(roomCode string) error {
+	if r.runtimeByRoom != nil {
+		model, ok := r.runtimeByRoom[roomCode]
+		if ok {
+			model.DeletedAt.Valid = true
+			r.runtimeByRoom[roomCode] = model
+		}
+	}
 	return nil
 }
 
@@ -932,6 +1770,21 @@ func (r *recordingRoomRepository) GetMatchSummary(roomCode string) (store.MatchS
 	return store.MatchSummaryModel{}, fmt.Errorf("match summary not found")
 }
 
+func (r *recordingRoomRepository) SaveSession(model store.SessionModel) error {
+	for i := range r.sessions {
+		if r.sessions[i].Token == model.Token {
+			r.sessions[i] = model
+			return nil
+		}
+	}
+	r.sessions = append(r.sessions, model)
+	return nil
+}
+
+func (r *recordingRoomRepository) ListSessions() ([]store.SessionModel, error) {
+	return append([]store.SessionModel(nil), r.sessions...), nil
+}
+
 type recordingRoomBroadcaster struct {
 	eventTypes []string
 }
@@ -948,6 +1801,10 @@ func (r *recordingRoomBroadcaster) PublishMatchSummary(_ string, _ domain.MatchS
 	r.eventTypes = append(r.eventTypes, "match.summary")
 }
 
-func (r *recordingRoomBroadcaster) PublishTableSnapshot(_ string, _ int, _ *domain.RoundState) {
+func (r *recordingRoomBroadcaster) PublishTableSnapshotForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int) {
+	r.eventTypes = append(r.eventTypes, "table.snapshot")
+}
+
+func (r *recordingRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int, _ runtime.TimeoutSnapshot) {
 	r.eventTypes = append(r.eventTypes, "table.snapshot")
 }

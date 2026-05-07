@@ -8,6 +8,8 @@ type huSettlementInput struct {
 	winners []int
 	// sourceSeat 表示本次胡牌的支付来源座位索引。
 	sourceSeat int
+	// activeSeats 表示当前这一小局实际参与结算的活跃座位列表。
+	activeSeats []int
 	// winType 表示本次胡牌的结果类型。
 	winType string
 	// paymentType 表示本次胡牌采用的支付关系类型。
@@ -25,11 +27,14 @@ type huSettlementInput struct {
 }
 
 // settleSelfDraw 生成自摸胡的基础分数变化。
-func settleSelfDraw(winnerSeat int) *domain.RoundResult {
+func settleSelfDraw(winnerSeat int, activeSeats []int) *domain.RoundResult {
 	deltas := map[int]int{}
-	for seat := 0; seat < 4; seat++ {
+	if len(activeSeats) == 0 {
+		activeSeats = []int{0, 1, 2, 3}
+	}
+	for _, seat := range activeSeats {
 		if seat == winnerSeat {
-			deltas[seat] = 3
+			deltas[seat] = len(activeSeats) - 1
 			continue
 		}
 		deltas[seat] = -1
@@ -83,21 +88,27 @@ func buildHuResult(input huSettlementInput) *domain.RoundResult {
 	huUnit := baseScore * appliedMultiplier
 	huDeltas := map[int]int{}
 
+	activeSeats := input.activeSeats
+	if len(activeSeats) == 0 {
+		activeSeats = []int{0, 1, 2, 3}
+	}
+
 	switch input.paymentType {
 	case "zimo":
-		for seat := 0; seat < 4; seat++ {
+		for _, seat := range activeSeats {
 			if containsSeat(input.winners, seat) {
 				continue
 			}
 			huDeltas[seat] -= huUnit
 		}
 		for _, winner := range input.winners {
-			huDeltas[winner] += huUnit * (4 - len(input.winners))
+			huDeltas[winner] += huUnit * (len(activeSeats) - len(input.winners))
 		}
 	case "qiang_bugang":
+		shareCount := len(activeSeats) - 1
 		for _, winner := range input.winners {
-			huDeltas[winner] += huUnit * 3
-			huDeltas[input.sourceSeat] -= huUnit * 3
+			huDeltas[winner] += huUnit * shareCount
+			huDeltas[input.sourceSeat] -= huUnit * shareCount
 		}
 	default:
 		for _, winner := range input.winners {

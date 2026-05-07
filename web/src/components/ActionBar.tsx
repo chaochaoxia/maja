@@ -1,8 +1,8 @@
-import type { ActionType, TableAction } from '../types/protocol'
+import type { TableAction } from '../types/protocol'
 
 type Props = {
   actions: TableAction[]
-  onAction?: (type: ActionType) => void
+  onAction?: (action: TableAction) => void
 }
 
 export function ActionBar({ actions, onAction }: Props) {
@@ -13,7 +13,11 @@ export function ActionBar({ actions, onAction }: Props) {
   return (
     <div className="action-bar">
       {actions.map((action) => (
-        <button key={action.type} type="button" onClick={() => onAction?.(action.type)}>
+        <button
+          key={`${action.type}-${action.tile ?? ''}-${action.reactionWindowId ?? ''}`}
+          type="button"
+          onClick={() => onAction?.(action)}
+        >
           {action.label}
         </button>
       ))}
