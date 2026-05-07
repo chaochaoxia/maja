@@ -5,10 +5,24 @@ import { MatchSummaryPage } from '../components/MatchSummaryPage'
 import { RoundResultModal } from '../components/RoundResultModal'
 import { TablePage } from '../pages/TablePage'
 
+const mockedNavigate = vi.fn()
 const mockedConnectRoomSocket = vi.fn()
+const mockedStartNextRound = vi.fn()
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => mockedNavigate,
+  }
+})
 
 vi.mock('../lib/ws', () => ({
   connectRoomSocket: (...args: unknown[]) => mockedConnectRoomSocket(...args),
+}))
+
+vi.mock('../lib/api', () => ({
+  startNextRound: (...args: unknown[]) => mockedStartNextRound(...args),
 }))
 
 function renderTablePage() {
@@ -23,7 +37,9 @@ function renderTablePage() {
 
 describe('TablePage', () => {
   beforeEach(() => {
+    mockedNavigate.mockReset()
     mockedConnectRoomSocket.mockReset()
+    mockedStartNextRound.mockReset()
     localStorage.clear()
   })
 
@@ -288,6 +304,124 @@ describe('TablePage', () => {
     })
 
     expect(await screen.findByRole('alert')).toHaveTextContent('当前操作已失效')
+  })
+
+  it('starts next round from round result for owner', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedStartNextRound.mockResolvedValue({})
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/table']}>
+        <Routes>
+          <Route path="/room/:roomCode/table" element={<TablePage state={{
+            roomCode: '824613',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 0,
+            phase: 'settling',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：结算中',
+            currentEvent: '当前事件：本局已结束',
+            opponents: [{ seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: [] }],
+            selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+            selfMelds: [],
+            handTiles: [],
+            latestDraw: '',
+            selfActions: [],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 0,
+            roundResult: {
+              title: '本局结算',
+              winnerLine: '阿杰 · 自摸胡',
+              deltas: [{ nickname: '阿杰', delta: 2 }],
+              totalScores: [{ nickname: '阿杰', score: 3 }],
+            },
+          }} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '开始下一局' }))
+
+    await waitFor(() => {
+      expect(mockedStartNextRound).toHaveBeenCalledWith('824613', 'token-p1')
+    })
+  })
+
+  it('shows waiting message for non-owner after round result', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/824613/table']}>
+        <Routes>
+          <Route path="/room/:roomCode/table" element={<TablePage state={{
+            roomCode: '824613',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 0,
+            phase: 'settling',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：结算中',
+            currentEvent: '当前事件：本局已结束',
+            opponents: [{ seatIndex: 0, nickname: '房主', score: 2, online: true, melds: [] }],
+            selfPlayer: { seatIndex: 1, nickname: '林叔', score: 3, online: true, melds: [] },
+            selfMelds: [],
+            handTiles: [],
+            latestDraw: '',
+            selfActions: [],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 0,
+            roundResult: {
+              title: '本局结算',
+              winnerLine: '房主 · 自摸胡',
+              deltas: [{ nickname: '房主', delta: 2 }],
+              totalScores: [{ nickname: '房主', score: 3 }],
+            },
+          }} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('button', { name: '等待房主开始下一局' })).toBeDisabled()
+  })
+
+  it('returns home and clears session from match summary', () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/table']}>
+        <Routes>
+          <Route path="/room/:roomCode/table" element={<TablePage state={{
+            roomCode: '824613',
+            roundIndex: 8,
+            totalRounds: 8,
+            remainingTiles: 0,
+            phase: 'settling',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：整场结束',
+            currentEvent: '当前事件：本场已结束',
+            opponents: [{ seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: [] }],
+            selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+            selfMelds: [],
+            handTiles: [],
+            latestDraw: '',
+            selfActions: [],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 0,
+            matchSummary: {
+              rankings: [{ rank: 1, nickname: '阿杰', score: 6, huCount: 4, discardLossCount: 0, winRounds: 4 }],
+            },
+          }} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '返回首页' }))
+
+    expect(mockedNavigate).toHaveBeenCalledWith('/')
+    expect(localStorage.getItem('maja.playerId')).toBeNull()
   })
 
   it('renders round result and match scores', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { readSession } from '../app/session-context'
+import { clearSession, readSession } from '../app/session-context'
 import { ActionBar } from '../components/ActionBar'
 import { CenterDesk } from '../components/CenterDesk'
 import { HandTileRow } from '../components/HandTileRow'
@@ -8,6 +8,7 @@ import { MatchSummaryPage } from '../components/MatchSummaryPage'
 import { PlayerEdgePanel } from '../components/PlayerEdgePanel'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
+import { startNextRound } from '../lib/api'
 import { connectRoomSocket } from '../lib/ws'
 import type { TableAction, TableEvent, TableState, TableStatePayload } from '../types/protocol'
 
@@ -115,6 +116,7 @@ export function TablePage({ state }: { state?: TableState }) {
   const [tableState, setTableState] = useState<TableState | null>(state ?? null)
   const [socketDisconnected, setSocketDisconnected] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [startingNextRound, setStartingNextRound] = useState(false)
 
   useEffect(() => {
     if (state) {
@@ -138,10 +140,12 @@ export function TablePage({ state }: { state?: TableState }) {
       if (payload.type === 'table.snapshot') {
         setSocketDisconnected(false)
         setActionError('')
+        setStartingNextRound(false)
         setTableState((current) => withNetworkStatus(payload.data, '网络正常', current ?? undefined))
         return
       }
       if (payload.type === 'match.summary') {
+        setStartingNextRound(false)
         setTableState((current) => {
           if (!current) {
             return null
@@ -158,6 +162,7 @@ export function TablePage({ state }: { state?: TableState }) {
       }
     }
     socket.onerror = () => {
+      socketRef.current = null
       setSocketDisconnected(true)
       setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
     }
@@ -185,6 +190,8 @@ export function TablePage({ state }: { state?: TableState }) {
     () => currentState.selfActions.filter((action) => action.type === 'discard').map((action) => action.tile ?? ''),
     [currentState.selfActions],
   )
+  const isOwner = currentState.selfPlayer.seatIndex === 0
+  const canStartNextRound = Boolean(currentState.roundResult) && !currentState.matchSummary && isOwner && !startingNextRound
 
   const handleAction = (action: TableAction, tile?: string) => {
     if (!session || session.roomCode !== roomCode || !socketRef.current || socketDisconnected) {
@@ -192,6 +199,25 @@ export function TablePage({ state }: { state?: TableState }) {
     }
     setActionError('')
     socketRef.current.send(JSON.stringify({ type: 'player.action', data: toPlayerAction(action, tile) }))
+  }
+
+  const handleStartNextRound = async () => {
+    if (!session || session.roomCode !== roomCode || !canStartNextRound) {
+      return
+    }
+    setStartingNextRound(true)
+    setActionError('')
+    try {
+      await startNextRound(roomCode, session.playerToken)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '开始下一局失败')
+      setStartingNextRound(false)
+    }
+  }
+
+  const handleBackHome = () => {
+    clearSession()
+    navigate('/')
   }
 
   return (
@@ -238,6 +264,26 @@ export function TablePage({ state }: { state?: TableState }) {
             }}
           />
           <ActionBar actions={currentState.selfActions.filter((action) => action.type !== 'discard')} onAction={handleAction} />
+          {currentState.roundResult ? (
+            <div className="button-row">
+              {isOwner ? (
+                <button type="button" className="primary-button" disabled={!canStartNextRound} onClick={handleStartNextRound}>
+                  {startingNextRound ? '正在开始下一局' : '开始下一局'}
+                </button>
+              ) : (
+                <button type="button" className="secondary-button" disabled>
+                  等待房主开始下一局
+                </button>
+              )}
+            </div>
+          ) : null}
+          {currentState.matchSummary ? (
+            <div className="button-row">
+              <button type="button" className="primary-button" onClick={handleBackHome}>
+                返回首页
+              </button>
+            </div>
+          ) : null}
           {actionError ? <p role="alert">{actionError}</p> : null}
         </section>
       </section>
