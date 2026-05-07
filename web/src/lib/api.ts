@@ -15,6 +15,16 @@ async function readJSONOrThrow<T>(response: Response): Promise<T> {
   return payload as T
 }
 
+async function postRoomAction(roomCode: string, path: string, playerToken: string): Promise<Room> {
+  const response = await fetch(`/api/rooms/${roomCode}${path}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${playerToken}`,
+    },
+  })
+  return readJSONOrThrow<Room>(response)
+}
+
 export async function createRoom(payload: { nickname: string; totalRounds: number }) {
   const response = await fetch('/api/rooms', {
     method: 'POST',
@@ -36,4 +46,37 @@ export async function joinRoom(payload: { roomCode: string; nickname: string }) 
 export async function getRoom(roomCode: string): Promise<Room> {
   const response = await fetch(`/api/rooms/${roomCode}`)
   return readJSONOrThrow<Room>(response)
+}
+
+export async function startMatch(roomCode: string, playerToken: string): Promise<Room> {
+  return postRoomAction(roomCode, '/start', playerToken)
+}
+
+export async function leaveRoom(roomCode: string, playerToken: string): Promise<Room> {
+  return postRoomAction(roomCode, '/leave', playerToken)
+}
+
+export async function startNextRound(roomCode: string, playerToken: string): Promise<Room> {
+  return postRoomAction(roomCode, '/rounds/next', playerToken)
+}
+
+export async function dismissRoom(roomCode: string, playerToken: string): Promise<void> {
+  const response = await fetch(`/api/rooms/${roomCode}/dismiss`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${playerToken}`,
+    },
+  })
+  if (!response.ok) {
+    let message = 'request failed'
+    try {
+      const payload = (await response.json()) as { error?: string }
+      if (typeof payload.error === 'string') {
+        message = payload.error
+      }
+    } catch {
+      message = 'request failed'
+    }
+    throw new Error(message)
+  }
 }

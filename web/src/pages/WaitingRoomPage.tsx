@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { readSession } from '../app/session-context'
+import { clearSession, readSession } from '../app/session-context'
 import { SeatCard } from '../components/SeatCard'
-import { getRoom } from '../lib/api'
+import { dismissRoom, getRoom, leaveRoom, startMatch } from '../lib/api'
 import { connectRoomSocket } from '../lib/ws'
 import type { Room } from '../types/protocol'
 
@@ -41,6 +41,7 @@ export function WaitingRoomPage() {
       : mockRoom.seats,
   }))
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     let disposed = false
@@ -94,7 +95,59 @@ export function WaitingRoomPage() {
     () => room.seats.find((seat) => seat.playerId === session?.playerId),
     [room.seats, session?.playerId],
   )
-  const canStart = Boolean(currentSeat?.owner) && occupiedSeats >= 2
+  const canStart = Boolean(currentSeat?.owner) && occupiedSeats >= 2 && !submitting
+  const canDismiss = Boolean(currentSeat?.owner) && !submitting
+  const canLeave = Boolean(currentSeat?.playerId) && !submitting
+
+  const handleStart = async () => {
+    if (!session || session.roomCode !== roomCode || !canStart) {
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const nextRoom = await startMatch(roomCode, session.playerToken)
+      setRoom(nextRoom)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '开始对局失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleLeave = async () => {
+    if (!session || session.roomCode !== roomCode || !canLeave) {
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      await leaveRoom(roomCode, session.playerToken)
+      clearSession()
+      navigate('/')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '离开房间失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleDismiss = async () => {
+    if (!session || session.roomCode !== roomCode || !canDismiss) {
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      await dismissRoom(roomCode, session.playerToken)
+      clearSession()
+      navigate('/')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '解散房间失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   return (
     <main className="shell-page waiting-page">
@@ -119,9 +172,19 @@ export function WaitingRoomPage() {
 
         <div className="waiting-footer">
           <p>房主：{ownerSeat?.nickname ?? '未定'}</p>
-          <button type="button" className="primary-button" disabled={!canStart}>
-            开始对局
-          </button>
+          <div className="button-row">
+            <button type="button" className="primary-button" disabled={!canStart} onClick={handleStart}>
+              开始对局
+            </button>
+            <button type="button" className="secondary-button" disabled={!canLeave} onClick={handleLeave}>
+              离开房间
+            </button>
+            {currentSeat?.owner ? (
+              <button type="button" className="secondary-button" disabled={!canDismiss} onClick={handleDismiss}>
+                解散房间
+              </button>
+            ) : null}
+          </div>
         </div>
         {error ? <p role="alert">{error}</p> : null}
       </section>

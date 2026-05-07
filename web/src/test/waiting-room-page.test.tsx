@@ -1,9 +1,12 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { WaitingRoomPage } from '../pages/WaitingRoomPage'
 
 const mockedNavigate = vi.fn()
 const mockedGetRoom = vi.fn()
+const mockedStartMatch = vi.fn()
+const mockedLeaveRoom = vi.fn()
+const mockedDismissRoom = vi.fn()
 const mockedConnectRoomSocket = vi.fn()
 
 vi.mock('react-router-dom', async () => {
@@ -16,6 +19,9 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../lib/api', () => ({
   getRoom: (...args: unknown[]) => mockedGetRoom(...args),
+  startMatch: (...args: unknown[]) => mockedStartMatch(...args),
+  leaveRoom: (...args: unknown[]) => mockedLeaveRoom(...args),
+  dismissRoom: (...args: unknown[]) => mockedDismissRoom(...args),
 }))
 
 vi.mock('../lib/ws', () => ({
@@ -26,6 +32,9 @@ describe('WaitingRoomPage', () => {
   beforeEach(() => {
     mockedNavigate.mockReset()
     mockedGetRoom.mockReset()
+    mockedStartMatch.mockReset()
+    mockedLeaveRoom.mockReset()
+    mockedDismissRoom.mockReset()
     mockedConnectRoomSocket.mockReset()
     localStorage.clear()
   })
@@ -105,6 +114,154 @@ describe('WaitingRoomPage', () => {
 
     expect(await screen.findByText('房主：阿杰')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '开始对局' })).toBeEnabled()
+  })
+
+  it('starts match when owner clicks start', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    mockedStartMatch.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 1,
+      status: 'playing',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('房主：阿杰')
+    fireEvent.click(screen.getByRole('button', { name: '开始对局' }))
+
+    await waitFor(() => {
+      expect(mockedStartMatch).toHaveBeenCalledWith('824613', 'token-p1')
+    })
+  })
+
+  it('leaves room and clears session when player clicks leave', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    mockedLeaveRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [{ index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true }],
+    })
+    localStorage.setItem('maja.playerId', 'p2')
+    localStorage.setItem('maja.playerToken', 'token-p2')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('房号 824613')
+    fireEvent.click(screen.getByRole('button', { name: '离开房间' }))
+
+    await waitFor(() => {
+      expect(mockedLeaveRoom).toHaveBeenCalledWith('824613', 'token-p2')
+      expect(mockedNavigate).toHaveBeenCalledWith('/')
+    })
+    expect(localStorage.getItem('maja.playerId')).toBeNull()
+  })
+
+  it('dismisses room for owner and clears session', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    mockedDismissRoom.mockResolvedValue(undefined)
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('房主：阿杰')
+    fireEvent.click(screen.getByRole('button', { name: '解散房间' }))
+
+    await waitFor(() => {
+      expect(mockedDismissRoom).toHaveBeenCalledWith('824613', 'token-p1')
+      expect(mockedNavigate).toHaveBeenCalledWith('/')
+    })
+    expect(localStorage.getItem('maja.playerToken')).toBeNull()
   })
 
   it('navigates to table when room.match_started arrives', async () => {
