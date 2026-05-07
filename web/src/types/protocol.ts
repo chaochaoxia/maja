@@ -27,11 +27,15 @@ export type PlayerSummary = {
   isCurrentTurn?: boolean
 }
 
-export type ActionType = 'pong' | 'ming_kong' | 'hu' | 'pass'
+export type ActionType = 'discard' | 'pong' | 'ming_kong' | 'an_kong' | 'bu_kong' | 'hu' | 'pass'
+
+export type TimeoutAction = '' | 'auto_pass' | 'auto_discard'
 
 export type TableAction = {
   type: ActionType
   label: string
+  tile?: string
+  reactionWindowId?: string
 }
 
 export type RoundResult = {
@@ -52,17 +56,38 @@ export type MatchSummary = {
   }>
 }
 
-export type TableState = {
+export type TableSnapshotEvent = {
+  type: 'table.snapshot'
+  data: TableStatePayload
+}
+
+export type MatchSummaryEvent = {
+  type: 'match.summary'
+  data: {
+    roomCode: string
+    summary: MatchSummary
+  }
+}
+
+export type ActionRejectedEvent = {
+  type: 'action.rejected'
+  data: {
+    reason: string
+    message: string
+  }
+}
+
+export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejectedEvent
+
+export type TableStatePayload = {
   roomCode: string
   roundIndex: number
   totalRounds: number
   remainingTiles: number
-  networkStatus: string
+  phase: string
   phaseText: string
   currentEvent: string
-  topPlayer: PlayerSummary
-  leftPlayer: PlayerSummary
-  rightPlayer: PlayerSummary
+  opponents: PlayerSummary[]
   selfPlayer: PlayerSummary
   selfMelds: string[]
   handTiles: string[]
@@ -75,6 +100,13 @@ export type TableState = {
     bottom: string[]
   }
   countdown: number
+  deadlineAt?: string
+  timeoutSeconds?: number
+  timeoutAction?: TimeoutAction
   roundResult?: RoundResult
+}
+
+export type TableState = TableStatePayload & {
+  networkStatus: string
   matchSummary?: MatchSummary
 }

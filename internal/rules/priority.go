@@ -12,10 +12,26 @@ func ComparePriority(left string, right string) int {
     return priorityMap[left] - priorityMap[right]
 }
 
-// ResolveClockwiseTie 在同优先级动作中，按出牌者下家起顺时针决定获胜座位。
-func ResolveClockwiseTie(sourceSeat int, candidates []int) int {
-    for offset := 1; offset <= 3; offset++ {
-        seat := (sourceSeat + offset) % 4
+// ResolveClockwiseTie 在同优先级动作中，按当前活跃座位环从出牌者下家起顺时针决定获胜座位。
+func ResolveClockwiseTie(sourceSeat int, candidates []int, activeSeats []int) int {
+    orderedSeats := activeSeats
+    if len(orderedSeats) == 0 {
+        orderedSeats = []int{0, 1, 2, 3}
+    }
+
+    sourceIndex := -1
+    for index, seat := range orderedSeats {
+        if seat == sourceSeat {
+            sourceIndex = index
+            break
+        }
+    }
+    if sourceIndex == -1 {
+        return -1
+    }
+
+    for offset := 1; offset < len(orderedSeats); offset++ {
+        seat := orderedSeats[(sourceIndex+offset)%len(orderedSeats)]
         for _, candidate := range candidates {
             if candidate == seat {
                 return seat

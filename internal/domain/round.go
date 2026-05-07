@@ -18,6 +18,8 @@ type RoundState struct {
 	DealerSeatIndex int
 	// CurrentTurnSeatIndex 表示当前轮到行动的座位索引。
 	CurrentTurnSeatIndex int
+	// ActiveSeatIndices 表示当前这一小局实际参与的活跃座位索引列表。
+	ActiveSeatIndices []int
 	// Phase 表示当前小局所处的阶段。
 	Phase RoundPhase
 	// RemainingTileCount 表示牌墙中剩余可摸牌的数量。
@@ -66,8 +68,33 @@ func NewRound(roundIndex int, dealerSeatIndex int) *RoundState {
 		RoundIndex:                     roundIndex,
 		DealerSeatIndex:                dealerSeatIndex,
 		CurrentTurnSeatIndex:           dealerSeatIndex,
+		ActiveSeatIndices:              []int{0, 1, 2, 3},
 		Phase:                          RoundPhaseDealing,
 		PendingGangScoreDeltas:         map[int]int{},
 		PendingFollowDealerScoreDeltas: map[int]int{},
 	}
+}
+
+// GetActiveSeatIndices 返回当前小局生效中的活跃座位列表副本。
+func (r *RoundState) GetActiveSeatIndices() []int {
+	if r == nil {
+		return nil
+	}
+	if len(r.ActiveSeatIndices) == 0 {
+		return []int{0, 1, 2, 3}
+	}
+	return append([]int(nil), r.ActiveSeatIndices...)
+}
+
+// SetActiveSeatIndices 使用给定座位列表覆盖当前小局的活跃座位配置。
+func (r *RoundState) SetActiveSeatIndices(seatIndices []int) {
+	if r == nil {
+		return
+	}
+	r.ActiveSeatIndices = append([]int(nil), seatIndices...)
+}
+
+// ActiveSeatCount 返回当前小局活跃座位数量。
+func (r *RoundState) ActiveSeatCount() int {
+	return len(r.GetActiveSeatIndices())
 }

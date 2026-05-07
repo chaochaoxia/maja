@@ -48,11 +48,53 @@ func TestNewTestDepsInjectsRepositoryIntoRoomService(t *testing.T) {
 }
 
 type recordingRouterRepository struct {
-	savedRooms []store.RoomModel
+	savedRooms      []store.RoomModel
+	deletedRoomCode string
 }
 
 func (r *recordingRouterRepository) SaveRoom(model store.RoomModel) error {
+	for i := range r.savedRooms {
+		if r.savedRooms[i].RoomCode == model.RoomCode {
+			model.ID = r.savedRooms[i].ID
+			r.savedRooms[i] = model
+			return nil
+		}
+	}
 	r.savedRooms = append(r.savedRooms, model)
+	return nil
+}
+
+func (r *recordingRouterRepository) ListRooms() ([]store.RoomModel, error) {
+	rooms := make([]store.RoomModel, 0, len(r.savedRooms))
+	for _, model := range r.savedRooms {
+		if model.DeletedAt.Valid {
+			continue
+		}
+		rooms = append(rooms, model)
+	}
+	return rooms, nil
+}
+
+func (r *recordingRouterRepository) DeleteRoom(roomCode string) error {
+	r.deletedRoomCode = roomCode
+	for i := range r.savedRooms {
+		if r.savedRooms[i].RoomCode == roomCode {
+			r.savedRooms[i].DeletedAt.Valid = true
+			return nil
+		}
+	}
+	return nil
+}
+
+func (r *recordingRouterRepository) SaveRoomRuntime(store.RoomRuntimeModel) error {
+	return nil
+}
+
+func (r *recordingRouterRepository) GetRoomRuntime(string) (store.RoomRuntimeModel, error) {
+	return store.RoomRuntimeModel{}, nil
+}
+
+func (r *recordingRouterRepository) DeleteRoomRuntime(string) error {
 	return nil
 }
 
@@ -70,4 +112,12 @@ func (r *recordingRouterRepository) SaveMatchSummary(store.MatchSummaryModel) er
 
 func (r *recordingRouterRepository) GetMatchSummary(string) (store.MatchSummaryModel, error) {
 	return store.MatchSummaryModel{}, nil
+}
+
+func (r *recordingRouterRepository) SaveSession(store.SessionModel) error {
+	return nil
+}
+
+func (r *recordingRouterRepository) ListSessions() ([]store.SessionModel, error) {
+	return nil, nil
 }

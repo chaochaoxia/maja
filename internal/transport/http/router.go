@@ -1,10 +1,10 @@
 package http
 
 import (
-    "github.com/gin-gonic/gin"
-    "maja/internal/service"
-    appws "maja/internal/transport/ws"
-    "maja/internal/store"
+	"github.com/gin-gonic/gin"
+	"maja/internal/service"
+	"maja/internal/store"
+	appws "maja/internal/transport/ws"
 )
 
 // NewRouter 创建 Gin 路由，并挂载当前已实现的接口。
@@ -26,9 +26,11 @@ func NewRouter(deps *Dependencies) *gin.Engine {
 
 // newTestDeps 为 HTTP 测试构造最小可用依赖。
 func newTestDeps(repo store.Repository) *Dependencies {
-    sessions := service.NewSessionService()
-    roomHub := appws.NewHub()
-    roomService := service.NewRoomService(sessions, repo, roomHub)
-    roomSocketHandler := appws.NewHandler(roomService, sessions, roomHub)
-    return &Dependencies{RoomService: roomService, RoomSocketHandler: roomSocketHandler.Handle}
+	sessions := service.NewSessionService(repo)
+	roomHub := appws.NewHub()
+	roomService := service.NewRoomService(sessions, repo, roomHub)
+	roomService.SetRoomCodeGenerator(func() string { return "824613" })
+	_ = roomService.RestoreFromRepository()
+	roomSocketHandler := appws.NewHandler(roomService, sessions, roomHub)
+	return &Dependencies{RoomService: roomService, RoomSocketHandler: roomSocketHandler.Handle}
 }

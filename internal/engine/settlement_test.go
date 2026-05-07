@@ -5,13 +5,19 @@ import (
     "testing"
 )
 
-func TestSettleSelfDrawAddsThreeAndChargesOthers(t *testing.T) {
-    result := settleSelfDraw(2)
-    if result.ScoreDeltas[2] != 3 {
-        t.Fatalf("expected winner +3, got %d", result.ScoreDeltas[2])
+func TestSettleSelfDrawAddsSharesForActiveSeats(t *testing.T) {
+    result := settleSelfDraw(2, []int{0, 2})
+    if result.ScoreDeltas[2] != 1 {
+        t.Fatalf("expected winner +1, got %d", result.ScoreDeltas[2])
     }
-    if result.ScoreDeltas[0] != -1 || result.ScoreDeltas[1] != -1 || result.ScoreDeltas[3] != -1 {
-        t.Fatalf("unexpected loser deltas: %#v", result.ScoreDeltas)
+    if result.ScoreDeltas[0] != -1 {
+        t.Fatalf("expected loser -1, got %#v", result.ScoreDeltas)
+    }
+    if _, exists := result.ScoreDeltas[1]; exists {
+        t.Fatalf("expected inactive seat 1 to be absent, got %#v", result.ScoreDeltas)
+    }
+    if _, exists := result.ScoreDeltas[3]; exists {
+        t.Fatalf("expected inactive seat 3 to be absent, got %#v", result.ScoreDeltas)
     }
 }
 
@@ -83,9 +89,10 @@ func TestBuildHuResultUsesHighestMultiplierOnly(t *testing.T) {
     }
 }
 
-func TestBuildHuResultChargesOtherThreeOnSelfDraw(t *testing.T) {
+func TestBuildHuResultChargesOtherActiveSeatsOnSelfDraw(t *testing.T) {
     result := buildHuResult(huSettlementInput{
         winners:           []int{2},
+        activeSeats:       []int{0, 2, 3},
         paymentType:       "zimo",
         winningTile:       domain.Tile("2W"),
         bonusTile:         domain.Tile("2W"),
@@ -94,11 +101,14 @@ func TestBuildHuResultChargesOtherThreeOnSelfDraw(t *testing.T) {
         multiplierReason:  "normal",
     })
 
-    if result.ScoreDeltas[2] != 18 {
-        t.Fatalf("expected winner +18, got %d", result.ScoreDeltas[2])
+    if result.ScoreDeltas[2] != 12 {
+        t.Fatalf("expected winner +12, got %d", result.ScoreDeltas[2])
     }
-    if result.ScoreDeltas[0] != -6 || result.ScoreDeltas[1] != -6 || result.ScoreDeltas[3] != -6 {
+    if result.ScoreDeltas[0] != -6 || result.ScoreDeltas[3] != -6 {
         t.Fatalf("unexpected loser deltas: %#v", result.ScoreDeltas)
+    }
+    if _, exists := result.ScoreDeltas[1]; exists {
+        t.Fatalf("expected inactive seat 1 to be absent, got %#v", result.ScoreDeltas)
     }
 }
 
@@ -122,10 +132,34 @@ func TestBuildHuResultChargesSourceForEachWinnerOnMultiHu(t *testing.T) {
     }
 }
 
-func TestBuildHuResultChargesSourceAllThreeSharesOnQiangBuGang(t *testing.T) {
+func TestBuildHuResultUsesTwoPlayerSharesOnSelfDraw(t *testing.T) {
+    result := buildHuResult(huSettlementInput{
+        winners:          []int{2},
+        activeSeats:      []int{0, 2},
+        paymentType:      "zimo",
+        winningTile:      domain.Tile("1W"),
+        bonusTile:        domain.Tile("1W"),
+        bonusFromWall:    true,
+        multiplier:       1,
+        multiplierReason: "normal",
+    })
+
+    if result.ScoreDeltas[2] != 11 {
+        t.Fatalf("expected winner +11 in two-player zimo, got %d", result.ScoreDeltas[2])
+    }
+    if result.ScoreDeltas[0] != -11 {
+        t.Fatalf("expected loser -11 in two-player zimo, got %d", result.ScoreDeltas[0])
+    }
+    if _, exists := result.ScoreDeltas[1]; exists {
+        t.Fatalf("expected inactive seat 1 to be absent, got %#v", result.ScoreDeltas)
+    }
+}
+
+func TestBuildHuResultChargesSourceActiveSharesOnQiangBuGang(t *testing.T) {
     result := buildHuResult(huSettlementInput{
         winners:           []int{1},
         sourceSeat:        2,
+        activeSeats:       []int{1, 2},
         paymentType:       "qiang_bugang",
         winningTile:       domain.Tile("2W"),
         bonusTile:         domain.Tile("2W"),
@@ -134,11 +168,11 @@ func TestBuildHuResultChargesSourceAllThreeSharesOnQiangBuGang(t *testing.T) {
         multiplierReason:  "pengpenghu",
     })
 
-    if result.ScoreDeltas[1] != 36 {
-        t.Fatalf("expected winner +36, got %d", result.ScoreDeltas[1])
+    if result.ScoreDeltas[1] != 12 {
+        t.Fatalf("expected winner +12, got %d", result.ScoreDeltas[1])
     }
-    if result.ScoreDeltas[2] != -36 {
-        t.Fatalf("expected source -36, got %d", result.ScoreDeltas[2])
+    if result.ScoreDeltas[2] != -12 {
+        t.Fatalf("expected source -12, got %d", result.ScoreDeltas[2])
     }
 }
 

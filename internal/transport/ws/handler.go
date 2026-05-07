@@ -3,11 +3,13 @@ package ws
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"maja/internal/domain"
 	"maja/internal/engine"
+	"maja/internal/runtime"
 	"maja/internal/service"
 )
 
@@ -15,6 +17,7 @@ import (
 type roomQuery interface {
 	GetRoom(roomCode string) (*domain.Room, error)
 	GetCurrentRound(roomCode string) (*domain.RoundState, error)
+	GetRoundTimeout(roomCode string) runtime.TimeoutSnapshot
 	GetMatchSummary(roomCode string) (domain.MatchSummary, error)
 }
 
@@ -28,6 +31,8 @@ type Handler struct {
 	hub *Hub
 	// games 表示用于校验玩家动作合法性的对局服务。
 	games *service.GameService
+	// roomService 表示用于串行提交玩家动作与刷新超时快照的房间服务。
+	roomService *service.RoomService
 	// engine 表示用于推进小局状态的规则引擎。
 	engine *engine.Engine
 	// upgrader 表示将 HTTP 请求升级为 WebSocket 连接的工具。
@@ -48,13 +53,15 @@ func (e actionRejectError) Error() string {
 
 // NewHandler 创建新的 WebSocket 连接处理器。
 func NewHandler(rooms roomQuery, sessions *service.SessionService, hub *Hub) *Handler {
+	roomService, _ := rooms.(*service.RoomService)
 	return &Handler{
-		rooms:    rooms,
-		sessions: sessions,
-		hub:      hub,
-		games:    service.NewGameService(nil, nil),
-		engine:   engine.New(),
-		upgrader: websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }},
+		rooms:       rooms,
+		sessions:    sessions,
+		hub:         hub,
+		games:       service.NewGameService(nil, nil),
+		roomService: roomService,
+		engine:      engine.New(),
+		upgrader:    websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }},
 	}
 }
 
@@ -82,29 +89,37 @@ func (h *Handler) Handle(c *gin.Context) {
 		return
 	}
 
-	client := NewClient(conn)
-	h.hub.Subscribe(client)
+	if h.roomService != nil {
+		updatedRoom, _, err := h.roomService.MarkSeatOnline(room.RoomCode, playerID)
+		if err != nil {
+			_ = conn.Close()
+			return
+		}
+		room = updatedRoom
+	}
+
+	client := NewClient(conn, playerID)
 	if err := client.Send(Event{Type: EventRoomSnapshot, Data: room}); err != nil {
 		_ = conn.Close()
 		return
 	}
-	if snapshot, ok := h.hub.LatestTableSnapshot(room.RoomCode); ok {
-		if err := client.Send(snapshot); err != nil {
-			_ = conn.Close()
-			return
+	if snapshotState, ok := h.hub.LatestTableState(room.RoomCode); ok {
+		snapshot, ok := BuildTableSnapshotWithScores(room, snapshotState.Round, playerID, snapshotState.Scores, snapshotState.Timeout)
+		if ok {
+			if err := client.Send(Event{Type: EventTableSnapshot, Data: snapshot}); err != nil {
+				_ = conn.Close()
+				return
+			}
 		}
 	} else if room.Status == domain.RoomStatusPlaying {
 		round, err := h.rooms.GetCurrentRound(room.RoomCode)
 		if err == nil {
-			if err := client.Send(Event{Type: EventTableSnapshot, Data: TableSnapshot{
-				RoomCode:       room.RoomCode,
-				RoundIndex:     round.RoundIndex,
-				TotalRounds:    room.TotalRounds,
-				RemainingTiles: round.RemainingTileCount,
-				Phase:          round.Phase,
-			}}); err != nil {
-				_ = conn.Close()
-				return
+			timeout := h.rooms.GetRoundTimeout(room.RoomCode)
+			if snapshot, ok := BuildTableSnapshot(room, round, playerID, timeout); ok {
+				if err := client.Send(Event{Type: EventTableSnapshot, Data: snapshot}); err != nil {
+					_ = conn.Close()
+					return
+				}
 			}
 		}
 	}
@@ -126,14 +141,22 @@ func (h *Handler) Handle(c *gin.Context) {
 		}
 	}
 
+	h.hub.Subscribe(room.RoomCode, client)
 	go h.handleIncoming(room.RoomCode, playerID, client)
 }
 
 func (h *Handler) handleIncoming(roomCode string, playerID string, client *Client) {
+	defer client.conn.Close()
+	defer func() {
+		h.hub.Unsubscribe(client)
+		if h.roomService != nil {
+			_, _, _ = h.roomService.MarkSeatOffline(roomCode, playerID)
+		}
+	}()
+
 	for {
 		var event Event
 		if err := client.Read(&event); err != nil {
-			_ = client.conn.Close()
 			return
 		}
 		if event.Type != EventPlayerAction {
@@ -162,6 +185,14 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 	var action PlayerAction
 	if err := json.Unmarshal(payload, &action); err != nil {
 		return err
+	}
+	if h.roomService != nil {
+		_, _, err := h.roomService.ApplyPlayerAction(roomCode, playerID, service.PlayerActionInput{
+			Action:           domain.ActionType(action.Action),
+			Tile:             domain.Tile(action.Tile),
+			ReactionWindowID: action.ReactionWindowID,
+		})
+		return mapActionError(err)
 	}
 
 	round, err := h.rooms.GetCurrentRound(roomCode)
@@ -198,7 +229,10 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		if err := h.engine.ApplyReaction(round, seatIndex, action.ReactionWindowID, domain.ActionPong); err != nil {
 			return mapActionError(err)
 		}
-		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		if err := h.engine.ResolveReactionWindow(round); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 		return nil
 	case string(domain.ActionMingKong):
 		if round.Phase != domain.RoundPhaseResponding {
@@ -213,7 +247,10 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		if err := h.engine.ApplyReaction(round, seatIndex, action.ReactionWindowID, domain.ActionMingKong); err != nil {
 			return mapActionError(err)
 		}
-		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		if err := h.engine.ResolveReactionWindow(round); err != nil {
+			return mapActionError(err)
+		}
+		h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 		return nil
 	case string(domain.ActionPass):
 		if round.Phase != domain.RoundPhaseResponding {
@@ -231,14 +268,14 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		if err := h.engine.ResolveReactionWindow(round); err != nil {
 			return mapActionError(err)
 		}
-		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 		return nil
 	case string(domain.ActionHu):
 		if round.Phase == domain.RoundPhaseActing {
 			if err := h.engine.ApplySelfDrawHu(round, seatIndex); err != nil {
 				return mapActionError(err)
 			}
-			h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+			h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 			return nil
 		}
 		if round.Phase != domain.RoundPhaseResponding {
@@ -256,7 +293,7 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		if err := h.engine.ResolveReactionWindow(round); err != nil {
 			return mapActionError(err)
 		}
-		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 		return nil
 	case string(domain.ActionAnKong):
 		if action.Tile == "" {
@@ -268,7 +305,7 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		if err := h.engine.ApplyAnKong(round, seatIndex, domain.Tile(action.Tile)); err != nil {
 			return mapActionError(err)
 		}
-		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 		return nil
 	case string(domain.ActionBuKong):
 		if action.Tile == "" {
@@ -280,7 +317,7 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		if err := h.engine.ApplyBuKong(round, seatIndex, domain.Tile(action.Tile)); err != nil {
 			return mapActionError(err)
 		}
-		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 		return nil
 	case string(domain.ActionDiscard):
 		if action.Tile == "" {
@@ -292,11 +329,18 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		if err := h.engine.ApplyDiscard(round, seatIndex, domain.Tile(action.Tile)); err != nil {
 			return mapActionError(err)
 		}
-		h.hub.PublishTableSnapshot(room.RoomCode, room.TotalRounds, round)
+		h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 		return nil
 	default:
 		return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
 	}
+}
+
+func formatTimeoutDeadline(deadline time.Time) string {
+	if deadline.IsZero() {
+		return ""
+	}
+	return deadline.UTC().Format(time.RFC3339)
 }
 
 // mapActionError 将内部错误映射为对外协议拒绝原因。

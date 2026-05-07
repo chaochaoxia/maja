@@ -16,6 +16,8 @@ type roomService interface {
 	GetMatchSummary(roomCode string) (domain.MatchSummary, error)
 	StartMatchByToken(roomCode string, token string) (*domain.RoundState, error)
 	StartNextRoundByToken(roomCode string, token string) (*domain.RoundState, error)
+	LeaveRoomByToken(roomCode string, token string) (*domain.Room, error)
+	DismissRoomByToken(roomCode string, token string) error
 }
 
 // registerRoomRoutes 注册房间相关接口。
@@ -96,6 +98,35 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 		c.JSON(http.StatusOK, room)
+	})
+
+	router.POST("/api/rooms/:roomCode/leave", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+
+		room, err := deps.RoomService.LeaveRoomByToken(c.Param("roomCode"), token)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, room)
+	})
+
+	router.POST("/api/rooms/:roomCode/dismiss", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+
+		if err := deps.RoomService.DismissRoomByToken(c.Param("roomCode"), token); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.Status(http.StatusNoContent)
 	})
 
 	router.POST("/api/rooms/:roomCode/rounds/next", func(c *gin.Context) {

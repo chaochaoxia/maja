@@ -5,23 +5,28 @@ import (
     "testing"
 )
 
-func TestDiscardCreatesReactionWindow(t *testing.T) {
+func TestDiscardCreatesReactionWindowOnlyForOtherActiveSeats(t *testing.T) {
 	eng := New()
 	round := domain.NewRound(1, 0)
+	round.SetActiveSeatIndices([]int{0, 2})
 	round.Phase = domain.RoundPhaseActing
 	round.CurrentTurnSeatIndex = 0
 	round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"5T"}}
+	round.Hands[2] = domain.HandState{ConcealedTiles: []domain.Tile{"5T", "5T", "1W"}}
 	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"5T", "5T", "1W"}}
 
 	err := eng.ApplyDiscard(round, 0, domain.Tile("5T"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if round.Phase != domain.RoundPhaseResponding {
-		t.Fatalf("expected responding phase, got %s", round.Phase)
-	}
 	if round.ReactionWindow == nil {
 		t.Fatal("expected reaction window to be created")
+	}
+	if got := round.ReactionWindow.CandidateActionsBySeat[2]; len(got) == 0 || got[0] != domain.ActionPong {
+		t.Fatalf("expected active seat 2 to have pong candidate, got %+v", got)
+	}
+	if _, exists := round.ReactionWindow.CandidateActionsBySeat[1]; exists {
+		t.Fatalf("expected inactive seat 1 to have no candidates, got %+v", round.ReactionWindow.CandidateActionsBySeat)
 	}
 }
 
@@ -130,6 +135,35 @@ func TestApplyAnKongDrawsSupplementTileFromWall(t *testing.T) {
 	}
 	if round.RemainingTileCount != 1 {
 		t.Fatalf("expected remaining tile count 1, got %d", round.RemainingTileCount)
+	}
+}
+
+func TestApplyDiscardSkipsInactiveSeatsWhenEvaluatingTieCandidates(t *testing.T) {
+	eng := New()
+	round := domain.NewRound(1, 0)
+	round.SetActiveSeatIndices([]int{0, 2, 3})
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"5T"}}
+	round.Hands[2] = domain.HandState{ConcealedTiles: []domain.Tile{"5T", "5T", "1W"}}
+	round.Hands[3] = domain.HandState{ConcealedTiles: []domain.Tile{"5T", "5T", "1B"}}
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"5T", "5T", "9W"}}
+
+	err := eng.ApplyDiscard(round, 0, domain.Tile("5T"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if round.ReactionWindow == nil {
+		t.Fatal("expected reaction window to be created")
+	}
+	if got := round.ReactionWindow.CandidateActionsBySeat[2]; len(got) != 1 || got[0] != domain.ActionPong {
+		t.Fatalf("expected active seat 2 to have pong candidate, got %+v", got)
+	}
+	if got := round.ReactionWindow.CandidateActionsBySeat[3]; len(got) != 1 || got[0] != domain.ActionPong {
+		t.Fatalf("expected active seat 3 to have pong candidate, got %+v", got)
+	}
+	if _, exists := round.ReactionWindow.CandidateActionsBySeat[1]; exists {
+		t.Fatalf("expected inactive seat 1 to have no candidates, got %+v", round.ReactionWindow.CandidateActionsBySeat)
 	}
 }
 

@@ -11,6 +11,18 @@ const (
 	EventPlayerAction   = "player.action"
 )
 
+// TimeoutAction 表示当前阶段超时后服务端会自动执行的动作类型。
+type TimeoutAction string
+
+const (
+	// TimeoutActionNone 表示当前牌桌快照不包含生效中的超时动作。
+	TimeoutActionNone TimeoutAction = ""
+	// TimeoutActionAutoPass 表示响应阶段超时后会自动补 pass。
+	TimeoutActionAutoPass TimeoutAction = "auto_pass"
+	// TimeoutActionAutoDiscard 表示出牌阶段超时后会自动弃牌。
+	TimeoutActionAutoDiscard TimeoutAction = "auto_discard"
+)
+
 // Event 表示服务端与客户端之间的统一消息外壳。
 type Event struct {
 	// Type 表示当前消息的事件类型。
@@ -29,7 +41,75 @@ type PlayerAction struct {
 	ReactionWindowID string `json:"reactionWindowId,omitempty"`
 }
 
-// TableSnapshot 表示牌桌当前最小可广播快照。
+// TableAction 表示牌桌当前对客户端开放的一个可执行动作。
+type TableAction struct {
+	// Type 表示动作类型编码。
+	Type string `json:"type"`
+	// Label 表示前端可直接展示的动作文案。
+	Label string `json:"label"`
+	// Tile 表示该动作绑定的目标牌张编码。
+	Tile string `json:"tile,omitempty"`
+	// ReactionWindowID 表示该动作绑定的响应窗口标识。
+	ReactionWindowID string `json:"reactionWindowId,omitempty"`
+}
+
+// TablePlayerSnapshot 表示牌桌上单个玩家的展示快照。
+type TablePlayerSnapshot struct {
+	// SeatIndex 表示该玩家所在的物理座位索引。
+	SeatIndex int `json:"seatIndex"`
+	// Nickname 表示该玩家的展示昵称。
+	Nickname string `json:"nickname"`
+	// Score 表示该玩家当前整场累计总分。
+	Score int `json:"score"`
+	// Online 表示该玩家当前是否在线。
+	Online bool `json:"online"`
+	// Melds 表示该玩家当前已经公开的副露文案。
+	Melds []string `json:"melds"`
+	// IsCurrentTurn 表示当前是否轮到该玩家行动。
+	IsCurrentTurn bool `json:"isCurrentTurn,omitempty"`
+}
+
+// TableDiscardSnapshot 表示牌桌中央四个方向的弃牌展示。
+type TableDiscardSnapshot struct {
+	// Top 表示上方玩家的弃牌序列。
+	Top []string `json:"top"`
+	// Left 表示左侧玩家的弃牌序列。
+	Left []string `json:"left"`
+	// Right 表示右侧玩家的弃牌序列。
+	Right []string `json:"right"`
+	// Bottom 表示当前玩家自己的弃牌序列。
+	Bottom []string `json:"bottom"`
+}
+
+// TableScoreDelta 表示单个玩家在本局结算中的分数变化。
+type TableScoreDelta struct {
+	// Nickname 表示玩家昵称。
+	Nickname string `json:"nickname"`
+	// Delta 表示该玩家本局分数变化。
+	Delta int `json:"delta"`
+}
+
+// TableTotalScore 表示单个玩家当前整场累计总分。
+type TableTotalScore struct {
+	// Nickname 表示玩家昵称。
+	Nickname string `json:"nickname"`
+	// Score 表示当前整场累计总分。
+	Score int `json:"score"`
+}
+
+// TableRoundResult 表示牌桌上可直接展示的本局结算弹窗数据。
+type TableRoundResult struct {
+	// Title 表示结算弹窗标题。
+	Title string `json:"title"`
+	// WinnerLine 表示本局赢家与胡牌方式文案。
+	WinnerLine string `json:"winnerLine"`
+	// Deltas 表示本局各玩家分数变化。
+	Deltas []TableScoreDelta `json:"deltas"`
+	// TotalScores 表示结算后各玩家当前整场累计总分。
+	TotalScores []TableTotalScore `json:"totalScores"`
+}
+
+// TableSnapshot 表示按当前连接玩家视角生成的完整牌桌快照。
 type TableSnapshot struct {
 	// RoomCode 表示该快照所属的房间编码。
 	RoomCode string `json:"roomCode"`
@@ -41,6 +121,34 @@ type TableSnapshot struct {
 	RemainingTiles int `json:"remainingTiles"`
 	// Phase 表示当前小局所处阶段。
 	Phase domain.RoundPhase `json:"phase"`
+	// PhaseText 表示前端可直接展示的当前阶段文案。
+	PhaseText string `json:"phaseText"`
+	// CurrentEvent 表示前端可直接展示的当前事件文案。
+	CurrentEvent string `json:"currentEvent"`
+	// Opponents 表示当前玩家视角下的对手列表。
+	Opponents []TablePlayerSnapshot `json:"opponents"`
+	// SelfPlayer 表示当前玩家自己的桌边信息。
+	SelfPlayer TablePlayerSnapshot `json:"selfPlayer"`
+	// SelfMelds 表示当前玩家自己的副露展示文案。
+	SelfMelds []string `json:"selfMelds"`
+	// HandTiles 表示当前玩家自己的手牌文案序列。
+	HandTiles []string `json:"handTiles"`
+	// LatestDraw 表示当前玩家最近一次摸到的牌文案。
+	LatestDraw string `json:"latestDraw,omitempty"`
+	// SelfActions 表示当前玩家此刻可执行的动作列表。
+	SelfActions []TableAction `json:"selfActions"`
+	// CenterDiscards 表示中央牌桌四个方向的弃牌展示。
+	CenterDiscards TableDiscardSnapshot `json:"centerDiscards"`
+	// Countdown 表示当前阶段剩余倒计时秒数。
+	Countdown int `json:"countdown"`
+	// DeadlineAt 表示当前阶段自动动作的绝对截止时间。
+	DeadlineAt string `json:"deadlineAt,omitempty"`
+	// TimeoutSeconds 表示当前阶段固定的超时时长秒数。
+	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
+	// TimeoutAction 表示超时后服务端会自动执行的动作类型。
+	TimeoutAction TimeoutAction `json:"timeoutAction,omitempty"`
+	// RoundResult 表示当前小局已进入结算阶段时的弹窗数据。
+	RoundResult *TableRoundResult `json:"roundResult,omitempty"`
 }
 
 // MatchSummarySnapshot 表示整场结束后的汇总广播负载。
