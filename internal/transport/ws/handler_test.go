@@ -1656,6 +1656,8 @@ func TestHandlerAppliesMingKongAndBroadcastsTableSnapshot(t *testing.T) {
 	round.Phase = domain.RoundPhaseResponding
 	round.CurrentTurnSeatIndex = 0
 	round.LatestDiscard = domain.Tile("5T")
+	round.Wall = []domain.Tile{"9W"}
+	round.RemainingTileCount = 1
 	round.Hands[0] = domain.HandState{DiscardedTiles: []domain.Tile{"5T"}}
 	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"5T", "5T", "5T", "2W"}}
 	round.ReactionWindow = &domain.ReactionWindow{
@@ -1738,11 +1740,11 @@ func TestHandlerAppliesMingKongAndBroadcastsTableSnapshot(t *testing.T) {
 	if got := len(round.Hands[0].DiscardedTiles); got != 0 {
 		t.Fatalf("expected source discard pile to be empty after ming_kong, got %d", got)
 	}
-	if got := len(round.Hands[1].ConcealedTiles); got != 1 {
-		t.Fatalf("expected 1 concealed tile left, got %d", got)
+	if got := len(round.Hands[1].ConcealedTiles); got != 2 {
+		t.Fatalf("expected concealed tiles plus supplement draw, got %d", got)
 	}
-	if round.Hands[1].ConcealedTiles[0] != domain.Tile("2W") {
-		t.Fatalf("expected concealed tile 2W, got %s", round.Hands[1].ConcealedTiles[0])
+	if round.Hands[1].ConcealedTiles[0] != domain.Tile("2W") || round.Hands[1].LatestDraw != domain.Tile("9W") {
+		t.Fatalf("expected 2W plus drawn 9W, got %+v", round.Hands[1])
 	}
 	if got := len(round.Hands[1].Melds); got != 1 {
 		t.Fatalf("expected 1 meld, got %d", got)

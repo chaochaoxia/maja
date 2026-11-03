@@ -315,6 +315,10 @@ func (e *Engine) ResolveReactionWindow(round *domain.RoundState) error {
 		round.CurrentTurnSeatIndex = winnerSeat
 		round.Phase = domain.RoundPhaseActing
 		round.ReactionWindow.Resolved = true
+		if winningAction == domain.ActionMingKong {
+			drawSupplementTile(round, winnerSeat)
+			markGangContext(round, winnerSeat)
+		}
 		return nil
 	}
 
