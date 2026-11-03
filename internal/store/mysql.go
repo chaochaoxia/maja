@@ -1,6 +1,10 @@
 package store
 
 import (
+	"database/sql"
+	"fmt"
+
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 )
@@ -13,6 +17,9 @@ type MySQLRepository struct {
 
 // OpenMySQL 打开 MySQL 连接并执行当前模型的自动迁移。
 func OpenMySQL(dsn string) (Repository, error) {
+	if err := ensureDatabase(dsn); err != nil {
+		return nil, err
+	}
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
 	if err != nil {
 		return nil, err
@@ -21,6 +28,41 @@ func OpenMySQL(dsn string) (Repository, error) {
 		return nil, err
 	}
 	return &MySQLRepository{db: db}, nil
+}
+
+func ensureDatabase(dsn string) error {
+	cfg, err := mysqldriver.ParseDSN(dsn)
+	if err != nil {
+		return err
+	}
+	dbName := cfg.DBName
+	if dbName == "" {
+		return nil
+	}
+	quoted, err := quoteDatabaseName(dbName)
+	if err != nil {
+		return err
+	}
+	cfg.DBName = ""
+	sqlDB, err := sql.Open("mysql", cfg.FormatDSN())
+	if err != nil {
+		return err
+	}
+	defer sqlDB.Close()
+	_, err = sqlDB.Exec("CREATE DATABASE IF NOT EXISTS " + quoted + " DEFAULT CHARACTER SET utf8mb4")
+	return err
+}
+
+func quoteDatabaseName(name string) (string, error) {
+	for _, char := range name {
+		if (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') && (char < '0' || char > '9') && char != '_' {
+			return "", fmt.Errorf("invalid database name %q", name)
+		}
+	}
+	if name == "" {
+		return "", fmt.Errorf("invalid database name")
+	}
+	return "`" + name + "`", nil
 }
 
 // SaveRoom 保存房间基础信息。

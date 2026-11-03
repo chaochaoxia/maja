@@ -3,6 +3,8 @@ package ws
 import (
 	"fmt"
 	"maja/internal/domain"
+	appengine "maja/internal/engine"
+	"maja/internal/rules"
 	"maja/internal/runtime"
 	"sort"
 	"strings"
@@ -54,7 +56,7 @@ func BuildTableSnapshotWithScores(room *domain.Room, round *domain.RoundState, p
 		CurrentEvent:   buildCurrentEvent(room, round),
 		Opponents:      opponents,
 		SelfPlayer:     selfPlayer,
-		SelfMelds:      toMeldLabels(round.Hands[selfSeatIndex].Melds),
+		SelfMelds:      toMeldTileLabels(round.Hands[selfSeatIndex].Melds),
 		HandTiles:      toTileLabels(round.Hands[selfSeatIndex].ConcealedTiles),
 		LatestDraw:     toOptionalTileLabel(round.Hands[selfSeatIndex].LatestDraw),
 		SelfActions:    buildSelfActions(round, selfSeatIndex),
@@ -65,7 +67,7 @@ func BuildTableSnapshotWithScores(room *domain.Room, round *domain.RoundState, p
 		TimeoutAction:  TimeoutAction(timeout.TimeoutAction),
 	}
 	if round.Result != nil {
-		snapshot.RoundResult = buildRoundResult(room, round, scores)
+		snapshot.RoundResult = buildRoundResult(room, round, selfSeatIndex, scores)
 	}
 	return snapshot, true
 }
@@ -82,12 +84,12 @@ func findSeatIndex(room *domain.Room, playerID string) (int, bool) {
 func buildTablePlayer(room *domain.Room, round *domain.RoundState, seatIndex int, scores map[int]int) TablePlayerSnapshot {
 	seat := room.Seats[seatIndex]
 	return TablePlayerSnapshot{
-		SeatIndex:      seatIndex,
-		Nickname:       seat.Nickname,
-		Score:          scores[seatIndex],
-		Online:         seat.Online,
-		Melds:          toMeldLabels(round.Hands[seatIndex].Melds),
-		IsCurrentTurn:  round.CurrentTurnSeatIndex == seatIndex && round.Phase == domain.RoundPhaseActing,
+		SeatIndex:     seatIndex,
+		Nickname:      seat.Nickname,
+		Score:         scores[seatIndex],
+		Online:        seat.Online,
+		Melds:         toMeldTileLabels(round.Hands[seatIndex].Melds),
+		IsCurrentTurn: round.CurrentTurnSeatIndex == seatIndex && round.Phase == domain.RoundPhaseActing,
 	}
 }
 
@@ -128,11 +130,14 @@ func buildCurrentEvent(room *domain.Room, round *domain.RoundState) string {
 
 func buildSelfActions(round *domain.RoundState, seatIndex int) []TableAction {
 	if round == nil {
-		return nil
+		return []TableAction{}
 	}
 	actions := make([]TableAction, 0)
 	if round.Phase == domain.RoundPhaseResponding && round.ReactionWindow != nil {
 		for _, candidate := range round.ReactionWindow.CandidateActionsBySeat[seatIndex] {
+			if candidate == domain.ActionHu && !appengine.CanHu(round.Hands[seatIndex], round.ReactionWindow.Tile, false) {
+				continue
+			}
 			actions = append(actions, TableAction{
 				Type:             string(candidate),
 				Label:            actionLabel(candidate),
@@ -145,10 +150,24 @@ func buildSelfActions(round *domain.RoundState, seatIndex int) []TableAction {
 		return actions
 	}
 	if round.Phase != domain.RoundPhaseActing || round.CurrentTurnSeatIndex != seatIndex {
-		return nil
+		return []TableAction{}
 	}
+	if round.LatestDraw != "" && appengine.CanHu(round.Hands[seatIndex], round.LatestDraw, true) {
+		actions = append(actions, TableAction{Type: string(domain.ActionHu), Label: actionLabel(domain.ActionHu)})
+	}
+	seenKongTiles := map[domain.Tile]struct{}{}
 	for _, tile := range round.Hands[seatIndex].ConcealedTiles {
-		actions = append(actions, TableAction{Type: string(domain.ActionDiscard), Label: actionLabel(domain.ActionDiscard), Tile: string(tile)})
+		tileCode := domain.Tile(tile)
+		if _, ok := seenKongTiles[tileCode]; !ok {
+			if rules.CanAnKong(round.Hands[seatIndex], tileCode) {
+				actions = append(actions, TableAction{Type: string(domain.ActionAnKong), Label: actionLabel(domain.ActionAnKong), Tile: string(tileCode)})
+			}
+			if rules.CanBuKong(round.Hands[seatIndex], round.Hands[seatIndex].Melds, tileCode) {
+				actions = append(actions, TableAction{Type: string(domain.ActionBuKong), Label: actionLabel(domain.ActionBuKong), Tile: string(tileCode)})
+			}
+			seenKongTiles[tileCode] = struct{}{}
+		}
+		actions = append(actions, TableAction{Type: string(domain.ActionDiscard), Label: actionLabel(domain.ActionDiscard), Tile: string(tileCode)})
 	}
 	return dedupeActions(actions)
 }
@@ -214,7 +233,7 @@ func relativeDistance(selfSeatIndex int, targetSeatIndex int) int {
 	return (targetSeatIndex - selfSeatIndex + 4) % 4
 }
 
-func buildRoundResult(room *domain.Room, round *domain.RoundState, scores map[int]int) *TableRoundResult {
+func buildRoundResult(room *domain.Room, round *domain.RoundState, selfSeatIndex int, scores map[int]int) *TableRoundResult {
 	result := round.Result
 	if result == nil {
 		return nil
@@ -232,11 +251,99 @@ func buildRoundResult(room *domain.Room, round *domain.RoundState, scores map[in
 		totals = append(totals, TableTotalScore{Nickname: seat.Nickname, Score: totalScores[seatIndex]})
 	}
 	return &TableRoundResult{
-		Title:      "本局结算",
-		WinnerLine: buildWinnerLine(room, result),
-		Deltas:     deltas,
-		TotalScores: totals,
+		Title:           "本局结算",
+		WinnerLine:      buildWinnerLine(room, result),
+		BonusTile:       toOptionalTileLabel(result.BonusTile),
+		PatternLabel:    multiplierReasonLabel(result.AppliedMultiplierReason),
+		MultiplierLabel: fmt.Sprintf("%d倍", result.AppliedMultiplier),
+		Deltas:          deltas,
+		TotalScores:     totals,
+		Hands:           buildSettlementHands(room, round, selfSeatIndex),
 	}
+}
+
+func buildSettlementHands(room *domain.Room, round *domain.RoundState, selfSeatIndex int) []TableSettlementHand {
+	seats := roomOccupiedSeats(room)
+	sort.SliceStable(seats, func(i, j int) bool {
+		return relativeDistance(selfSeatIndex, seats[i]) < relativeDistance(selfSeatIndex, seats[j])
+	})
+	winners := map[int]struct{}{}
+	winningTile := domain.Tile("")
+	separateFromHand := false
+	if round.Result != nil && !round.Result.IsLiuju {
+		for _, seatIndex := range round.Result.WinnerSeats {
+			winners[seatIndex] = struct{}{}
+		}
+		winningTile = settlementWinningTile(round)
+		separateFromHand = round.Result.PaymentType == "zimo"
+	}
+	hands := make([]TableSettlementHand, 0, len(seats))
+	for _, seatIndex := range seats {
+		_, winner := winners[seatIndex]
+		concealed := round.Hands[seatIndex].ConcealedTiles
+		shownWin := ""
+		if winner && winningTile != "" {
+			shownWin = toTileLabel(winningTile)
+			if separateFromHand {
+				concealed = removeLastTile(concealed, winningTile)
+			}
+		}
+		hands = append(hands, TableSettlementHand{
+			SeatLabel:   settlementSeatLabel(relativeDistance(selfSeatIndex, seatIndex)),
+			Nickname:    room.Seats[seatIndex].Nickname,
+			Delta:       round.Result.ScoreDeltas[seatIndex],
+			Melds:       toMeldTileLabels(round.Hands[seatIndex].Melds),
+			Concealed:   toTileLabels(concealed),
+			WinningTile: shownWin,
+			Winner:      winner,
+		})
+	}
+	return hands
+}
+
+func settlementWinningTile(round *domain.RoundState) domain.Tile {
+	result := round.Result
+	if result == nil || result.IsLiuju {
+		return ""
+	}
+	if result.PaymentType == "zimo" && len(result.WinnerSeats) == 1 {
+		hand := round.Hands[result.WinnerSeats[0]]
+		if hand.LatestDraw != "" {
+			return hand.LatestDraw
+		}
+		if round.LatestDraw != "" {
+			return round.LatestDraw
+		}
+	}
+	return result.BonusTile
+}
+
+func settlementSeatLabel(distance int) string {
+	switch distance {
+	case 0:
+		return "本家"
+	case 1:
+		return "下家"
+	case 2:
+		return "对家"
+	default:
+		return "上家"
+	}
+}
+
+func removeLastTile(tiles []domain.Tile, tile domain.Tile) []domain.Tile {
+	last := -1
+	for index, item := range tiles {
+		if item == tile {
+			last = index
+		}
+	}
+	if last == -1 {
+		return append([]domain.Tile(nil), tiles...)
+	}
+	removed := make([]domain.Tile, 0, len(tiles)-1)
+	removed = append(removed, tiles[:last]...)
+	return append(removed, tiles[last+1:]...)
 }
 
 func buildWinnerLine(room *domain.Room, result *domain.RoundResult) string {
@@ -260,6 +367,35 @@ func buildWinnerLine(room *domain.Room, result *domain.RoundResult) string {
 	}
 }
 
+func multiplierReasonLabel(reason string) string {
+	switch reason {
+	case "pengpenghu":
+		return "碰碰胡"
+	case "qi_xiao_dui":
+		return "七小对"
+	case "hun_yi_se":
+		return "混一色"
+	case "si_xi":
+		return "四喜"
+	case "san_yuan":
+		return "三元"
+	case "shisanyao":
+		return "十三幺"
+	case "tian_hu":
+		return "天胡"
+	case "di_hu":
+		return "地胡"
+	case "gang_shang_hua":
+		return "杠上开花"
+	case "gang_hou_dian_pao":
+		return "杠后点炮"
+	case "qiang_bugang":
+		return "抢补杠胡"
+	default:
+		return "平胡"
+	}
+}
+
 func roomOccupiedSeats(room *domain.Room) []int {
 	seatIndices := make([]int, 0, len(room.Seats))
 	for _, seat := range room.Seats {
@@ -279,15 +415,10 @@ func cloneScoreMap(scores map[int]int) map[int]int {
 	return copied
 }
 
-func toMeldLabels(melds [][]domain.Tile) []string {
-	labels := make([]string, 0, len(melds))
+func toMeldTileLabels(melds [][]domain.Tile) [][]string {
+	labels := make([][]string, 0, len(melds))
 	for _, meld := range melds {
-		switch len(meld) {
-		case 4:
-			labels = append(labels, "杠")
-		case 3:
-			labels = append(labels, "碰")
-		}
+		labels = append(labels, toTileLabels(meld))
 	}
 	return labels
 }

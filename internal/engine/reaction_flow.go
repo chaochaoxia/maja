@@ -50,12 +50,36 @@ func (e *Engine) ApplyDiscard(round *domain.RoundState, seatIndex int, tile doma
 	}
 
 	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
+		if CanHu(round.Hands[otherSeat], tile, false) {
+			window.CandidateActionsBySeat[otherSeat] = append(window.CandidateActionsBySeat[otherSeat], domain.ActionHu)
+		}
 		if rules.CanPong(round.Hands[otherSeat], tile) {
 			window.CandidateActionsBySeat[otherSeat] = append(window.CandidateActionsBySeat[otherSeat], domain.ActionPong)
 		}
 		if rules.CanMingKong(round.Hands[otherSeat], tile) {
 			window.CandidateActionsBySeat[otherSeat] = append(window.CandidateActionsBySeat[otherSeat], domain.ActionMingKong)
 		}
+	}
+
+	if len(window.CandidateActionsBySeat) == 0 {
+		if round.FollowDealerActive && round.FollowDealerPendingAward {
+			applyFollowDealerScore(round)
+			stopFollowDealerTracking(round)
+		}
+		nextSeat, ok := nextActiveSeat(round, seatIndex)
+		if !ok {
+			return fmt.Errorf("illegal action")
+		}
+		round.CurrentTurnSeatIndex = nextSeat
+		drawNextTurnTile(round)
+		if rules.IsLiuju(round) {
+			settleLiuju(round)
+			clearGangContext(round)
+			return nil
+		}
+		round.Phase = domain.RoundPhaseActing
+		clearGangContext(round)
+		return nil
 	}
 
 	round.ReactionWindow = window
@@ -175,6 +199,9 @@ func (e *Engine) ApplySelfDrawHu(round *domain.RoundState, seatIndex int) error 
 	}
 	if round.CurrentTurnSeatIndex != seatIndex {
 		return fmt.Errorf("not your turn")
+	}
+	if !CanHu(round.Hands[seatIndex], round.LatestDraw, true) {
+		return fmt.Errorf("illegal action")
 	}
 
 	multiplier := 1
@@ -561,12 +588,7 @@ func settleLiuju(round *domain.RoundState) {
 
 // canQiangBuGangHu 返回当前座位是否具备最小抢补杠胡牌候选条件。
 func canQiangBuGangHu(hand domain.HandState, tile domain.Tile) bool {
-	for _, candidate := range hand.ConcealedTiles {
-		if candidate == tile {
-			return true
-		}
-	}
-	return false
+	return CanHu(hand, tile, false)
 }
 
 // isQiangBuGangWindow 返回当前响应窗口是否由补杠触发。

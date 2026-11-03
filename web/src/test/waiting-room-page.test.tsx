@@ -1,6 +1,22 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { WaitingRoomPage } from '../pages/WaitingRoomPage'
+
+const roomSnapshot = {
+  id: 'room-1',
+  roomCode: '824613',
+  ownerPlayerId: 'p1',
+  totalRounds: 8,
+  currentRound: 0,
+  status: 'waiting',
+  seats: [
+    { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+    { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+    { index: 2, online: false },
+    { index: 3, online: false },
+  ],
+}
 
 const mockedNavigate = vi.fn()
 const mockedGetRoom = vi.fn()
@@ -78,6 +94,77 @@ describe('WaitingRoomPage', () => {
     expect(screen.getByText('2-4 人可开局')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '开始对局' })).toBeDisabled()
     expect(mockedConnectRoomSocket).toHaveBeenCalledWith('824613', 'token-p2')
+  })
+
+  it('keeps the same websocket connection after room data rerender', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    localStorage.setItem('maja.playerId', 'p2')
+    localStorage.setItem('maja.playerToken', 'token-p2')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const firstSocket = {
+      close: vi.fn(),
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+    }
+    const secondSocket = {
+      close: vi.fn(),
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValueOnce(firstSocket).mockReturnValueOnce(secondSocket)
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('房主：阿杰')).toBeInTheDocument()
+    expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    expect(firstSocket.close).not.toHaveBeenCalled()
+  })
+
+  it('creates the websocket only once during initial StrictMode mount', async () => {
+    mockedGetRoom.mockResolvedValue(roomSnapshot)
+    localStorage.setItem('maja.playerId', 'p2')
+    localStorage.setItem('maja.playerToken', 'token-p2')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockImplementation(() => ({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    }))
+
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/room/824613/waiting']}>
+          <Routes>
+            <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    )
+
+    expect(await screen.findByText('房主：阿杰')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('enables start button for owner session when at least two players are seated', async () => {

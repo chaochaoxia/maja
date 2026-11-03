@@ -63,8 +63,8 @@ type TablePlayerSnapshot struct {
 	Score int `json:"score"`
 	// Online 表示该玩家当前是否在线。
 	Online bool `json:"online"`
-	// Melds 表示该玩家当前已经公开的副露文案。
-	Melds []string `json:"melds"`
+	// Melds 表示该玩家当前已经公开的副露真实牌面。
+	Melds [][]string `json:"melds"`
 	// IsCurrentTurn 表示当前是否轮到该玩家行动。
 	IsCurrentTurn bool `json:"isCurrentTurn,omitempty"`
 }
@@ -97,16 +97,42 @@ type TableTotalScore struct {
 	Score int `json:"score"`
 }
 
+// TableSettlementHand 表示结算时一家的横排牌序。
+type TableSettlementHand struct {
+	// SeatLabel 表示相对当前玩家的座位，本家、下家、对家或上家。
+	SeatLabel string `json:"seatLabel"`
+	// Nickname 表示该座位玩家的昵称。
+	Nickname string `json:"nickname"`
+	// Delta 表示该玩家本局分数变化。
+	Delta int `json:"delta"`
+	// Melds 表示已经亮出的碰杠。
+	Melds [][]string `json:"melds"`
+	// Concealed 表示仍留在手里的牌，胡牌张已从中抽出。
+	Concealed []string `json:"concealed"`
+	// WinningTile 表示该家胡到的那张牌。
+	WinningTile string `json:"winningTile,omitempty"`
+	// Winner 表示该家是否为本局胡牌的一家。
+	Winner bool `json:"winner,omitempty"`
+}
+
 // TableRoundResult 表示牌桌上可直接展示的本局结算弹窗数据。
 type TableRoundResult struct {
 	// Title 表示结算弹窗标题。
 	Title string `json:"title"`
 	// WinnerLine 表示本局赢家与胡牌方式文案。
 	WinnerLine string `json:"winnerLine"`
+	// BonusTile 表示本局翻码展示牌。
+	BonusTile string `json:"bonusTile,omitempty"`
+	// PatternLabel 表示本局采用的主牌型文案。
+	PatternLabel string `json:"patternLabel,omitempty"`
+	// MultiplierLabel 表示本局采用的最终倍数文案。
+	MultiplierLabel string `json:"multiplierLabel,omitempty"`
 	// Deltas 表示本局各玩家分数变化。
 	Deltas []TableScoreDelta `json:"deltas"`
 	// TotalScores 表示结算后各玩家当前整场累计总分。
 	TotalScores []TableTotalScore `json:"totalScores"`
+	// Hands 表示按本家、下家、对家、上家排列的四家牌序。
+	Hands []TableSettlementHand `json:"hands,omitempty"`
 }
 
 // TableSnapshot 表示按当前连接玩家视角生成的完整牌桌快照。
@@ -129,8 +155,8 @@ type TableSnapshot struct {
 	Opponents []TablePlayerSnapshot `json:"opponents"`
 	// SelfPlayer 表示当前玩家自己的桌边信息。
 	SelfPlayer TablePlayerSnapshot `json:"selfPlayer"`
-	// SelfMelds 表示当前玩家自己的副露展示文案。
-	SelfMelds []string `json:"selfMelds"`
+	// SelfMelds 表示当前玩家自己的副露真实牌面。
+	SelfMelds [][]string `json:"selfMelds"`
 	// HandTiles 表示当前玩家自己的手牌文案序列。
 	HandTiles []string `json:"handTiles"`
 	// LatestDraw 表示当前玩家最近一次摸到的牌文案。

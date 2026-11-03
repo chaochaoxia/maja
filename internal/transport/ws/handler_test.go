@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"maja/internal/domain"
@@ -69,6 +70,288 @@ func TestHubPublishesTableSnapshotEvent(t *testing.T) {
 	}
 }
 
+func TestTableSnapshotJSONUsesEmptyArraysForActionLists(t *testing.T) {
+	sessions := service.NewSessionService()
+	rooms := service.NewRoomService(sessions, nil, NewHub())
+	room, _, token, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, joinedPlayerID, _, err := rooms.JoinRoom(room.RoomCode, "林叔")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, token)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	snapshot, ok := BuildTableSnapshot(room, round, joinedPlayerID, runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	payload, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatalf("unexpected marshal error: %v", err)
+	}
+	if bytes.Contains(payload, []byte(`"selfActions":null`)) {
+		t.Fatalf("expected selfActions to serialize as array, got %s", string(payload))
+	}
+}
+
+func TestTableSnapshotUsesFrontendMappableTileLabels(t *testing.T) {
+	sessions := service.NewSessionService()
+	rooms := service.NewRoomService(sessions, nil, NewHub())
+	room, ownerPlayerID, token, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, err = rooms.JoinRoom(room.RoomCode, "林叔")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, token)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	snapshot, ok := BuildTableSnapshot(room, round, ownerPlayerID, runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	if len(snapshot.HandTiles) == 0 {
+		t.Fatal("expected hand tiles in snapshot")
+	}
+	for _, tile := range snapshot.HandTiles {
+		if tile == "T" {
+			t.Fatalf("expected frontend-mappable tile label, got placeholder %q", tile)
+		}
+	}
+}
+
+func TestTableSnapshotUsesRealTileFacesForMelds(t *testing.T) {
+	sessions := service.NewSessionService()
+	rooms := service.NewRoomService(sessions, nil, NewHub())
+	room, _, token, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, joinedPlayerID, _, err := rooms.JoinRoom(room.RoomCode, "林叔")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, token)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Hands[1].Melds = [][]domain.Tile{{"5T", "5T", "5T"}, {"东", "东", "东", "东"}}
+
+	snapshot, ok := BuildTableSnapshot(room, round, joinedPlayerID, runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	payload, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatalf("unexpected marshal error: %v", err)
+	}
+	if !bytes.Contains(payload, []byte(`"melds":[["5条","5条","5条"],["东","东","东","东"]]`)) {
+		t.Fatalf("expected real meld tile faces, got %s", string(payload))
+	}
+}
+
+func TestTableSnapshotExposesHuActionsForDiscardResponse(t *testing.T) {
+	sessions := service.NewSessionService()
+	rooms := service.NewRoomService(sessions, nil, NewHub())
+	room, _, token, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, joinedPlayerID, _, err := rooms.JoinRoom(room.RoomCode, "林叔")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, token)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Phase = domain.RoundPhaseResponding
+	round.ReactionWindow = &domain.ReactionWindow{
+		WindowID:        "rw-1",
+		SourceSeatIndex: 0,
+		Tile:            domain.Tile("6T"),
+		CandidateActionsBySeat: map[int][]domain.ActionType{
+			1: {domain.ActionHu},
+		},
+		ResponsesBySeat: map[int]domain.ActionType{},
+	}
+	round.Hands[1] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"3W", "3W", "5B", "5B", "5B", "4T", "5T"},
+		Melds:          [][]domain.Tile{{"1W", "1W", "1W"}, {"2T", "2T", "2T"}},
+	}
+
+	snapshot, ok := BuildTableSnapshot(room, round, joinedPlayerID, runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	foundHu := false
+	foundPass := false
+	for _, action := range snapshot.SelfActions {
+		if action.Type == string(domain.ActionHu) {
+			foundHu = true
+		}
+		if action.Type == string(domain.ActionPass) {
+			foundPass = true
+		}
+	}
+	if !foundHu || !foundPass {
+		t.Fatalf("expected hu and pass actions, got %+v", snapshot.SelfActions)
+	}
+}
+
+func TestTableSnapshotDoesNotExposeHuForInvalidDiscardResponse(t *testing.T) {
+	sessions := service.NewSessionService()
+	rooms := service.NewRoomService(sessions, nil, NewHub())
+	room, _, token, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, joinedPlayerID, _, err := rooms.JoinRoom(room.RoomCode, "林叔")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, token)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Phase = domain.RoundPhaseResponding
+	round.ReactionWindow = &domain.ReactionWindow{
+		WindowID:        "rw-1",
+		SourceSeatIndex: 0,
+		Tile:            domain.Tile("5T"),
+		CandidateActionsBySeat: map[int][]domain.ActionType{
+			1: {domain.ActionHu},
+		},
+		ResponsesBySeat: map[int]domain.ActionType{},
+	}
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"5T"}}
+
+	snapshot, ok := BuildTableSnapshot(room, round, joinedPlayerID, runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	for _, action := range snapshot.SelfActions {
+		if action.Type == string(domain.ActionHu) {
+			t.Fatalf("expected invalid discard response hand to omit hu, got %+v", snapshot.SelfActions)
+		}
+	}
+}
+
+func TestTableSnapshotExposesHuActionForSelfDraw(t *testing.T) {
+	sessions := service.NewSessionService()
+	rooms := service.NewRoomService(sessions, nil, NewHub())
+	room, ownerPlayerID, token, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, err = rooms.JoinRoom(room.RoomCode, "林叔")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, token)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	round.LatestDraw = domain.Tile("4T")
+	round.Hands[0] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "4T", "4T", "5B", "5B", "5B"},
+		Melds:          [][]domain.Tile{{"1W", "1W", "1W"}, {"2T", "2T", "2T"}},
+		LatestDraw:     domain.Tile("4T"),
+	}
+
+	snapshot, ok := BuildTableSnapshot(room, round, ownerPlayerID, runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	foundHu := false
+	for _, action := range snapshot.SelfActions {
+		if action.Type == string(domain.ActionHu) {
+			foundHu = true
+		}
+	}
+	if !foundHu {
+		t.Fatalf("expected self draw hu action, got %+v", snapshot.SelfActions)
+	}
+}
+
+func TestTableSnapshotDoesNotExposeHuForInvalidSelfDraw(t *testing.T) {
+	sessions := service.NewSessionService()
+	rooms := service.NewRoomService(sessions, nil, NewHub())
+	room, ownerPlayerID, token, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, err = rooms.JoinRoom(room.RoomCode, "林叔")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, token)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	round.LatestDraw = domain.Tile("2W")
+	round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"2W"}, LatestDraw: domain.Tile("2W")}
+
+	snapshot, ok := BuildTableSnapshot(room, round, ownerPlayerID, runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	for _, action := range snapshot.SelfActions {
+		if action.Type == string(domain.ActionHu) {
+			t.Fatalf("expected invalid self draw hand to omit hu, got %+v", snapshot.SelfActions)
+		}
+	}
+}
+
+func TestTableSnapshotExposesAnKongActionWhenPlayerHasFourMatchingTiles(t *testing.T) {
+	sessions := service.NewSessionService()
+	rooms := service.NewRoomService(sessions, nil, NewHub())
+	room, ownerPlayerID, token, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	_, _, _, err = rooms.JoinRoom(room.RoomCode, "林叔")
+	if err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, token)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	round.LatestDraw = domain.Tile("3W")
+	round.Hands[0] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "3W", "1W"},
+		LatestDraw:     domain.Tile("3W"),
+	}
+
+	snapshot, ok := BuildTableSnapshot(room, round, ownerPlayerID, runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	foundAnKong := false
+	for _, action := range snapshot.SelfActions {
+		if action.Type == string(domain.ActionAnKong) && action.Tile == "3W" {
+			foundAnKong = true
+		}
+	}
+	if !foundAnKong {
+		t.Fatalf("expected an_kong action for 3W, got %+v", snapshot.SelfActions)
+	}
+}
+
 func TestHubPublishesTableSnapshotTimeoutMetadata(t *testing.T) {
 	hub := NewHub()
 	round := domain.NewRound(1, 0)
@@ -76,10 +359,10 @@ func TestHubPublishesTableSnapshotTimeoutMetadata(t *testing.T) {
 	round.RemainingTileCount = 83
 
 	hub.PublishTableSnapshotWithTimeout("824613", 8, round, runtime.TimeoutSnapshot{
-		DeadlineAt:      time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
-		TimeoutSeconds:  15,
-		TimeoutAction:   runtime.TimeoutActionAutoDiscard,
-		Version:         1,
+		DeadlineAt:     time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
+		TimeoutSeconds: 15,
+		TimeoutAction:  runtime.TimeoutActionAutoDiscard,
+		Version:        1,
 	})
 
 	event, ok := hub.LatestTableSnapshot("824613")
@@ -274,10 +557,10 @@ func TestHandlerConnectsAndLoadsCurrentTableSnapshotWithTimeoutMetadata(t *testi
 	round.Phase = domain.RoundPhaseActing
 	round.RemainingTileCount = 83
 	hub.PublishTableSnapshotWithTimeout("824613", 8, round, runtime.TimeoutSnapshot{
-		DeadlineAt:      time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
-		TimeoutSeconds:  15,
-		TimeoutAction:   runtime.TimeoutActionAutoDiscard,
-		Version:         1,
+		DeadlineAt:     time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
+		TimeoutSeconds: 15,
+		TimeoutAction:  runtime.TimeoutActionAutoDiscard,
+		Version:        1,
 	})
 
 	handler := NewHandler(&stubRoomQuery{room: room}, sessions, hub)
@@ -323,13 +606,13 @@ func TestHandlerLoadsFallbackTableSnapshotWithTimeoutMetadataWithoutHubCache(t *
 	round.RemainingTileCount = 83
 
 	handler := NewHandler(&stubRoomQuery{
-		room: room,
+		room:  room,
 		round: round,
 		timeout: runtime.TimeoutSnapshot{
-			DeadlineAt:      time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
-			TimeoutSeconds:  15,
-			TimeoutAction:   runtime.TimeoutActionAutoDiscard,
-			Version:         1,
+			DeadlineAt:     time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC),
+			TimeoutSeconds: 15,
+			TimeoutAction:  runtime.TimeoutActionAutoDiscard,
+			Version:        1,
 		},
 	}, sessions, hub)
 	router := gin.New()
@@ -2246,8 +2529,12 @@ func TestHandlerAppliesGangShangHuaHuAndBroadcastsTableSnapshot(t *testing.T) {
 	round := domain.NewRound(1, 0)
 	round.Phase = domain.RoundPhaseActing
 	round.CurrentTurnSeatIndex = 1
-	round.LatestDraw = domain.Tile("2W")
-	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"2W"}, LatestDraw: domain.Tile("2W")}
+	round.LatestDraw = domain.Tile("4T")
+	round.Hands[1] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "4T", "4T", "5B", "5B", "5B"},
+		Melds:          [][]domain.Tile{{"1W", "1W", "1W"}, {"2T", "2T", "2T"}},
+		LatestDraw:     domain.Tile("4T"),
+	}
 	round.PendingGangScoreDeltas = map[int]int{0: -1, 1: 3, 2: -1, 3: -1}
 	round.GangContextActive = true
 	round.GangContextSeat = 1

@@ -199,6 +199,23 @@ func chooseHigherMultiplier(currentMultiplier int, currentReason string, candida
 	return currentMultiplier, currentReason
 }
 
+// CanHu 返回当前玩家在给定和牌方式下是否满足最小胡牌条件。
+func CanHu(hand domain.HandState, winningTile domain.Tile, selfDraw bool) bool {
+	allTiles := collectWinningTiles(hand, winningTile, selfDraw)
+	concealedTiles := collectWinningConcealedTiles(hand, winningTile, selfDraw)
+
+	if len(allTiles) != 14 {
+		return false
+	}
+	if isShiSanYao(hand, allTiles) {
+		return true
+	}
+	if isQiXiaoDui(hand, allTiles) {
+		return true
+	}
+	return isStandardHu(hand, concealedTiles)
+}
+
 // collectWinningTiles 返回用于整体牌型判定的完整牌张列表。
 func collectWinningTiles(hand domain.HandState, winningTile domain.Tile, selfDraw bool) []domain.Tile {
 	tiles := make([]domain.Tile, 0, len(hand.ConcealedTiles)+len(hand.Melds)*3+1)
@@ -366,6 +383,126 @@ func isPengPengHu(hand domain.HandState, concealedTiles []domain.Tile) bool {
 		return false
 	}
 	return pairCount == 1
+}
+
+func isStandardHu(hand domain.HandState, concealedTiles []domain.Tile) bool {
+	neededConcealedTileCount := 14 - len(flattenMeldTiles(hand.Melds))
+	if len(concealedTiles) != neededConcealedTileCount || len(concealedTiles)%3 != 2 {
+		return false
+	}
+	counts := countTiles(concealedTiles)
+	for tile, count := range counts {
+		if count < 2 {
+			continue
+		}
+		remaining := cloneTileCounts(counts)
+		remaining[tile] -= 2
+		if remaining[tile] == 0 {
+			delete(remaining, tile)
+		}
+		if canFormMelds(remaining) {
+			return true
+		}
+	}
+	return false
+}
+
+func canFormMelds(counts map[domain.Tile]int) bool {
+	if len(counts) == 0 {
+		return true
+	}
+	firstTile := smallestTile(counts)
+	if firstTile == "" {
+		return true
+	}
+	if counts[firstTile] >= 3 {
+		next := cloneTileCounts(counts)
+		next[firstTile] -= 3
+		if next[firstTile] == 0 {
+			delete(next, firstTile)
+		}
+		if canFormMelds(next) {
+			return true
+		}
+	}
+	if isHonorTile(firstTile) {
+		return false
+	}
+	tileCode := string(firstTile)
+	number := int(tileCode[0] - '0')
+	suit := tileCode[1]
+	if number > 7 {
+		return false
+	}
+	secondTile := domain.Tile(string(rune('0'+number+1)) + string(suit))
+	thirdTile := domain.Tile(string(rune('0'+number+2)) + string(suit))
+	if counts[secondTile] == 0 || counts[thirdTile] == 0 {
+		return false
+	}
+	next := cloneTileCounts(counts)
+	next[firstTile]--
+	next[secondTile]--
+	next[thirdTile]--
+	if next[firstTile] == 0 {
+		delete(next, firstTile)
+	}
+	if next[secondTile] == 0 {
+		delete(next, secondTile)
+	}
+	if next[thirdTile] == 0 {
+		delete(next, thirdTile)
+	}
+	return canFormMelds(next)
+}
+
+func smallestTile(counts map[domain.Tile]int) domain.Tile {
+	var smallest domain.Tile
+	for tile := range counts {
+		if smallest == "" || tileSortKey(tile) < tileSortKey(smallest) {
+			smallest = tile
+		}
+	}
+	return smallest
+}
+
+func tileSortKey(tile domain.Tile) int {
+	if isHonorTile(tile) {
+		switch tile {
+		case "东":
+			return 100
+		case "南":
+			return 101
+		case "西":
+			return 102
+		case "北":
+			return 103
+		case "中":
+			return 104
+		case "发":
+			return 105
+		case "白":
+			return 106
+		default:
+			return 999
+		}
+	}
+	return int(tile[1])*10 + int(tile[0]-'0')
+}
+
+func flattenMeldTiles(melds [][]domain.Tile) []domain.Tile {
+	flat := make([]domain.Tile, 0)
+	for _, meld := range melds {
+		flat = append(flat, meld...)
+	}
+	return flat
+}
+
+func cloneTileCounts(src map[domain.Tile]int) map[domain.Tile]int {
+	copied := make(map[domain.Tile]int, len(src))
+	for tile, count := range src {
+		copied[tile] = count
+	}
+	return copied
 }
 
 // countTiles 返回各牌张在列表中的出现次数。

@@ -1,11 +1,13 @@
 package main
 
 import (
-    appconfig "maja/internal/config"
-    "maja/internal/service"
-    apphttp "maja/internal/transport/http"
-    appws "maja/internal/transport/ws"
-    "maja/internal/store"
+	"log"
+
+	appconfig "maja/internal/config"
+	"maja/internal/service"
+	"maja/internal/store"
+	apphttp "maja/internal/transport/http"
+	appws "maja/internal/transport/ws"
 )
 
 func main() {
@@ -14,9 +16,11 @@ func main() {
 	var repo store.Repository
 	if cfg.MySQLDSN != "" {
 		openedRepo, err := store.OpenMySQL(cfg.MySQLDSN)
-		if err == nil {
-			repo = openedRepo
+		if err != nil {
+			log.Fatalf("mysql migrate: %v", err)
 		}
+		repo = openedRepo
+		log.Print("mysql ready, tables migrated")
 	}
 
 	sessions := service.NewSessionService(repo)

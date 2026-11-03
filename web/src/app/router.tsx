@@ -2,7 +2,9 @@ import { createBrowserRouter } from 'react-router-dom'
 import { App } from '../App'
 import { JoinRoomPage } from '../pages/JoinRoomPage'
 import { WaitingRoomPage } from '../pages/WaitingRoomPage'
+import { DongfengTablePage } from '../pages/DongfengTablePage'
 import { TablePage } from '../pages/TablePage'
+import { matchEndExample, roundSettleExample } from '../pages/tableExamples'
 
 export const router = createBrowserRouter([
   {
@@ -12,6 +14,10 @@ export const router = createBrowserRouter([
       { index: true, element: <JoinRoomPage /> },
       { path: 'room/:roomCode/waiting', element: <WaitingRoomPage /> },
       { path: 'room/:roomCode/table', element: <TablePage /> },
+      { path: 'hall', element: <DongfengTablePage /> },
+      { path: 'hall/home', element: <JoinRoomPage /> },
+      { path: 'hall/settle', element: <TablePage state={roundSettleExample} example="settle" /> },
+      { path: 'hall/finish', element: <TablePage state={matchEndExample} example="finish" /> },
     ],
   },
 ])

@@ -1,16 +1,64 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { clearSession, readSession } from '../app/session-context'
-import { ActionBar } from '../components/ActionBar'
-import { CenterDesk } from '../components/CenterDesk'
-import { HandTileRow } from '../components/HandTileRow'
+import { DongfengTable, type LiveAction, type TileFlyer } from '../components/dongfeng/DongfengTable'
+import { toDongfengTable } from '../components/dongfeng/fromTableState'
+import { planTableMotion } from '../components/dongfeng/tableMotion'
 import { MatchSummaryPage } from '../components/MatchSummaryPage'
-import { PlayerEdgePanel } from '../components/PlayerEdgePanel'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
 import { startNextRound } from '../lib/api'
 import { connectRoomSocket } from '../lib/ws'
-import type { TableAction, TableEvent, TableState, TableStatePayload } from '../types/protocol'
+import type { ActionType, TableAction, TableEvent, TableState, TableStatePayload } from '../types/protocol'
+
+function tileSortWeight(tile: string): [number, number] {
+  if (tile.length === 2 && tile[1] === '万') {
+    return [0, Number(tile[0])]
+  }
+  if (tile.length === 2 && tile[1] === '筒') {
+    return [1, Number(tile[0])]
+  }
+  if (tile.length === 2 && tile[1] === '条') {
+    return [2, Number(tile[0])]
+  }
+  const honorOrder: Record<string, number> = { 东: 0, 南: 1, 西: 2, 北: 3, 中: 4, 发: 5, 白: 6 }
+  if (tile in honorOrder) {
+    return [3, honorOrder[tile]]
+  }
+  return [4, 0]
+}
+
+function sortDisplayTiles(handTiles: string[], latestDraw?: string, keepLatestDrawSeparate?: boolean): string[] {
+  const tiles = [...handTiles]
+  if (!keepLatestDrawSeparate || !latestDraw) {
+    return tiles.sort((left, right) => {
+      const [leftGroup, leftValue] = tileSortWeight(left)
+      const [rightGroup, rightValue] = tileSortWeight(right)
+      return leftGroup - rightGroup || leftValue - rightValue
+    })
+  }
+
+  const latestDrawIndex = tiles.lastIndexOf(latestDraw)
+  if (latestDrawIndex === -1) {
+    return sortDisplayTiles(handTiles)
+  }
+
+  const latestDrawTile = tiles.splice(latestDrawIndex, 1)[0]
+  const sortedTiles = sortDisplayTiles(tiles)
+  sortedTiles.push(latestDrawTile)
+  return sortedTiles
+}
+
+function resolveCountdown(state: TableState | null): number {
+  if (!state?.deadlineAt) {
+    return state?.countdown ?? 0
+  }
+  const deadline = Date.parse(state.deadlineAt)
+  if (Number.isNaN(deadline)) {
+    return state.countdown
+  }
+  return Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+}
 
 const mockTableState: TableState = {
   roomCode: '824613',
@@ -22,12 +70,12 @@ const mockTableState: TableState = {
   phaseText: '当前阶段：出牌中',
   currentEvent: '当前事件：阿发打出 8筒',
   opponents: [
-    { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: ['碰', '碰'] },
-    { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: ['杠'] },
-    { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: ['碰'], isCurrentTurn: true },
+    { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: [['5条', '5条', '5条'], ['2万', '2万', '2万']] },
+    { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: [['东', '东', '东', '东']] },
+    { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: [['8筒', '8筒', '8筒']], isCurrentTurn: true },
   ],
-  selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: ['碰', '杠'] },
-  selfMelds: ['碰', '杠'],
+  selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: [['1万', '1万', '1万'], ['白', '白', '白', '白']] },
+  selfMelds: [['1万', '1万', '1万'], ['白', '白', '白', '白']],
   handTiles: ['1万', '2万', '3万', '5条', '5条', '5条', '7筒', '8筒', '9筒', '东', '东', '白', '白', '9万'],
   latestDraw: '9万',
   selfActions: [
@@ -70,34 +118,89 @@ const mockTableState: TableState = {
   },
 }
 
-type OpponentSlot = {
-  player: TableState['opponents'][number]
-  position: 'top' | 'left' | 'right'
+type IndexedDiscardAction = {
+  action: TableAction
+  index: number
 }
 
-function buildOpponentSlots(opponents: TableState['opponents']): OpponentSlot[] {
-  if (opponents.length <= 1) {
-    return opponents.map((player) => ({ player, position: 'top' }))
+function resolveDiscardActionTileLabel(tile: string): string {
+  if (tile === '东' || tile === '南' || tile === '西' || tile === '北' || tile === '中' || tile === '发' || tile === '白') {
+    return tile
   }
-  if (opponents.length === 2) {
-    return [
-      { player: opponents[0], position: 'left' },
-      { player: opponents[1], position: 'right' },
-    ]
+  if (tile.length !== 2) {
+    return tile
   }
-  return [
-    { player: opponents[0], position: 'top' },
-    { player: opponents[1], position: 'left' },
-    { player: opponents[2], position: 'right' },
-  ]
+  switch (tile[1]) {
+    case 'W':
+      return `${tile[0]}万`
+    case 'T':
+      return `${tile[0]}条`
+    case 'B':
+      return `${tile[0]}筒`
+    default:
+      return tile
+  }
+}
+
+function resolveIndexedDiscardActions(handTiles: string[], actions: TableAction[]): IndexedDiscardAction[] {
+  const indexedActions: IndexedDiscardAction[] = []
+
+  for (const action of actions) {
+    if (action.type !== 'discard') {
+      continue
+    }
+    const label = resolveDiscardActionTileLabel(action.tile ?? '')
+    handTiles.forEach((tile, index) => {
+      if (tile === label) {
+        indexedActions.push({ action, index })
+      }
+    })
+  }
+
+  return indexedActions
 }
 
 function withNetworkStatus(payload: TableStatePayload, networkStatus: string, previous?: TableState): TableState {
   return {
     ...payload,
+    selfActions: payload.selfActions ?? [],
     networkStatus,
     matchSummary: previous?.matchSummary,
   }
+}
+
+function actionTone(type: ActionType): LiveAction['tone'] {
+  if (type === 'pong') {
+    return 'peng'
+  }
+  if (type === 'hu') {
+    return 'hu'
+  }
+  if (type === 'pass') {
+    return 'pass'
+  }
+  return 'gang'
+}
+
+function shownHand(handTiles: string[], latestDraw: string | undefined, phase: string, actions: TableAction[]) {
+  const draw = latestDraw ?? ''
+  const acting = phase === 'acting' && actions.some((action) => action.type === 'discard')
+  return sortDisplayTiles(handTiles, draw, acting && draw !== '' && handTiles.includes(draw))
+}
+
+function findDiscardSource(phone: HTMLElement, tile: string | null, clicked: HTMLElement | null) {
+  if (!tile) {
+    return null
+  }
+  if (clicked?.isConnected && clicked.getAttribute('aria-label') === tile) {
+    return clicked
+  }
+  const buttons = [...phone.querySelectorAll<HTMLElement>('.df-hand .df-tile')]
+  return (
+    buttons.find((button) => button.classList.contains('latest-draw') && button.getAttribute('aria-label') === tile) ??
+    buttons.find((button) => button.getAttribute('aria-label') === tile) ??
+    null
+  )
 }
 
 function toPlayerAction(action: TableAction, tile?: string) {
@@ -108,93 +211,228 @@ function toPlayerAction(action: TableAction, tile?: string) {
   }
 }
 
-export function TablePage({ state }: { state?: TableState }) {
+export function TablePage({ state, example }: { state?: TableState; example?: 'settle' | 'finish' }) {
   const { roomCode = state?.roomCode ?? mockTableState.roomCode } = useParams()
   const navigate = useNavigate()
   const session = readSession()
+  const sessionRoomCode = session?.roomCode
+  const sessionPlayerToken = session?.playerToken
   const socketRef = useRef<WebSocket | null>(null)
+  const phoneRef = useRef<HTMLDivElement>(null)
+  const riverSlotRef = useRef<HTMLDivElement>(null)
+  const clickedTileRef = useRef<HTMLElement | null>(null)
+  const motionTimerRef = useRef<number | null>(null)
+  const mountedRef = useRef(true)
   const [tableState, setTableState] = useState<TableState | null>(state ?? null)
+  const [flyer, setFlyer] = useState<TileFlyer | null>(null)
+  const [dealing, setDealing] = useState(false)
+  const [holdLastDiscard, setHoldLastDiscard] = useState(false)
   const [socketDisconnected, setSocketDisconnected] = useState(false)
   const [actionError, setActionError] = useState('')
   const [startingNextRound, setStartingNextRound] = useState(false)
+  const [visibleCountdown, setVisibleCountdown] = useState(() => resolveCountdown(state ?? null))
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (motionTimerRef.current !== null) {
+        window.clearTimeout(motionTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (state) {
       setTableState(state)
       return
     }
-    if (!session || session.roomCode !== roomCode) {
+    if (!sessionPlayerToken || sessionRoomCode !== roomCode) {
       setTableState(mockTableState)
       return
     }
 
-    const socket = connectRoomSocket(roomCode, session.playerToken)
-    socketRef.current = socket
-    socket.onopen = () => {
-      setSocketDisconnected(false)
-      setActionError('')
-      setTableState((current) => (current ? { ...current, networkStatus: '网络正常' } : current))
-    }
-    socket.onmessage = (event) => {
-      const payload = JSON.parse(event.data) as TableEvent
-      if (payload.type === 'table.snapshot') {
+    let disposed = false
+    let socket: WebSocket | null = null
+    const connectTimer = window.setTimeout(() => {
+      if (disposed) {
+        return
+      }
+      socket = connectRoomSocket(roomCode, sessionPlayerToken)
+      socketRef.current = socket
+      socket.onopen = () => {
+        if (disposed) {
+          return
+        }
         setSocketDisconnected(false)
         setActionError('')
-        setStartingNextRound(false)
-        setTableState((current) => withNetworkStatus(payload.data, '网络正常', current ?? undefined))
-        return
+        setTableState((current) => (current ? { ...current, networkStatus: '网络正常' } : current))
       }
-      if (payload.type === 'match.summary') {
-        setStartingNextRound(false)
-        setTableState((current) => {
-          if (!current) {
-            return null
+      socket.onmessage = (event) => {
+        if (disposed) {
+          return
+        }
+        const payload = JSON.parse(event.data) as TableEvent
+        if (payload.type === 'table.snapshot') {
+          const phone = phoneRef.current
+          if (phone) {
+            const actions = payload.data.selfActions ?? []
+            const acting = payload.data.phase === 'acting' && actions.some((action) => action.type === 'discard')
+            const nextLatestDraw = payload.data.latestDraw ?? ''
+            const plan = planTableMotion({
+              previousHand: [...phone.querySelectorAll<HTMLElement>('.df-hand .df-tile')].map((button) => button.getAttribute('aria-label') ?? ''),
+              previousDiscards: [...phone.querySelectorAll<HTMLImageElement>('.df-discards-bottom img')].map((img) => img.alt),
+              nextHand: shownHand(payload.data.handTiles, nextLatestDraw, payload.data.phase, actions),
+              nextDiscards: payload.data.centerDiscards?.bottom ?? [],
+              nextLatestDraw,
+              acting,
+            })
+            const source = findDiscardSource(phone, plan.discardTile, clickedTileRef.current)
+            const slot = riverSlotRef.current?.getBoundingClientRect()
+            const phoneBox = phone.getBoundingClientRect()
+            if (plan.dealDraw) {
+              setDealing(true)
+            }
+            if (plan.discardTile && source && slot) {
+              const from = source.getBoundingClientRect()
+              setHoldLastDiscard(true)
+              setFlyer({
+                tile: plan.discardTile,
+                x: from.left - phoneBox.left,
+                y: from.top - phoneBox.top,
+                w: from.width,
+                h: from.height,
+                tx: slot.left - phoneBox.left,
+                ty: slot.top - phoneBox.top,
+                tw: Math.max(22, slot.width),
+                th: Math.max(32, slot.height),
+                phase: 'start',
+              })
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  if (mountedRef.current) {
+                    setFlyer((active) => (active && active.tile === plan.discardTile ? { ...active, phase: 'go' } : active))
+                  }
+                })
+              })
+            }
+            if (plan.discardTile || plan.dealDraw) {
+              if (motionTimerRef.current !== null) {
+                window.clearTimeout(motionTimerRef.current)
+              }
+              motionTimerRef.current = window.setTimeout(() => {
+                if (!mountedRef.current) {
+                  return
+                }
+                setFlyer(null)
+                setHoldLastDiscard(false)
+                setDealing(false)
+              }, 560)
+            }
           }
-          return {
-            ...current,
-            matchSummary: payload.data.summary,
-          }
-        })
-        return
+          setSocketDisconnected(false)
+          setActionError('')
+          setStartingNextRound(false)
+          setTableState((current) => withNetworkStatus(payload.data, '网络正常', current ?? undefined))
+          return
+        }
+        if (payload.type === 'match.summary') {
+          setStartingNextRound(false)
+          setTableState((current) => {
+            if (!current) {
+              return null
+            }
+            return {
+              ...current,
+              matchSummary: payload.data.summary,
+            }
+          })
+          return
+        }
+        if (payload.type === 'action.rejected') {
+          setActionError(payload.data.message)
+        }
       }
-      if (payload.type === 'action.rejected') {
-        setActionError(payload.data.message)
+      socket.onerror = () => {
+        if (disposed) {
+          return
+        }
+        socketRef.current = null
+        setSocketDisconnected(true)
+        setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
       }
-    }
-    socket.onerror = () => {
-      socketRef.current = null
-      setSocketDisconnected(true)
-      setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
-    }
-    socket.onclose = () => {
-      socketRef.current = null
-      setSocketDisconnected(true)
-      setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
-    }
+      socket.onclose = () => {
+        if (disposed) {
+          return
+        }
+        socketRef.current = null
+        setSocketDisconnected(true)
+        setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
+      }
+    }, 0)
 
     return () => {
-      socketRef.current = null
-      socket.close()
+      disposed = true
+      window.clearTimeout(connectTimer)
+      if (socketRef.current === socket) {
+        socketRef.current = null
+      }
+      socket?.close()
     }
-  }, [roomCode, session, state])
+  }, [roomCode, sessionRoomCode, sessionPlayerToken, state])
 
   useEffect(() => {
-    if (tableState?.matchSummary) {
-      navigate(`/room/${roomCode}/table`, { replace: true })
-    }
-  }, [navigate, roomCode, tableState?.matchSummary])
+    setVisibleCountdown(resolveCountdown(tableState ?? state ?? null))
 
-  const currentState = tableState ?? state ?? mockTableState
-  const opponentSlots = buildOpponentSlots(currentState.opponents)
-  const discardActions = useMemo(
-    () => currentState.selfActions.filter((action) => action.type === 'discard').map((action) => action.tile ?? ''),
+    if (!(tableState ?? state)?.deadlineAt) {
+      return
+    }
+
+    const timer = window.setInterval(() => {
+      setVisibleCountdown(resolveCountdown(tableState ?? state ?? null))
+    }, 1000)
+
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [state, tableState])
+
+  useEffect(() => {
+    if (state || !tableState?.matchSummary) {
+      return
+    }
+    navigate(`/room/${roomCode}/table`, { replace: true })
+  }, [navigate, roomCode, state, tableState?.matchSummary])
+
+  const currentState = state ?? tableState ?? mockTableState
+  const discardActionList = useMemo(
+    () => (currentState.selfActions ?? []).filter((action) => action.type === 'discard'),
     [currentState.selfActions],
+  )
+  const isPlayerActingTurn = currentState.phase === 'acting' && discardActionList.length > 0
+  const displayHandTiles = useMemo(
+    () => sortDisplayTiles(currentState.handTiles, currentState.latestDraw, isPlayerActingTurn),
+    [currentState.handTiles, currentState.latestDraw, isPlayerActingTurn],
+  )
+  const latestDraw = currentState.latestDraw ?? ''
+  const separateDraw = isPlayerActingTurn && latestDraw !== '' && currentState.handTiles.includes(latestDraw)
+  const tableModel = useMemo(
+    () => toDongfengTable({ state: currentState, displayHand: displayHandTiles, separateDraw, countdown: visibleCountdown }),
+    [currentState, displayHandTiles, separateDraw, visibleCountdown],
+  )
+  const reactionActions = useMemo(
+    () => (currentState.selfActions ?? []).filter((action) => action.type !== 'discard'),
+    [currentState.selfActions],
+  )
+  const discardActions = useMemo(
+    () => resolveIndexedDiscardActions(displayHandTiles, discardActionList),
+    [displayHandTiles, discardActionList],
   )
   const isOwner = currentState.selfPlayer.seatIndex === 0
   const canStartNextRound = Boolean(currentState.roundResult) && !currentState.matchSummary && isOwner && !startingNextRound
 
   const handleAction = (action: TableAction, tile?: string) => {
-    if (!session || session.roomCode !== roomCode || !socketRef.current || socketDisconnected) {
+        if (!sessionPlayerToken || sessionRoomCode !== roomCode || !socketRef.current || socketDisconnected) {
       return
     }
     setActionError('')
@@ -202,13 +440,13 @@ export function TablePage({ state }: { state?: TableState }) {
   }
 
   const handleStartNextRound = async () => {
-    if (!session || session.roomCode !== roomCode || !canStartNextRound) {
+    if (!sessionPlayerToken || sessionRoomCode !== roomCode || !canStartNextRound) {
       return
     }
     setStartingNextRound(true)
     setActionError('')
     try {
-      await startNextRound(roomCode, session.playerToken)
+      await startNextRound(roomCode, sessionPlayerToken)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : '开始下一局失败')
       setStartingNextRound(false)
@@ -220,77 +458,91 @@ export function TablePage({ state }: { state?: TableState }) {
     navigate('/')
   }
 
+  const nextRoundButton = isOwner ? (
+    <button type="button" className="primary-button" disabled={!canStartNextRound} onClick={handleStartNextRound}>
+      {startingNextRound ? '正在开始下一局' : '开始下一局'}
+    </button>
+  ) : (
+    <button type="button" className="secondary-button" disabled>
+      等待房主开始下一局
+    </button>
+  )
+  const exampleNav = example ? (
+    <nav className="df-example-nav" aria-label="示例页面">
+      <Link to="/hall/settle" aria-current={example === 'settle' ? 'page' : undefined}>
+        本局结算
+      </Link>
+      <Link to="/hall/finish" aria-current={example === 'finish' ? 'page' : undefined}>
+        整场结束
+      </Link>
+    </nav>
+  ) : null
+  const sheet = currentState.matchSummary ? (
+    <div className="df-sheet">
+      {exampleNav}
+      <MatchSummaryPage
+        summary={currentState.matchSummary}
+        footer={
+          <button type="button" className="primary-button" onClick={handleBackHome}>
+            返回首页
+          </button>
+        }
+      />
+    </div>
+  ) : currentState.roundResult ? (
+    <div className="df-sheet">
+      {exampleNav}
+      <RoundResultModal open result={currentState.roundResult} footer={nextRoundButton} />
+    </div>
+  ) : null
+  const liveExtras = actionError || sheet ? (
+    <>
+      {actionError ? <p className="df-alert" role="alert">{actionError}</p> : null}
+      {sheet}
+    </>
+  ) : null
+
   return (
-    <main className="shell-page table-page">
-      <section className="table-shell">
-        <header className="table-header">
-          <span>房号 {currentState.roomCode}</span>
-          <span>{currentState.roundIndex}/{currentState.totalRounds}局</span>
-          <span>剩余牌 {currentState.remainingTiles}</span>
-          <span>{currentState.networkStatus}</span>
-        </header>
-
-        <p className="table-phase-text">{currentState.phaseText}</p>
-
-        <div className="table-layout">
-          {opponentSlots.map(({ player, position }) => (
-            <div key={`${position}-${player.seatIndex}`} className={`${position}-slot`}>
-              <PlayerEdgePanel player={player} position={position} />
-            </div>
-          ))}
-          <div className="center-slot">
-            <CenterDesk discards={currentState.centerDiscards} currentEvent={currentState.currentEvent} />
-          </div>
-        </div>
-
-        <section className="self-zone">
-          <div className="self-status-row">
-            <div>
-              <strong>{currentState.selfPlayer.nickname}</strong>
-              <span>{currentState.selfPlayer.score > 0 ? ` +${currentState.selfPlayer.score}` : ` ${currentState.selfPlayer.score}`}</span>
-            </div>
-            <span>倒计时 {currentState.countdown.toString().padStart(2, '0')}</span>
-          </div>
-          <div className="self-melds">已碰杠：{currentState.selfMelds.map((meld) => `[${meld}]`).join('')}</div>
-          <HandTileRow
-            tiles={currentState.handTiles}
-            latestDraw={currentState.latestDraw}
-            actionableTiles={discardActions}
-            onTileSelect={(tile) => {
-              const discardAction = currentState.selfActions.find((action) => action.type === 'discard' && action.tile === tile)
-              if (discardAction) {
-                handleAction(discardAction, tile)
-              }
-            }}
-          />
-          <ActionBar actions={currentState.selfActions.filter((action) => action.type !== 'discard')} onAction={handleAction} />
-          {currentState.roundResult ? (
-            <div className="button-row">
-              {isOwner ? (
-                <button type="button" className="primary-button" disabled={!canStartNextRound} onClick={handleStartNextRound}>
-                  {startingNextRound ? '正在开始下一局' : '开始下一局'}
-                </button>
-              ) : (
-                <button type="button" className="secondary-button" disabled>
-                  等待房主开始下一局
-                </button>
-              )}
-            </div>
-          ) : null}
-          {currentState.matchSummary ? (
-            <div className="button-row">
-              <button type="button" className="primary-button" onClick={handleBackHome}>
-                返回首页
-              </button>
-            </div>
-          ) : null}
-          {actionError ? <p role="alert">{actionError}</p> : null}
-        </section>
-      </section>
-
-      <RoundResultModal open={Boolean(currentState.roundResult)} result={currentState.roundResult} />
-      <MatchSummaryPage summary={currentState.matchSummary} />
-      <ReconnectOverlay open={socketDisconnected} />
-    </main>
+    <>
+      <DongfengTable
+        model={tableModel}
+        phoneRef={phoneRef}
+        discardSlotRef={riverSlotRef}
+        dealing={dealing}
+        flyer={flyer}
+        holdLastDiscard={holdLastDiscard}
+        onFlyerEnd={() => {
+          setFlyer(null)
+          setHoldLastDiscard(false)
+        }}
+        banner={{
+          roomLabel: `房号 ${currentState.roomCode}`,
+          roundLabel: `${currentState.roundIndex}/${currentState.totalRounds}局`,
+          phaseText: currentState.phaseText,
+          remainingLabel: `剩余牌 ${currentState.remainingTiles}`,
+          networkStatus: currentState.networkStatus,
+          countdownLabel: isPlayerActingTurn ? `倒计时 ${visibleCountdown.toString().padStart(2, '0')}` : undefined,
+          eventText: currentState.currentEvent,
+        }}
+        actions={sheet ? [] : reactionActions.map((action) => ({ label: action.label, tone: actionTone(action.type) }))}
+        onAction={(index) => {
+          const action = reactionActions[index]
+          if (action) {
+            handleAction(action)
+          }
+        }}
+        onSelfTile={(source, index, element) => {
+          clickedTileRef.current = element
+          const clickedIndex = source === 'draw' ? displayHandTiles.length - 1 : index
+          const discardAction = discardActions.find((action) => action.index === clickedIndex)?.action
+          if (discardAction) {
+            handleAction(discardAction, discardAction.tile)
+          }
+        }}
+        selfName={currentState.selfPlayer.nickname}
+        extras={liveExtras}
+        overlay={socketDisconnected ? <ReconnectOverlay open /> : null}
+      />
+    </>
   )
 }

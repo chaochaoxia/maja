@@ -976,13 +976,28 @@ func TestProcessRoundTimeoutAutoDiscardsFirstTile(t *testing.T) {
 		t.Fatalf("unexpected start match error: %v", err)
 	}
 	round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"2W", "5T"}}
-	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"2W"}}
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"1W"}}
+	round.Wall = []domain.Tile{"8W", "9W"}
+	round.RemainingTileCount = 2
+	runtimeState := rooms.runtimes.GetOrCreate(room.RoomCode)
+	if _, _, err := runtimeState.MutateCurrentRound(func(current *domain.RoundState) error {
+		current.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"2W", "5T"}}
+		current.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"1W"}}
+		current.Wall = []domain.Tile{"8W", "9W"}
+		current.RemainingTileCount = 2
+		return nil
+	}, rooms.nextTimeoutPlan); err != nil {
+		t.Fatalf("unexpected runtime round sync error: %v", err)
+	}
 
 	if err := rooms.ProcessRoundTimeout(room.RoomCode); err != nil {
 		t.Fatalf("unexpected process timeout error: %v", err)
 	}
-	if round.Phase != domain.RoundPhaseResponding {
-		t.Fatalf("expected phase responding after auto discard, got %s", round.Phase)
+	if round.Phase != domain.RoundPhaseActing {
+		t.Fatalf("expected phase acting after auto discard with no reactions, got %s", round.Phase)
+	}
+	if round.CurrentTurnSeatIndex != 1 {
+		t.Fatalf("expected current turn seat 1 after auto discard, got %d", round.CurrentTurnSeatIndex)
 	}
 	if round.LatestDiscard != domain.Tile("2W") {
 		t.Fatalf("expected latest discard 2W, got %s", round.LatestDiscard)
@@ -993,8 +1008,11 @@ func TestProcessRoundTimeoutAutoDiscardsFirstTile(t *testing.T) {
 	if round.Hands[0].ConcealedTiles[0] != domain.Tile("5T") {
 		t.Fatalf("expected remaining tile 5T, got %s", round.Hands[0].ConcealedTiles[0])
 	}
-	if snapshot := rooms.GetRoundTimeout(room.RoomCode); snapshot.TimeoutAction != "auto_pass" {
-		t.Fatalf("expected timeout action auto_pass after discard, got %s", snapshot.TimeoutAction)
+	if round.Hands[1].LatestDraw != domain.Tile("9W") {
+		t.Fatalf("expected next seat latest draw 9W, got %s", round.Hands[1].LatestDraw)
+	}
+	if snapshot := rooms.GetRoundTimeout(room.RoomCode); snapshot.TimeoutAction != "auto_discard" {
+		t.Fatalf("expected timeout action auto_discard after immediate advance, got %s", snapshot.TimeoutAction)
 	}
 }
 

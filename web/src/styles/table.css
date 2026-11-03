@@ -1,63 +1,79 @@
 .table-page {
   align-items: stretch;
+  justify-content: stretch;
+  min-height: 100vh;
+  height: 100vh;
+  padding: 0;
+  overflow: hidden;
 }
 
 .table-shell {
-  width: 100%;
-  max-width: 1400px;
-  border-radius: 28px;
-  padding: 24px;
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  padding: 20px 24px;
   display: grid;
-  gap: 20px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  overflow: hidden;
 }
 
 .table-header {
-  padding: 6px 8px 18px;
+  padding: 0 4px 12px;
   border-bottom: 1px solid rgba(212, 168, 92, 0.18);
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .table-layout {
+  min-height: 0;
   display: grid;
-  grid-template-columns: 220px 1fr 220px;
-  grid-template-rows: auto 1fr;
+  grid-template-columns: 280px minmax(0, 1fr) 280px;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 18px;
-  align-items: center;
+  align-items: stretch;
 }
 
 .table-layout:has(.top-slot):has(.left-slot):has(.right-slot) {
-  grid-template-rows: auto 1fr;
+  grid-template-rows: 132px minmax(0, 1fr);
 }
 
 .table-layout:not(:has(.top-slot)) {
-  grid-template-rows: 1fr;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .top-slot {
   grid-column: 2;
+  min-height: 0;
 }
 
 .left-slot {
   grid-column: 1;
   grid-row: 2;
+  min-height: 0;
 }
 
 .center-slot {
   grid-column: 2;
   grid-row: 2;
+  min-height: 0;
 }
 
 .right-slot {
   grid-column: 3;
   grid-row: 2;
+  min-height: 0;
 }
 
 .player-edge {
+  height: 100%;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;
-  padding: 16px;
+  padding: 14px 16px;
   display: grid;
   gap: 10px;
+  align-content: start;
 }
 
 .player-edge.active {
@@ -70,47 +86,52 @@
 }
 
 .center-desk {
+  width: 100%;
+  height: 100%;
   background: radial-gradient(circle at center, rgba(28, 79, 63, 0.96), var(--table-deep));
   border: 1px solid rgba(212, 168, 92, 0.24);
   border-radius: 32px;
-  min-height: 420px;
-  padding: 20px;
+  min-height: 0;
+  padding: 18px;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 18px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 14px;
 }
 
 .desk-middle {
+  min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 180px 1fr;
-  gap: 18px;
+  grid-template-columns: 1fr minmax(180px, 240px) 1fr;
+  gap: 16px;
   align-items: center;
 }
 
 .desk-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   justify-content: center;
+  align-content: center;
 }
 
 .tile-chip {
   padding: 0;
   background: transparent;
   border: 0;
+  flex: 0 0 auto;
 }
 
 .mahjong-tile {
   display: inline-flex;
-  width: 52px;
-  height: 76px;
+  width: 46px;
+  height: 68px;
   align-items: center;
   justify-content: center;
 }
 
 .mahjong-tile.compact {
-  width: 38px;
-  height: 56px;
+  width: 30px;
+  height: 44px;
 }
 
 .mahjong-tile-image {
@@ -118,7 +139,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.28));
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.28));
   user-select: none;
   pointer-events: none;
 }
@@ -137,28 +158,36 @@
   text-align: center;
   color: var(--accent-strong);
   font-size: 18px;
+  line-height: 1.5;
+  padding: 0 10px;
 }
 
 .self-zone {
+  min-height: 0;
   display: grid;
-  gap: 14px;
-  padding-top: 8px;
+  grid-template-rows: auto auto minmax(0, auto) auto;
+  gap: 12px;
+  padding-top: 0;
 }
 
 .hand-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
+  align-items: flex-end;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .tile-chip.latest-draw {
-  margin-left: 18px;
+  margin-left: 20px;
   box-shadow: 0 0 0 1px rgba(212, 168, 92, 0.7);
 }
 
 .action-bar {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .action-bar button {
@@ -193,4 +222,16 @@
 .match-summary li {
   display: grid;
   gap: 4px;
+}
+
+.meld-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meld-group {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
 }

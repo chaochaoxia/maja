@@ -31,6 +31,9 @@ export function WaitingRoomPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const session = readSession()
+  const sessionRoomCode = session?.roomCode
+  const sessionPlayerId = session?.playerId
+  const sessionPlayerToken = session?.playerToken
   const state = location.state as { createdRoom?: boolean; totalRounds?: number; nickname?: string } | null
   const [room, setRoom] = useState<Room>(() => ({
     ...mockRoom,
@@ -64,36 +67,48 @@ export function WaitingRoomPage() {
   }, [roomCode])
 
   useEffect(() => {
-    if (!session || session.roomCode !== roomCode) {
+    if (!sessionPlayerToken || sessionRoomCode !== roomCode) {
       return
     }
 
-    const socket = connectRoomSocket(roomCode, session.playerToken)
-    socket.onmessage = (event) => {
-      const payload = JSON.parse(event.data) as WaitingRoomEvent
-      if (payload.type === 'room.snapshot') {
-        setRoom(payload.data)
+    let disposed = false
+    let socket: WebSocket | null = null
+    const connectTimer = window.setTimeout(() => {
+      if (disposed) {
         return
       }
-      if (payload.type === 'room.match_started') {
-        setRoom(payload.data)
-        navigate(`/room/${roomCode}/table`)
+      socket = connectRoomSocket(roomCode, sessionPlayerToken)
+      socket.onmessage = (event) => {
+        const payload = JSON.parse(event.data) as WaitingRoomEvent
+        if (payload.type === 'room.snapshot') {
+          setRoom(payload.data)
+          return
+        }
+        if (payload.type === 'room.match_started') {
+          setRoom(payload.data)
+          navigate(`/room/${roomCode}/table`)
+        }
       }
-    }
-    socket.onerror = () => {
-      setError((current) => current || '房间连接已断开')
-    }
+      socket.onerror = () => {
+        if (disposed) {
+          return
+        }
+        setError((current) => current || '房间连接已断开')
+      }
+    }, 0)
 
     return () => {
-      socket.close()
+      disposed = true
+      window.clearTimeout(connectTimer)
+      socket?.close()
     }
-  }, [navigate, roomCode, session])
+  }, [navigate, roomCode, sessionPlayerToken, sessionRoomCode])
 
   const occupiedSeats = room.seats.filter((seat) => seat.playerId).length
   const ownerSeat = room.seats.find((seat) => seat.owner)
   const currentSeat = useMemo(
     () => room.seats.find((seat) => seat.playerId === session?.playerId),
-    [room.seats, session?.playerId],
+    [room.seats, sessionPlayerId],
   )
   const canStart = Boolean(currentSeat?.owner) && occupiedSeats >= 2 && !submitting
   const canDismiss = Boolean(currentSeat?.owner) && !submitting

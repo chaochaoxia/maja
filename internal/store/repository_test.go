@@ -23,6 +23,16 @@ func TestRoomModelTableFieldsExist(t *testing.T) {
 	}
 }
 
+func TestQuoteDatabaseName(t *testing.T) {
+	quoted, err := quoteDatabaseName("maja")
+	if err != nil || quoted != "`maja`" {
+		t.Fatalf("expected quoted maja, got %s %v", quoted, err)
+	}
+	if _, err := quoteDatabaseName("maja;drop"); err == nil {
+		t.Fatal("expected unsafe database name to be rejected")
+	}
+}
+
 func TestOpenMySQLAutoMigratesAndSavesRoom(t *testing.T) {
 	dsn := os.Getenv("MAJA_TEST_MYSQL_DSN")
 	if dsn == "" {

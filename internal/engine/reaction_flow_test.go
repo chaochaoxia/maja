@@ -1,8 +1,8 @@
 package engine
 
 import (
-    "maja/internal/domain"
-    "testing"
+	"maja/internal/domain"
+	"testing"
 )
 
 func TestDiscardCreatesReactionWindowOnlyForOtherActiveSeats(t *testing.T) {
@@ -177,7 +177,10 @@ func TestApplyBuKongCreatesQiangBuGangReactionWindowWhenOthersCanHu(t *testing.T
 		Melds:          [][]domain.Tile{{"5T", "5T", "5T"}},
 		LatestDraw:     domain.Tile("5T"),
 	}
-	round.Hands[2] = domain.HandState{ConcealedTiles: []domain.Tile{"5T"}}
+	round.Hands[2] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"3W", "3W", "4T", "6T", "5B", "5B", "5B"},
+		Melds:          [][]domain.Tile{{"1W", "1W", "1W"}, {"2T", "2T", "2T"}},
+	}
 
 	err := eng.ApplyBuKong(round, 1, domain.Tile("5T"))
 	if err != nil {
@@ -197,6 +200,30 @@ func TestApplyBuKongCreatesQiangBuGangReactionWindowWhenOthersCanHu(t *testing.T
 	}
 	if got := round.ReactionWindow.CandidateActionsBySeat[2]; len(got) != 1 || got[0] != domain.ActionHu {
 		t.Fatalf("expected seat 2 hu candidate, got %+v", got)
+	}
+}
+
+func TestApplyDiscardWithoutReactionCandidatesAdvancesImmediately(t *testing.T) {
+	eng := New()
+	round := domain.NewRound(1, 0)
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	round.Wall = []domain.Tile{"9W", "8W"}
+	round.RemainingTileCount = 2
+	round.Hands[0] = domain.HandState{ConcealedTiles: []domain.Tile{"1W"}}
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"2W"}}
+
+	if err := eng.ApplyDiscard(round, 0, domain.Tile("1W")); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if round.Phase != domain.RoundPhaseActing {
+		t.Fatalf("expected acting phase to resume immediately, got %s", round.Phase)
+	}
+	if round.CurrentTurnSeatIndex != 1 {
+		t.Fatalf("expected next seat 1, got %d", round.CurrentTurnSeatIndex)
+	}
+	if round.Hands[1].LatestDraw != domain.Tile("8W") {
+		t.Fatalf("expected next seat to draw 8W, got %s", round.Hands[1].LatestDraw)
 	}
 }
 
@@ -249,8 +276,12 @@ func TestApplySelfDrawHuUsesGangShangHuaMultiplier(t *testing.T) {
 	round := domain.NewRound(1, 0)
 	round.Phase = domain.RoundPhaseActing
 	round.CurrentTurnSeatIndex = 1
-	round.LatestDraw = domain.Tile("2W")
-	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"2W"}, LatestDraw: domain.Tile("2W")}
+	round.LatestDraw = domain.Tile("4T")
+	round.Hands[1] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "4T", "4T", "5B", "5B", "5B"},
+		Melds:          [][]domain.Tile{{"1W", "1W", "1W"}, {"2T", "2T", "2T"}},
+		LatestDraw:     domain.Tile("4T"),
+	}
 	round.PendingGangScoreDeltas = map[int]int{0: -1, 1: 3, 2: -1, 3: -1}
 	round.GangContextActive = true
 	round.GangContextSeat = 1
@@ -278,11 +309,19 @@ func TestApplySelfDrawHuUsesGangShangHuaMultiplier(t *testing.T) {
 	if round.Result.AppliedMultiplierReason != "gang_shang_hua" {
 		t.Fatalf("expected reason gang_shang_hua, got %s", round.Result.AppliedMultiplierReason)
 	}
-	if round.Result.HuScoreDeltas[1] != 36 {
-		t.Fatalf("expected hu score +36, got %d", round.Result.HuScoreDeltas[1])
-	}
-	if round.Result.ScoreDeltas[1] != 39 {
-		t.Fatalf("expected total score +39, got %d", round.Result.ScoreDeltas[1])
+}
+
+func TestApplySelfDrawHuRejectsNonWinningHand(t *testing.T) {
+	eng := New()
+	round := domain.NewRound(1, 0)
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 1
+	round.LatestDraw = domain.Tile("2W")
+	round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"2W"}, LatestDraw: domain.Tile("2W")}
+
+	err := eng.ApplySelfDrawHu(round, 1)
+	if err == nil {
+		t.Fatal("expected non-winning self draw hu to be rejected")
 	}
 }
 

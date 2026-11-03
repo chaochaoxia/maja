@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { writeSession } from '../app/session-context'
 import { createRoom, joinRoom } from '../lib/api'
+import '../styles/dongfeng.css'
+
+const rounds = [4, 8, 16]
 
 export function JoinRoomPage() {
   const navigate = useNavigate()
@@ -12,11 +15,12 @@ export function JoinRoomPage() {
 
   const normalizedRoomCode = useMemo(() => roomCode.trim(), [roomCode])
   const normalizedNickname = useMemo(() => nickname.trim(), [nickname])
+  const nicknameValue = normalizedNickname || '玩家一'
 
   const handleJoin = async () => {
     setError('')
     try {
-      const result = await joinRoom({ roomCode: normalizedRoomCode || '824613', nickname: normalizedNickname || '玩家一' })
+      const result = await joinRoom({ roomCode: normalizedRoomCode || '824613', nickname: nicknameValue })
       writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
       navigate(`/room/${result.room.roomCode}/waiting`)
     } catch (err) {
@@ -27,13 +31,13 @@ export function JoinRoomPage() {
   const handleCreate = async () => {
     setError('')
     try {
-      const result = await createRoom({ nickname: normalizedNickname || '玩家一', totalRounds })
+      const result = await createRoom({ nickname: nicknameValue, totalRounds })
       writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
       navigate(`/room/${result.room.roomCode}/waiting`, {
         state: {
           createdRoom: true,
           totalRounds,
-          nickname: normalizedNickname || '玩家一',
+          nickname: nicknameValue,
         },
       })
     } catch (err) {
@@ -42,41 +46,72 @@ export function JoinRoomPage() {
   }
 
   return (
-    <main className="join-page shell-page">
-      <div className="panel join-panel">
-        <p className="eyebrow">岭南夜桌</p>
-        <h1>潮汕麻将</h1>
-        <p className="subcopy">2-4 人联机 · 房号进入 · 固定总局数</p>
+    <main className="df-stage">
+      <div className="df-phone">
+        <header className="df-top">
+          <span className="df-menu" aria-hidden="true" />
+          <span>东风厅</span>
+        </header>
+        <section className="df-felt df-home" aria-label="东风厅">
+          <form
+            className="df-home-card"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void handleJoin()
+            }}
+          >
+            <div className="df-home-brand">
+              <span>潮汕麻将</span>
+              <h1>东风厅</h1>
+              <p>房号入座 · 2 到 4 人</p>
+            </div>
 
-        <label className="field">
-          <span>房号</span>
-          <input aria-label="房号" value={roomCode} onChange={(event) => setRoomCode(event.target.value)} />
-        </label>
+            <label className="df-home-field">
+              <span>房号</span>
+              <input aria-label="房号" inputMode="numeric" value={roomCode} onChange={(event) => setRoomCode(event.target.value)} />
+            </label>
+            <label className="df-home-field">
+              <span>昵称</span>
+              <input aria-label="昵称" value={nickname} onChange={(event) => setNickname(event.target.value)} />
+            </label>
 
-        <label className="field">
-          <span>昵称</span>
-          <input aria-label="昵称" value={nickname} onChange={(event) => setNickname(event.target.value)} />
-        </label>
+            <fieldset className="df-home-rounds">
+              <legend>总局数</legend>
+              <div>
+                {rounds.map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    className={totalRounds === count ? 'is-selected' : undefined}
+                    aria-pressed={totalRounds === count}
+                    onClick={() => setTotalRounds(count)}
+                  >
+                    {count} 局
+                  </button>
+                ))}
+              </div>
+            </fieldset>
 
-        <label className="field">
-          <span>总局数</span>
-          <select value={totalRounds} onChange={(event) => setTotalRounds(Number(event.target.value))}>
-            <option value={4}>4 局</option>
-            <option value={8}>8 局</option>
-            <option value={16}>16 局</option>
-          </select>
-        </label>
+            {error ? (
+              <p className="df-alert" role="alert">
+                {error}
+              </p>
+            ) : null}
 
-        {error ? <p role="alert">{error}</p> : null}
-
-        <div className="button-row">
-          <button type="button" className="primary-button" onClick={handleJoin}>
-            加入房间
-          </button>
-          <button type="button" className="secondary-button" onClick={handleCreate}>
-            创建房间
-          </button>
-        </div>
+            <div className="df-home-actions">
+              <button type="submit" className="df-home-join">
+                加入房间
+              </button>
+              <button type="button" className="df-home-create" onClick={() => void handleCreate()}>
+                创建房间
+              </button>
+            </div>
+          </form>
+        </section>
+        <footer className="df-dock">
+          <span className="df-avatar df-avatar-self" role="img" aria-label="未入座" />
+          <span className="df-home-wait">候场</span>
+        </footer>
       </div>
     </main>
   )

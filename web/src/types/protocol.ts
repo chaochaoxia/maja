@@ -23,7 +23,7 @@ export type PlayerSummary = {
   nickname: string
   score: number
   online: boolean
-  melds: string[]
+  melds: string[][]
   isCurrentTurn?: boolean
 }
 
@@ -38,11 +38,25 @@ export type TableAction = {
   reactionWindowId?: string
 }
 
+export type SettlementHand = {
+  seatLabel: string
+  nickname: string
+  delta: number
+  melds: string[][]
+  concealed: string[]
+  winningTile?: string
+  winner?: boolean
+}
+
 export type RoundResult = {
   title: string
   winnerLine: string
+  bonusTile?: string
+  patternLabel?: string
+  multiplierLabel?: string
   deltas: Array<{ nickname: string; delta: number }>
   totalScores: Array<{ nickname: string; score: number }>
+  hands?: SettlementHand[]
 }
 
 export type MatchSummary = {
@@ -89,7 +103,7 @@ export type TableStatePayload = {
   currentEvent: string
   opponents: PlayerSummary[]
   selfPlayer: PlayerSummary
-  selfMelds: string[]
+  selfMelds: string[][]
   handTiles: string[]
   latestDraw?: string
   selfActions: TableAction[]

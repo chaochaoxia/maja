@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { MatchSummaryPage } from '../components/MatchSummaryPage'
+import { MahjongTile } from '../components/MahjongTile'
 import { RoundResultModal } from '../components/RoundResultModal'
 import { TablePage } from '../pages/TablePage'
 
@@ -43,6 +45,41 @@ describe('TablePage', () => {
     localStorage.clear()
   })
 
+  it('renders the table inside a fixed-stage shell for desktop layout', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/824613/table']}>
+        <Routes>
+          <Route path="/room/:roomCode/table" element={<TablePage state={{
+            roomCode: '824613',
+            roundIndex: 3,
+            totalRounds: 8,
+            remainingTiles: 42,
+            phase: 'acting',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：出牌中',
+            currentEvent: '当前事件：轮到你出牌',
+            opponents: [
+              { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: [] },
+              { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: [] },
+              { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: [], isCurrentTurn: true },
+            ],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: [] },
+            selfMelds: [],
+            handTiles: ['1万', '2万'],
+            latestDraw: '2万',
+            selfActions: [{ type: 'discard', label: '出牌', tile: '2万' }],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 9,
+          }} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(document.querySelector('.df-phone')).toBeInTheDocument()
+    expect(document.querySelector('.df-board')).toBeInTheDocument()
+    expect(document.querySelector('.df-rack')).toBeInTheDocument()
+  })
+
   it('renders room header, players, and action bar container', () => {
     render(
       <MemoryRouter initialEntries={['/room/824613/table']}>
@@ -57,12 +94,12 @@ describe('TablePage', () => {
             phaseText: '当前阶段：出牌中',
             currentEvent: '当前事件：阿发打出 8筒',
             opponents: [
-              { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: ['碰', '碰'] },
-              { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: ['杠'] },
-              { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: ['碰'], isCurrentTurn: true },
+              { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: [['5条', '5条', '5条'], ['2万', '2万', '2万']] },
+              { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: [['东', '东', '东', '东']] },
+              { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: [['8筒', '8筒', '8筒']], isCurrentTurn: true },
             ],
-            selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: ['碰', '杠'] },
-            selfMelds: ['碰', '杠'],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: [['1万', '1万', '1万'], ['白', '白', '白', '白']] },
+            selfMelds: [['1万', '1万', '1万'], ['白', '白', '白', '白']],
             handTiles: ['1万', '2万'],
             latestDraw: '2万',
             selfActions: [
@@ -130,7 +167,7 @@ describe('TablePage', () => {
             currentEvent: '当前事件：阿强打出 8筒',
             opponents: [
               { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: [] },
-              { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: ['杠'] },
+              { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: [['东', '东', '东', '东']] },
             ],
             selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: [] },
             selfMelds: [],
@@ -163,12 +200,12 @@ describe('TablePage', () => {
             phaseText: '当前阶段：出牌中',
             currentEvent: '当前事件：阿发打出 8筒',
             opponents: [
-              { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: ['碰', '碰'] },
-              { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: ['杠'] },
-              { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: ['碰'], isCurrentTurn: true },
+              { seatIndex: 1, nickname: '林叔', score: 2, online: true, melds: [['5条', '5条', '5条'], ['2万', '2万', '2万']] },
+              { seatIndex: 2, nickname: '阿强', score: -1, online: true, melds: [['东', '东', '东', '东']] },
+              { seatIndex: 3, nickname: '阿发', score: 1, online: true, melds: [['8筒', '8筒', '8筒']], isCurrentTurn: true },
             ],
-            selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: ['碰', '杠'] },
-            selfMelds: ['碰', '杠'],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: -2, online: true, melds: [['1万', '1万', '1万'], ['白', '白', '白', '白']] },
+            selfMelds: [['1万', '1万', '1万'], ['白', '白', '白', '白']],
             handTiles: ['1万'],
             latestDraw: '1万',
             selfActions: [],
@@ -198,7 +235,9 @@ describe('TablePage', () => {
 
     renderTablePage()
 
-    expect(mockedConnectRoomSocket).toHaveBeenCalledWith('824613', 'token-p1')
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledWith('824613', 'token-p1')
+    })
 
     await act(async () => {
       socket.onopen?.()
@@ -247,6 +286,816 @@ describe('TablePage', () => {
     })
   })
 
+  it('flies a discarded tile and deals the drawn tile when the snapshot changes', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledWith('824613', 'token-p1')
+    })
+
+    const snapshot = (handTiles: string[], latestDraw: string, bottom: string[]) => ({
+      type: 'table.snapshot',
+      data: {
+        roomCode: '824613',
+        roundIndex: 2,
+        totalRounds: 8,
+        remainingTiles: 31,
+        phase: 'acting',
+        phaseText: '当前阶段：出牌中',
+        currentEvent: '当前事件：轮到你出牌',
+        opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+        selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+        selfMelds: [],
+        handTiles,
+        latestDraw,
+        selfActions: handTiles.map((tile) => ({ type: 'discard', label: '出牌', tile })),
+        centerDiscards: { top: [], left: [], right: [], bottom },
+        countdown: 8,
+        timeoutAction: 'auto_discard',
+      },
+    })
+
+    await act(async () => {
+      socket.onmessage?.(new MessageEvent('message', { data: JSON.stringify(snapshot(['1万', '2万'], '2万', [])) }))
+    })
+
+    expect(await screen.findByRole('button', { name: '2万' })).toBeInTheDocument()
+
+    await act(async () => {
+      socket.onmessage?.(new MessageEvent('message', { data: JSON.stringify(snapshot(['1万', '3万'], '3万', ['2万'])) }))
+    })
+
+    expect(document.querySelector('.df-flyer')).toHaveAttribute('src', '/mahjong-default/2m.png')
+    expect(document.querySelector('.df-draw')).toHaveClass('is-dealing')
+    expect(document.querySelector('.df-discards-bottom img')).not.toBeInTheDocument()
+  })
+
+  it('keeps the same websocket connection after table snapshot rerender', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const firstSocket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    const secondSocket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValueOnce(firstSocket).mockReturnValueOnce(secondSocket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      firstSocket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'acting',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到你出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万'],
+              latestDraw: '2万',
+              selfActions: [{ type: 'discard', label: '出牌', tile: '2万' }],
+              centerDiscards: { top: [], left: [], right: [], bottom: ['9筒'] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(await screen.findByText('阿杰')).toBeInTheDocument()
+    expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    expect(firstSocket.close).not.toHaveBeenCalled()
+  })
+
+  it('creates the websocket only once during initial StrictMode mount', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockImplementation(() => ({
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null,
+      onmessage: null,
+      onerror: null,
+      onclose: null,
+    }))
+
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/room/824613/table']}>
+          <Routes>
+            <Route path="/room/:roomCode/table" element={<TablePage />} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    )
+
+    expect(await screen.findByText('房号 824613')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('shows an kong action after drawing the fourth matching tile', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'acting',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['3万', '3万', '3万', '3万', '1万'],
+              latestDraw: '3万',
+              selfActions: [
+                { type: 'an_kong', label: '暗杠', tile: '3W' },
+                { type: 'discard', label: '出牌', tile: '3W' },
+                { type: 'discard', label: '出牌', tile: '1W' },
+              ],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.getByRole('button', { name: '暗杠' })).toBeInTheDocument()
+  })
+
+  it('renders table snapshot when websocket payload has null selfActions', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 1,
+              totalRounds: 8,
+              remainingTiles: 83,
+              phase: 'acting',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 0, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 0, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万'],
+              latestDraw: '2万',
+              selfActions: null,
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(await screen.findByText('阿杰')).toBeInTheDocument()
+    expect(screen.getByText('当前阶段：出牌中')).toBeInTheDocument()
+  })
+
+  it('maps red dragon to the red dragon asset', () => {
+    render(<MahjongTile tile="中" />)
+    expect(screen.getByAltText('中')).toHaveAttribute('src', '/mahjong-default/7z.png')
+  })
+
+  it('counts down locally from deadlineAt between websocket snapshots', async () => {
+    vi.useFakeTimers()
+    try {
+      localStorage.setItem('maja.playerId', 'p1')
+      localStorage.setItem('maja.playerToken', 'token-p1')
+      localStorage.setItem('maja.roomCode', '824613')
+
+      const socket = {
+        close: vi.fn(),
+        send: vi.fn(),
+        onopen: null as (() => void) | null,
+        onmessage: null as ((event: MessageEvent<string>) => void) | null,
+        onerror: null as (() => void) | null,
+        onclose: null as (() => void) | null,
+      }
+      mockedConnectRoomSocket.mockReturnValue(socket)
+
+      renderTablePage()
+
+      await act(async () => {
+        vi.runOnlyPendingTimers()
+      })
+
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+
+      const deadlineAt = new Date(Date.now() + 3_000).toISOString()
+      await act(async () => {
+        socket.onmessage?.(
+          new MessageEvent('message', {
+            data: JSON.stringify({
+              type: 'table.snapshot',
+              data: {
+                roomCode: '824613',
+                roundIndex: 2,
+                totalRounds: 8,
+                remainingTiles: 31,
+                phase: 'acting',
+                networkStatus: '网络正常',
+                phaseText: '当前阶段：出牌中',
+                currentEvent: '当前事件：轮到你出牌',
+                opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+                selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+                selfMelds: [],
+                handTiles: ['1万', '2万'],
+                latestDraw: '2万',
+                selfActions: [{ type: 'discard', label: '出牌', tile: '2万' }],
+                centerDiscards: { top: [], left: [], right: [], bottom: ['9筒'] },
+                countdown: 3,
+                deadlineAt,
+                timeoutAction: 'auto_discard',
+              },
+            }),
+          }),
+        )
+      })
+
+      expect(screen.getByText('倒计时 03')).toBeInTheDocument()
+
+      await act(async () => {
+        vi.advanceTimersByTime(1100)
+      })
+
+      expect(screen.getByText('倒计时 02')).toBeInTheDocument()
+    } finally {
+      vi.runOnlyPendingTimers()
+      vi.useRealTimers()
+    }
+  })
+
+  it('uses discard actions from backend tile codes when hand labels contain duplicates', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'acting',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['5条', '5条', '1万'],
+              latestDraw: '1万',
+              selfActions: [
+                { type: 'discard', label: '出牌', tile: '5T' },
+                { type: 'discard', label: '出牌', tile: '1W' },
+              ],
+              centerDiscards: { top: [], left: [], right: [], bottom: ['9筒'] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    const tileButtons = screen.getAllByRole('button', { name: '5条' })
+    fireEvent.click(tileButtons[0])
+
+    await waitFor(() => {
+      expect(socket.send).toHaveBeenCalledWith(
+        JSON.stringify({
+          type: 'player.action',
+          data: {
+            action: 'discard',
+            tile: '5T',
+          },
+        }),
+      )
+    })
+  })
+
+  it('sorts hand tiles for display when table snapshot arrives', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'responding',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：响应中',
+              currentEvent: '当前事件：林叔打出 3万',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['白', '1万', '9筒', '2万'],
+              latestDraw: '9筒',
+              selfActions: [{ type: 'pass', label: '过', reactionWindowId: 'rw-2' }],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    const buttons = screen.getAllByRole('button')
+    expect(buttons[0]).toHaveAccessibleName('1万')
+    expect(buttons[1]).toHaveAccessibleName('2万')
+    expect(buttons[2]).toHaveAccessibleName('9筒')
+    expect(buttons[3]).toHaveAccessibleName('白')
+  })
+
+  it('shows latest-draw spacing only during your acting turn', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'acting',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万', '9筒'],
+              latestDraw: '9筒',
+              selfActions: [
+                { type: 'discard', label: '出牌', tile: '1W' },
+                { type: 'discard', label: '出牌', tile: '2W' },
+                { type: 'discard', label: '出牌', tile: '9B' },
+              ],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.getAllByRole('button')[2]).toHaveClass('latest-draw')
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'responding',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：响应中',
+              currentEvent: '当前事件：林叔打出 3万',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万', '9筒'],
+              latestDraw: '9筒',
+              selfActions: [{ type: 'pass', label: '过', reactionWindowId: 'rw-2' }],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 5,
+              timeoutAction: 'auto_pass',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.getAllByRole('button')[2]).not.toHaveClass('latest-draw')
+  })
+
+  it('shows countdown only during your acting turn', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'acting',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万'],
+              latestDraw: '2万',
+              selfActions: [
+                { type: 'discard', label: '出牌', tile: '1W' },
+                { type: 'discard', label: '出牌', tile: '2W' },
+              ],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.getByText('倒计时 08')).toBeInTheDocument()
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'responding',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：响应中',
+              currentEvent: '当前事件：林叔打出 3万',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万'],
+              latestDraw: '2万',
+              selfActions: [{ type: 'pass', label: '过', reactionWindowId: 'rw-2' }],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 5,
+              timeoutAction: 'auto_pass',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.queryByText(/倒计时/)).not.toBeInTheDocument()
+  })
+
+  it('allows every duplicate tile to be independently clickable for discard', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'acting',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['5条', '5条', '1万'],
+              latestDraw: '1万',
+              selfActions: [
+                { type: 'discard', label: '出牌', tile: '5T' },
+                { type: 'discard', label: '出牌', tile: '1W' },
+              ],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    const duplicateTiles = screen.getAllByRole('button', { name: '5条' })
+    expect(duplicateTiles).toHaveLength(2)
+    expect(duplicateTiles[0]).toBeEnabled()
+    expect(duplicateTiles[1]).toBeEnabled()
+  })
+
+  it('shows bonus tile, primary pattern, and multiplier in round result modal', () => {
+    render(
+      <RoundResultModal
+        open
+        result={{
+          title: '本局结算',
+          winnerLine: '阿强 · 点炮胡',
+          bonusTile: '4条',
+          patternLabel: '碰碰胡',
+          multiplierLabel: '2倍',
+          deltas: [{ nickname: '阿强', delta: 1 }],
+          totalScores: [{ nickname: '阿强', score: 2 }],
+        }}
+      />,
+    )
+
+    expect(screen.getByText('翻码：4条')).toBeInTheDocument()
+    expect(screen.getByText('牌型：碰碰胡')).toBeInTheDocument()
+    expect(screen.getByText('倍数：2倍')).toBeInTheDocument()
+  })
+
+  it('shows four seat hands and isolates the winning tile', () => {
+    render(
+      <RoundResultModal
+        open
+        result={{
+          title: '本局结算',
+          winnerLine: '你 · 自摸胡',
+          deltas: [],
+          totalScores: [],
+          hands: [
+            {
+              seatLabel: '本家',
+              nickname: '你',
+              delta: 6,
+              winner: true,
+              melds: [['1万', '1万', '1万']],
+              concealed: ['白'],
+              winningTile: '5筒',
+            },
+            { seatLabel: '下家', nickname: '林叔', delta: -2, melds: [], concealed: ['2万'] },
+            { seatLabel: '对家', nickname: '阿强', delta: -2, melds: [], concealed: ['3万'] },
+            { seatLabel: '上家', nickname: '阿发', delta: -2, melds: [], concealed: ['4万'] },
+          ],
+        }}
+      />,
+    )
+
+    const rows = document.querySelectorAll('.df-settle-hands li')
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toHaveTextContent('本家 你')
+    expect(rows[0]).toHaveClass('is-winner')
+    expect(rows[1]).toHaveTextContent('下家 林叔')
+    expect(rows[2]).toHaveTextContent('对家 阿强')
+    expect(rows[3]).toHaveTextContent('上家 阿发')
+    expect(document.querySelector('.df-settle-win img')).toHaveAttribute('alt', '5筒')
+    expect(document.querySelector('.df-settle-concealed img[alt="5筒"]')).not.toBeInTheDocument()
+  })
+
+  it('renders pong and kong melds as tile faces for all players', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 31,
+              phase: 'acting',
+              networkStatus: '网络正常',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 4, online: true, melds: [['5条', '5条', '5条']] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 3, online: true, melds: [] },
+              selfMelds: [['东', '东', '东', '东']],
+              handTiles: ['1万', '2万'],
+              latestDraw: '2万',
+              selfActions: [
+                { type: 'discard', label: '出牌', tile: '1W' },
+                { type: 'discard', label: '出牌', tile: '2W' },
+              ],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 8,
+              timeoutAction: 'auto_discard',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.getAllByAltText('5条')).toHaveLength(3)
+    expect(screen.getAllByAltText('东')).toHaveLength(4)
+  })
+
   it('shows action rejection message from websocket', async () => {
     localStorage.setItem('maja.playerId', 'p1')
     localStorage.setItem('maja.playerToken', 'token-p1')
@@ -263,6 +1112,10 @@ describe('TablePage', () => {
     mockedConnectRoomSocket.mockReturnValue(socket)
 
     renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
 
     await act(async () => {
       socket.onmessage?.(
@@ -343,6 +1196,7 @@ describe('TablePage', () => {
       </MemoryRouter>,
     )
 
+    expect(document.querySelector('.df-phone .df-sheet')).toHaveTextContent('阿杰 · 自摸胡')
     fireEvent.click(screen.getByRole('button', { name: '开始下一局' }))
 
     await waitFor(() => {
@@ -418,6 +1272,7 @@ describe('TablePage', () => {
       </MemoryRouter>,
     )
 
+    expect(document.querySelector('.df-phone .df-sheet')).toHaveTextContent('本场结束')
     fireEvent.click(screen.getByRole('button', { name: '返回首页' }))
 
     expect(mockedNavigate).toHaveBeenCalledWith('/')
@@ -449,7 +1304,11 @@ describe('TablePage', () => {
       />,
     )
     expect(screen.getByText('本场结束')).toBeInTheDocument()
-    expect(screen.getByText('1. 阿强')).toBeInTheDocument()
+    expect(screen.getByText('阿强')).toBeInTheDocument()
+    expect(screen.getByText('1')).toBeInTheDocument()
+    expect(screen.getByText('胡牌')).toBeInTheDocument()
+    expect(screen.getByText('点炮')).toBeInTheDocument()
+    expect(screen.getByText('胜局')).toBeInTheDocument()
   })
 
   it('shows reconnect overlay when socket is disconnected', () => {

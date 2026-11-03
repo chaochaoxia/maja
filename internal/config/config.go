@@ -19,6 +19,6 @@ func Load() Config {
 
 	return Config{
 		Port:     port,
-		MySQLDSN: os.Getenv("MAJA_MYSQL_DSN"),
+		MySQLDSN: "root:12345678@tcp(127.0.0.1:3306)/maja?charset=utf8mb4&parseTime=True&loc=Local",
 	}
 }
