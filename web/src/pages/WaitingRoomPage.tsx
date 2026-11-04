@@ -5,6 +5,7 @@ import { SeatCard } from '../components/SeatCard'
 import { dismissRoom, getRoom, leaveRoom, startMatch } from '../lib/api'
 import { connectRoomSocket } from '../lib/ws'
 import type { Room } from '../types/protocol'
+import '../styles/dongfeng.css'
 
 type WaitingRoomEvent = {
   type: string
@@ -165,44 +166,56 @@ export function WaitingRoomPage() {
   }
 
   return (
-    <main className="shell-page waiting-page">
-      <section className="panel waiting-panel">
-        <header className="waiting-header">
-          <div>
-            <p className="eyebrow">房间等待</p>
-            <h1>房号 {room.roomCode}</h1>
-          </div>
-          <div className="waiting-meta">
-            <span>总局数 {room.totalRounds} 局</span>
-            <span>已入座 {occupiedSeats}/4</span>
-            <span>2-4 人可开局</span>
-          </div>
+    <main className="df-stage">
+      <div className="df-phone">
+        <header className="df-top">
+          <span className="df-menu" aria-hidden="true" />
+          <span>东风厅</span>
         </header>
+        <section className="df-felt df-wait" aria-label="房间等待">
+          <div className="df-home-card df-wait-card">
+            <div className="df-home-brand">
+              <span>房间等待</span>
+              <h1>房号 {room.roomCode}</h1>
+              <p className="df-wait-meta">
+                <span>总局数 {room.totalRounds} 局</span>
+                <span>已入座 {occupiedSeats}/4</span>
+                <span>2-4 人可开局</span>
+              </p>
+            </div>
 
-        <div className="seat-layout">
-          {room.seats.map((seat) => (
-            <SeatCard key={seat.index} seat={seat} />
-          ))}
-        </div>
+            <div className="df-seat-grid">
+              {room.seats.map((seat) => (
+                <SeatCard key={seat.index} seat={seat} />
+              ))}
+            </div>
 
-        <div className="waiting-footer">
-          <p>房主：{ownerSeat?.nickname ?? '未定'}</p>
-          <div className="button-row">
-            <button type="button" className="primary-button" disabled={!canStart} onClick={handleStart}>
-              开始对局
-            </button>
-            <button type="button" className="secondary-button" disabled={!canLeave} onClick={handleLeave}>
-              离开房间
-            </button>
-            {currentSeat?.owner ? (
-              <button type="button" className="secondary-button" disabled={!canDismiss} onClick={handleDismiss}>
-                解散房间
-              </button>
+            <p className="df-wait-owner">房主：{ownerSeat?.nickname ?? '未定'}</p>
+            {error ? (
+              <p className="df-alert" role="alert">
+                {error}
+              </p>
             ) : null}
+            <div className="df-home-actions">
+              <button type="button" className="df-home-join" disabled={!canStart} onClick={handleStart}>
+                开始对局
+              </button>
+              <button type="button" className="df-home-create" disabled={!canLeave} onClick={handleLeave}>
+                离开房间
+              </button>
+              {currentSeat?.owner ? (
+                <button type="button" className="df-home-create" disabled={!canDismiss} onClick={handleDismiss}>
+                  解散房间
+                </button>
+              ) : null}
+            </div>
           </div>
-        </div>
-        {error ? <p role="alert">{error}</p> : null}
-      </section>
+        </section>
+        <footer className="df-dock">
+          <span className="df-avatar df-avatar-self" role="img" aria-label={currentSeat?.nickname ?? '未入座'} />
+          <span className="df-home-wait">{currentSeat?.nickname ?? '候场'}</span>
+        </footer>
+      </div>
     </main>
   )
 }

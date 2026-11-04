@@ -205,6 +205,109 @@ body:has(.df-stage) {
   font-weight: 800;
 }
 
+.df-wait {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: 16px;
+  overflow: auto;
+}
+
+.df-wait-card {
+  width: min(100%, 360px);
+}
+
+.df-wait-card .df-home-brand h1 {
+  font-size: 28px;
+  letter-spacing: 0.04em;
+}
+
+.df-wait-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+}
+
+.df-wait-owner {
+  margin: 0;
+  color: #f0d78c;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.df-seat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.df-wait .seat-card {
+  display: grid;
+  gap: 2px;
+  min-height: 78px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px dashed rgba(230, 197, 106, 0.4);
+  background: rgba(0, 0, 0, 0.18);
+  color: rgba(248, 236, 212, 0.7);
+  font-size: 12px;
+}
+
+.df-wait .seat-card.occupied {
+  border-style: solid;
+  border-color: rgba(230, 197, 106, 0.55);
+  color: #f8ecd4;
+}
+
+.df-wait .seat-card.owner {
+  box-shadow: inset 0 0 0 1px #e6c56a;
+}
+
+.df-wait .seat-card strong {
+  font-size: 15px;
+}
+
+.df-wait .seat-card em {
+  justify-self: start;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #e6c56a;
+  color: #5a2c08;
+  font-style: normal;
+  font-size: 11px;
+}
+
+.df-home-join:disabled,
+.df-home-create:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 760px), (max-height: 760px) {
+  .df-stage {
+    min-height: 100dvh;
+    padding: 0;
+  }
+
+  .df-phone {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .df-seat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .df-home-brand h1 {
+    font-size: 28px;
+  }
+}
+
 .df-board {
   position: absolute;
   left: 50%;
