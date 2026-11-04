@@ -16,8 +16,8 @@ type Props = {
 export function DiscardArea({ tiles, columns, rows, className, slotRef, flow = 'down', holdLast = false }: Props) {
   const count = columns * rows
   const sideways = flow === 'turn-left' || flow === 'turn-right'
-  const tileWidth = sideways ? '22px' : '16px'
-  const tileHeight = sideways ? '16px' : '22px'
+  const tileWidth = sideways ? 'var(--df-dh)' : 'var(--df-dw)'
+  const tileHeight = sideways ? 'var(--df-dw)' : 'var(--df-dh)'
   const placeFor = (index: number) => {
     if (flow === 'up-left') {
       return {
