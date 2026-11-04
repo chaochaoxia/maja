@@ -1,2 +1,10 @@
 .worktrees/
 .superpowers/
+web/dist/
+web/node_modules/
+*.tsbuildinfo
+.idea/
+
+.env
+.env.*
+!.env.example

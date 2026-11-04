@@ -1,0 +1,87 @@
+import type { DongfengTableModel, HandCard, SeatSide } from './types'
+import type { TableState } from '../../types/protocol'
+
+type Input = {
+  state: TableState
+  displayHand: string[]
+  separateDraw: boolean
+  countdown: number
+}
+
+function cards(tiles: string[], prefix: string): HandCard[] {
+  return tiles.map((tile, index) => ({ id: `${prefix}-${index}-${tile}`, tile }))
+}
+
+function normalizeMelds(melds: string[][] | string[] | undefined): string[][] {
+  if (!melds || melds.length === 0) {
+    return []
+  }
+  if (Array.isArray(melds[0])) {
+    return melds as string[][]
+  }
+  return (melds as string[]).map((meld) => [meld])
+}
+
+function concealedCount(melds: string[][]) {
+  const exposed = melds.reduce((sum, group) => sum + Math.min(3, group.length), 0)
+  return Math.max(0, 13 - exposed)
+}
+
+function wallCount(remaining: number) {
+  if (remaining <= 0) {
+    return 0
+  }
+  return Math.min(14, Math.max(1, Math.ceil(remaining / 4)))
+}
+
+function seatDistance(selfSeat: number, seat: number) {
+  return (seat - selfSeat + 4) % 4
+}
+
+export function toDongfengTable({ state, displayHand, separateDraw, countdown }: Input): DongfengTableModel {
+  const center = state.centerDiscards ?? { top: [], left: [], right: [], bottom: [] }
+  const separate = separateDraw && displayHand.length > 0
+  const handTiles = separate ? displayHand.slice(0, -1) : displayHand
+  const drawTile = separate ? displayHand[displayHand.length - 1] : undefined
+  const walls = wallCount(state.remainingTiles)
+
+  const seatFor = (distance: number, discards: string[]): SeatSide => {
+    const player = state.opponents.find((item) => seatDistance(state.selfPlayer.seatIndex, item.seatIndex) === distance)
+    if (!player) {
+      return { name: '', score: '', melds: [], discards }
+    }
+    return {
+      name: player.nickname,
+      score: String(player.score),
+      melds: normalizeMelds(player.melds),
+      discards,
+      currentTurn: Boolean(player.isCurrentTurn),
+    }
+  }
+
+  // Turn order advances by seat index. The next player is 下家 and sits on the right.
+  // The snapshot's left/right names follow seat offset, so they are swapped onto the table.
+  const right = seatFor(1, center.left ?? [])
+  const top = seatFor(2, center.top ?? [])
+  const left = seatFor(3, center.right ?? [])
+
+  return {
+    windLabel: `${state.roundIndex}/${state.totalRounds}局`,
+    countdown: String(countdown),
+    centerValue: String(state.remainingTiles),
+    caption: '东风厅',
+    captionDetail: '',
+    selfScore: String(state.selfPlayer.score),
+    walls: { top: walls, left: walls, right: walls, bottom: walls },
+    self: {
+      melds: normalizeMelds(state.selfMelds),
+      hand: cards(handTiles, 'hand'),
+      draw: drawTile ? { id: `draw-${drawTile}`, tile: drawTile } : null,
+      discards: center.bottom ?? [],
+      currentTurn: Boolean(state.selfPlayer.isCurrentTurn),
+    },
+    top: { ...top, concealed: top.name ? concealedCount(top.melds) : 0 },
+    left,
+    right,
+  }
+}

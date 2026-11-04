@@ -1,0 +1,108 @@
+import { useMemo, useRef, useState } from 'react'
+import { DongfengTable, type TileFlyer } from '../components/dongfeng/DongfengTable'
+import { createSampleTable, sampleDeck, sampleDraw, sampleHand, sampleSelfDiscards } from '../components/dongfeng/sampleTable'
+import type { HandCard } from '../components/dongfeng/types'
+
+type Flight = TileFlyer & {
+  source: 'hand' | 'draw'
+  heldDraw: string | null
+}
+
+export function DongfengTablePage() {
+  const phoneRef = useRef<HTMLDivElement>(null)
+  const riverSlotRef = useRef<HTMLDivElement>(null)
+  const deckRef = useRef(sampleDeck())
+  const locked = useRef(false)
+  const [hand, setHand] = useState<HandCard[]>(sampleHand)
+  const [draw, setDraw] = useState<HandCard | null>(sampleDraw)
+  const [river, setRiver] = useState<string[]>(sampleSelfDiscards)
+  const [rightWall, setRightWall] = useState(14)
+  const [flyer, setFlyer] = useState<Flight | null>(null)
+  const [justDrawn, setJustDrawn] = useState(false)
+
+  const model = useMemo(
+    () => createSampleTable({ hand, draw, selfDiscards: river, rightWall }),
+    [hand, draw, river, rightWall],
+  )
+
+  const reset = () => {
+    deckRef.current = sampleDeck()
+    locked.current = false
+    setHand(sampleHand)
+    setDraw(sampleDraw)
+    setRiver(sampleSelfDiscards)
+    setRightWall(14)
+    setFlyer(null)
+    setJustDrawn(false)
+  }
+
+  const finishFlight = (current: Flight) => {
+    setRiver((cards) => [...cards, current.tile])
+    if (current.source === 'hand' && current.heldDraw) {
+      const joined = current.heldDraw
+      setHand((cards) => [...cards, { id: `join-${joined}-${cards.length}`, tile: joined }])
+    }
+    const nextTile = deckRef.current.shift() ?? '2万'
+    setDraw({ id: `draw-${nextTile}-${Date.now()}`, tile: nextTile })
+    setRightWall((count) => Math.max(6, count - 1))
+    setJustDrawn(true)
+    setFlyer(null)
+    locked.current = false
+    window.setTimeout(() => setJustDrawn(false), 560)
+  }
+
+  const launch = (source: 'hand' | 'draw', index: number, element: HTMLElement) => {
+    if (locked.current || !phoneRef.current || !riverSlotRef.current) {
+      return
+    }
+    const tile = source === 'draw' ? draw?.tile : hand[index]?.tile
+    if (!tile) {
+      return
+    }
+    locked.current = true
+    const phone = phoneRef.current.getBoundingClientRect()
+    const from = element.getBoundingClientRect()
+    const to = riverSlotRef.current.getBoundingClientRect()
+    if (source === 'draw') {
+      setDraw(null)
+    } else {
+      setHand((cards) => cards.filter((_, cardIndex) => cardIndex !== index))
+    }
+    setFlyer({
+      tile,
+      x: from.left - phone.left,
+      y: from.top - phone.top,
+      w: from.width,
+      h: from.height,
+      tx: to.left - phone.left,
+      ty: to.top - phone.top,
+      tw: Math.max(22, to.width),
+      th: Math.max(32, to.height),
+      phase: 'start',
+      source,
+      heldDraw: source === 'hand' ? (draw?.tile ?? null) : null,
+    })
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setFlyer((active) => (active ? { ...active, phase: 'go' } : active))
+      })
+    })
+  }
+
+  return (
+    <DongfengTable
+      model={model}
+      phoneRef={phoneRef}
+      discardSlotRef={riverSlotRef}
+      dealing={justDrawn}
+      flyer={flyer}
+      onReset={reset}
+      onSelfTile={launch}
+      onFlyerEnd={() => {
+        if (flyer) {
+          finishFlight(flyer)
+        }
+      }}
+    />
+  )
+}
