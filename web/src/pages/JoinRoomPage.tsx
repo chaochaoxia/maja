@@ -61,7 +61,7 @@ export function JoinRoomPage() {
             }}
           >
             <div className="df-home-brand">
-              <span>潮汕麻将</span>
+              <span>SGMAJA</span>
               <h1>东风厅</h1>
               <p>房号入座 · 2 到 4 人</p>
             </div>
