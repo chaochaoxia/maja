@@ -10,6 +10,7 @@ export type SeatSide = {
   badge?: string
   melds: string[][]
   discards: string[]
+  concealed: number
   currentTurn?: boolean
 }
 
@@ -33,9 +34,7 @@ export type DongfengTableModel = {
     discards: string[]
     currentTurn?: boolean
   }
-  top: SeatSide & {
-    concealed: number
-  }
+  top: SeatSide
   left: SeatSide
   right: SeatSide
 }

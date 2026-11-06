@@ -50,6 +50,8 @@ describe('toDongfengTable', () => {
     expect(model.top.name).toBe('对家')
     expect(model.top.discards).toEqual(['3万'])
     expect(model.top.concealed).toBe(13)
+    expect(model.right.concealed).toBe(10)
+    expect(model.left.concealed).toBe(10)
     expect(model.self.discards).toEqual(['东'])
     expect(model.self.hand.map((card) => card.tile)).toEqual(['2万'])
     expect(model.self.draw?.tile).toBe('9筒')

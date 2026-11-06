@@ -1,9 +1,11 @@
 package ws
 
 import (
+	"strings"
+	"testing"
+
 	"maja/internal/domain"
 	"maja/internal/runtime"
-	"testing"
 )
 
 func TestSettlementHandsFollowSeatOrderAndSeparateTheWinningTile(t *testing.T) {
@@ -53,6 +55,44 @@ func TestSettlementHandsFollowSeatOrderAndSeparateTheWinningTile(t *testing.T) {
 	}
 	if hands[2].SeatLabel != "对家" || hands[3].SeatLabel != "上家" {
 		t.Fatalf("expected opposite then previous, got %+v %+v", hands[2], hands[3])
+	}
+}
+
+func TestSettlementHandsSortConcealedTilesAndMelds(t *testing.T) {
+	room := &domain.Room{
+		RoomCode: "824613",
+		Seats: [4]domain.Seat{
+			{SeatIndex: 0, PlayerID: "self", Nickname: "你"},
+			{SeatIndex: 1, PlayerID: "right", Nickname: "林叔"},
+		},
+	}
+	round := domain.NewRound(1, 0)
+	round.SetActiveSeatIndices([]int{0, 1})
+	round.Phase = domain.RoundPhaseSettling
+	round.Hands[1] = domain.HandState{
+		Melds:          [][]domain.Tile{{"3W", "1W", "2W"}},
+		ConcealedTiles: []domain.Tile{"东", "3T", "2B", "1W"},
+	}
+	round.Result = &domain.RoundResult{
+		IsLiuju:     true,
+		ScoreDeltas: map[int]int{},
+	}
+
+	snapshot, ok := BuildTableSnapshot(room, round, "self", runtime.TimeoutSnapshot{})
+	if !ok || snapshot.RoundResult == nil {
+		t.Fatal("expected round result")
+	}
+	var hand TableSettlementHand
+	for _, item := range snapshot.RoundResult.Hands {
+		if item.Nickname == "林叔" {
+			hand = item
+		}
+	}
+	if len(hand.Melds) != 1 || strings.Join(hand.Melds[0], "") != "1万2万3万" {
+		t.Fatalf("expected meld sorted as 1万2万3万, got %+v", hand.Melds)
+	}
+	if strings.Join(hand.Concealed, "") != "1万2筒3条东" {
+		t.Fatalf("expected concealed sorted 万筒条字, got %+v", hand.Concealed)
 	}
 }
 

@@ -314,12 +314,12 @@ body:has(.df-stage) {
 }
 
 .df-board {
-  --df-dw: calc(100cqi / 26);
+  --df-dw: calc(100cqi / 23);
   --df-dh: calc(var(--df-dw) * 1.375);
   position: absolute;
   left: 50%;
-  top: 46%;
-  width: min(calc(100cqi - 28px), 68cqh);
+  top: 44%;
+  width: min(calc(100cqi - 12px), 76cqh);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
 }
@@ -340,11 +340,11 @@ body:has(.df-stage) {
   z-index: 1;
   top: 0;
   bottom: 0;
-  left: 16%;
-  right: 16%;
+  left: 10%;
+  right: 10%;
   display: grid;
-  grid-template-columns: 36% minmax(0, 1fr) 36%;
-  grid-template-rows: 28% minmax(0, 1fr) 28%;
+  grid-template-columns: 34% minmax(0, 1fr) 34%;
+  grid-template-rows: 26% minmax(0, 1fr) 26%;
   border: 2px solid #e6c56a;
   border-radius: 4px;
 }
@@ -401,7 +401,7 @@ body:has(.df-stage) {
 
 .df-discards {
   display: grid;
-  gap: 2px;
+  gap: 1px;
   z-index: 1;
 }
 
@@ -414,13 +414,13 @@ body:has(.df-stage) {
 .df-above {
   position: absolute;
   left: 50%;
-  top: calc(var(--df-dh) * -3.4);
+  top: -2px;
   z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  transform: translateX(-50%);
+  gap: 12px;
+  transform: translate(-50%, -100%);
 }
 
 .df-opp-top .df-meld img {
@@ -444,6 +444,48 @@ body:has(.df-stage) {
 .df-opp-hand i {
   width: calc(var(--df-dw) * 0.88);
   height: calc(var(--df-dh) * 0.82);
+}
+
+.df-opp-hand.df-opp-hand-across i {
+  position: relative;
+  overflow: hidden;
+  width: calc(var(--df-dw) * 0.72);
+  height: calc(var(--df-dw) * 1.1);
+  border-radius: 2px;
+  box-shadow: none;
+  background: linear-gradient(#7ddea0, #1f8a3d);
+}
+
+.df-opp-hand.df-opp-hand-across i::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 12.4%;
+  background: linear-gradient(#fffdf8, #e7dcc8);
+}
+
+.df-opp-hand-side {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  flex-direction: column;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.df-opp-hand-left {
+  left: 1px;
+}
+
+.df-opp-hand-right {
+  right: 1px;
+}
+
+.df-opp-hand-side i {
+  width: calc(var(--df-dh) * 0.7);
+  height: calc(var(--df-dw) * 0.74);
 }
 
 .df-discard-tile {
@@ -530,6 +572,7 @@ body:has(.df-stage) {
 .df-above .df-opp-top {
   position: static;
   transform: none;
+  gap: 4px;
 }
 
 .df-opp-left,
@@ -542,11 +585,11 @@ body:has(.df-stage) {
 }
 
 .df-opp-left {
-  left: 2px;
+  left: calc(var(--df-dh) * 0.7 + 3px);
 }
 
 .df-opp-right {
-  right: 2px;
+  right: calc(var(--df-dh) * 0.7 + 3px);
 }
 
 .df-opp-left .df-meld,
@@ -556,22 +599,22 @@ body:has(.df-stage) {
 }
 
 .df-flat-tile {
-  width: calc(var(--df-dh) * 1.18);
-  height: calc(var(--df-dw) * 1.12);
+  width: calc(var(--df-dh) * 0.9);
+  height: calc(var(--df-dw) * 0.86);
   display: grid;
   place-items: center;
 }
 
 .df-flat-tile img {
-  width: calc(var(--df-dw) * 1.12);
-  height: calc(var(--df-dh) * 1.18);
+  width: calc(var(--df-dw) * 0.86);
+  height: calc(var(--df-dh) * 0.9);
   margin: 0;
 }
 
 .df-cloth .df-opp-left .df-flat-tile img,
 .df-cloth .df-opp-right .df-flat-tile img {
-  width: calc(var(--df-dw) * 1.12);
-  height: calc(var(--df-dh) * 1.18);
+  width: calc(var(--df-dw) * 0.86);
+  height: calc(var(--df-dh) * 0.9);
 }
 
 .df-opp-left .df-flat-tile img {
@@ -971,7 +1014,7 @@ body:has(.df-stage) {
 .df-settle-tiles {
   display: flex;
   align-items: flex-end;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
   overflow-x: auto;
 }
@@ -989,8 +1032,9 @@ body:has(.df-stage) {
 }
 
 .df-settle-tiles img {
-  width: 15px;
-  height: 21px;
+  width: 16px;
+  height: 22px;
+  flex-shrink: 0;
   object-fit: contain;
 }
 
@@ -1000,8 +1044,8 @@ body:has(.df-stage) {
 }
 
 .df-settle-win img {
-  width: 18px;
-  height: 26px;
+  width: 20px;
+  height: 28px;
 }
 
 .df-settle-win i {
@@ -1073,14 +1117,14 @@ body:has(.df-stage) {
 }
 
 .df-avatar {
-  width: 46px;
-  height: 46px;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
   background: #f7f4ee;
   box-shadow:
     0 0 0 2px #111,
-    0 0 0 4px #f7f4ee,
-    0 0 0 6px #111;
+    0 0 0 3px #f7f4ee,
+    0 0 0 5px #111;
 }
 
 .df-avatar.is-turn {
@@ -1154,9 +1198,21 @@ body:has(.df-stage) {
 
 .df-seat-top {
   left: 50%;
-  top: 6px;
+  top: -34px;
+  z-index: 5;
+  flex-direction: row;
+  gap: 4px;
   transform: translateX(-50%);
   align-items: center;
+}
+
+.df-seat-top b {
+  margin-top: 0;
+}
+
+.df-seat .df-seat-label strong,
+.df-corner .df-seat-label strong {
+  font-size: 10px;
 }
 
 .df-seat-right {

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { sortTiles } from './dongfeng/tileOrder'
 import { Face } from './dongfeng/tiles'
 import type { RoundResult, SettlementHand } from '../types/protocol'
 
@@ -25,15 +26,18 @@ function SettlementHands({ hands }: { hands: SettlementHand[] }) {
             <strong>{scoreText(hand.delta)}</strong>
           </header>
           <div className="df-settle-tiles">
-            {hand.melds.map((group) => (
-              <span key={group.join('-')} className="df-settle-meld">
-                {group.map((tile, index) => (
-                  <Face key={`${tile}-${index}`} tile={tile} />
-                ))}
-              </span>
-            ))}
+            {hand.melds.map((group, groupIndex) => {
+              const tiles = sortTiles(group)
+              return (
+                <span key={`${groupIndex}-${tiles.join('-')}`} className="df-settle-meld">
+                  {tiles.map((tile, index) => (
+                    <Face key={`${tile}-${index}`} tile={tile} />
+                  ))}
+                </span>
+              )
+            })}
             <span className="df-settle-concealed">
-              {hand.concealed.map((tile, index) => (
+              {sortTiles(hand.concealed).map((tile, index) => (
                 <Face key={`${tile}-${index}`} tile={tile} />
               ))}
             </span>

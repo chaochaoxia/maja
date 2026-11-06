@@ -13,9 +13,12 @@ type Props = {
   children?: ReactNode
 }
 
-function Wall({ count, className }: { count: number; className: string }) {
+function ConcealedHand({ count, label, className }: { count: number; label: string; className: string }) {
+  if (count <= 0) {
+    return null
+  }
   return (
-    <div className={className} aria-hidden="true">
+    <div className={className} aria-label={label}>
       {Array.from({ length: count }, (_, index) => (
         <i key={index} />
       ))}
@@ -27,12 +30,6 @@ export function TableCloth({ model, discardSlotRef, showNames = false, holdLastD
   return (
     <section className="df-felt" aria-label={model.caption}>
       <p className="df-wind">{model.windLabel}</p>
-      <div className="df-side df-side-left">
-        <Wall count={model.walls.left} className="df-wall df-wall-side" />
-      </div>
-      <div className="df-side df-side-right">
-        <Wall count={model.walls.right} className="df-wall df-wall-side" />
-      </div>
       {model.top.name ? (
         <div className="df-seat df-seat-top">
           <PlayerAvatar
@@ -49,11 +46,7 @@ export function TableCloth({ model, discardSlotRef, showNames = false, holdLastD
       <div className="df-board">
         <div className="df-cloth">
           <div className="df-above">
-            <div className="df-opp-hand" aria-label="对家手牌">
-              {Array.from({ length: model.top.concealed }, (_, index) => (
-                <i key={index} />
-              ))}
-            </div>
+            <ConcealedHand count={model.top.concealed} label="对家手牌" className="df-opp-hand df-opp-hand-across" />
             <div className="df-opp df-opp-top">
               <MeldGroups groups={model.top.melds} />
             </div>
@@ -68,6 +61,8 @@ export function TableCloth({ model, discardSlotRef, showNames = false, holdLastD
               <PlayerAvatar name={model.right.name} score={model.right.score} showName={showNames} currentTurn={model.right.currentTurn} />
             </div>
           ) : null}
+          <ConcealedHand count={model.left.concealed} label="上家手牌" className="df-opp-hand df-opp-hand-side df-opp-hand-left" />
+          <ConcealedHand count={model.right.concealed} label="下家手牌" className="df-opp-hand df-opp-hand-side df-opp-hand-right" />
           <div className="df-opp df-opp-left">
             <MeldGroups groups={model.left.melds} flat />
           </div>

@@ -1020,7 +1020,7 @@ describe('TablePage', () => {
               concealed: ['白'],
               winningTile: '5筒',
             },
-            { seatLabel: '下家', nickname: '林叔', delta: -2, melds: [], concealed: ['2万'] },
+            { seatLabel: '下家', nickname: '林叔', delta: -2, melds: [['3万', '1万', '2万']], concealed: ['东', '3条', '2筒', '1万'] },
             { seatLabel: '对家', nickname: '阿强', delta: -2, melds: [], concealed: ['3万'] },
             { seatLabel: '上家', nickname: '阿发', delta: -2, melds: [], concealed: ['4万'] },
           ],
@@ -1037,6 +1037,10 @@ describe('TablePage', () => {
     expect(rows[3]).toHaveTextContent('上家 阿发')
     expect(document.querySelector('.df-settle-win img')).toHaveAttribute('alt', '5筒')
     expect(document.querySelector('.df-settle-concealed img[alt="5筒"]')).not.toBeInTheDocument()
+    const rightTiles = [...rows[1].querySelectorAll('.df-settle-concealed img')].map((img) => img.getAttribute('alt'))
+    expect(rightTiles).toEqual(['1万', '2筒', '3条', '东'])
+    const rightMeld = [...rows[1].querySelectorAll('.df-settle-meld img')].map((img) => img.getAttribute('alt'))
+    expect(rightMeld).toEqual(['1万', '2万', '3万'])
   })
 
   it('renders pong and kong melds as tile faces for all players', async () => {

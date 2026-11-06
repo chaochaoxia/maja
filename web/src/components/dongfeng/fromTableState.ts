@@ -48,13 +48,15 @@ export function toDongfengTable({ state, displayHand, separateDraw, countdown }:
   const seatFor = (distance: number, discards: string[]): SeatSide => {
     const player = state.opponents.find((item) => seatDistance(state.selfPlayer.seatIndex, item.seatIndex) === distance)
     if (!player) {
-      return { name: '', score: '', melds: [], discards }
+      return { name: '', score: '', melds: [], discards, concealed: 0 }
     }
+    const melds = normalizeMelds(player.melds)
     return {
       name: player.nickname,
       score: String(player.score),
-      melds: normalizeMelds(player.melds),
+      melds,
       discards,
+      concealed: concealedCount(melds),
       currentTurn: Boolean(player.isCurrentTurn),
     }
   }
@@ -80,7 +82,7 @@ export function toDongfengTable({ state, displayHand, separateDraw, countdown }:
       discards: center.bottom ?? [],
       currentTurn: Boolean(state.selfPlayer.isCurrentTurn),
     },
-    top: { ...top, concealed: top.name ? concealedCount(top.melds) : 0 },
+    top,
     left,
     right,
   }

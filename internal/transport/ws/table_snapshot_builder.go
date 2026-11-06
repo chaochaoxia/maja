@@ -292,8 +292,8 @@ func buildSettlementHands(room *domain.Room, round *domain.RoundState, selfSeatI
 			SeatLabel:   settlementSeatLabel(relativeDistance(selfSeatIndex, seatIndex)),
 			Nickname:    room.Seats[seatIndex].Nickname,
 			Delta:       round.Result.ScoreDeltas[seatIndex],
-			Melds:       toMeldTileLabels(round.Hands[seatIndex].Melds),
-			Concealed:   toTileLabels(concealed),
+			Melds:       toMeldTileLabels(sortMelds(round.Hands[seatIndex].Melds)),
+			Concealed:   toTileLabels(sortSettlementTiles(concealed)),
 			WinningTile: shownWin,
 			Winner:      winner,
 		})
@@ -413,6 +413,56 @@ func cloneScoreMap(scores map[int]int) map[int]int {
 		copied[seatIndex] = score
 	}
 	return copied
+}
+
+func sortMelds(melds [][]domain.Tile) [][]domain.Tile {
+	sorted := make([][]domain.Tile, 0, len(melds))
+	for _, meld := range melds {
+		sorted = append(sorted, sortSettlementTiles(meld))
+	}
+	return sorted
+}
+
+func sortSettlementTiles(tiles []domain.Tile) []domain.Tile {
+	sorted := append([]domain.Tile(nil), tiles...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		return displayTileKey(sorted[i]) < displayTileKey(sorted[j])
+	})
+	return sorted
+}
+
+func displayTileKey(tile domain.Tile) int {
+	switch string(tile) {
+	case "东":
+		return 300
+	case "南":
+		return 301
+	case "西":
+		return 302
+	case "北":
+		return 303
+	case "中":
+		return 304
+	case "发":
+		return 305
+	case "白":
+		return 306
+	}
+	code := string(tile)
+	if len(code) != 2 {
+		return 999
+	}
+	rank := int(code[0] - '0')
+	switch code[1] {
+	case 'W':
+		return rank
+	case 'B':
+		return 100 + rank
+	case 'T':
+		return 200 + rank
+	default:
+		return 900 + rank
+	}
 }
 
 func toMeldTileLabels(melds [][]domain.Tile) [][]string {

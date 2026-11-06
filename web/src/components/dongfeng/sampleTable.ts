@@ -62,6 +62,7 @@ export function createSampleTable(input: {
       name: '上家',
       score: '4800',
       badge: '万',
+      concealed: 7,
       melds: [
         ['2筒', '2筒', '2筒'],
         ['5万', '5万', '5万'],
@@ -71,6 +72,7 @@ export function createSampleTable(input: {
     right: {
       name: '下家',
       score: '6000',
+      concealed: 7,
       melds: [
         ['中', '中', '中', '中'],
         ['1万', '1万', '1万'],

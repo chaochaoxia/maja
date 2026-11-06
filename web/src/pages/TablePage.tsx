@@ -4,50 +4,13 @@ import { clearSession, readSession } from '../app/session-context'
 import { DongfengTable, type LiveAction, type TileFlyer } from '../components/dongfeng/DongfengTable'
 import { toDongfengTable } from '../components/dongfeng/fromTableState'
 import { planTableMotion } from '../components/dongfeng/tableMotion'
+import { sortDisplayTiles } from '../components/dongfeng/tileOrder'
 import { MatchSummaryPage } from '../components/MatchSummaryPage'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
 import { startNextRound } from '../lib/api'
 import { connectRoomSocket } from '../lib/ws'
 import type { ActionType, TableAction, TableEvent, TableState, TableStatePayload } from '../types/protocol'
-
-function tileSortWeight(tile: string): [number, number] {
-  if (tile.length === 2 && tile[1] === '万') {
-    return [0, Number(tile[0])]
-  }
-  if (tile.length === 2 && tile[1] === '筒') {
-    return [1, Number(tile[0])]
-  }
-  if (tile.length === 2 && tile[1] === '条') {
-    return [2, Number(tile[0])]
-  }
-  const honorOrder: Record<string, number> = { 东: 0, 南: 1, 西: 2, 北: 3, 中: 4, 发: 5, 白: 6 }
-  if (tile in honorOrder) {
-    return [3, honorOrder[tile]]
-  }
-  return [4, 0]
-}
-
-function sortDisplayTiles(handTiles: string[], latestDraw?: string, keepLatestDrawSeparate?: boolean): string[] {
-  const tiles = [...handTiles]
-  if (!keepLatestDrawSeparate || !latestDraw) {
-    return tiles.sort((left, right) => {
-      const [leftGroup, leftValue] = tileSortWeight(left)
-      const [rightGroup, rightValue] = tileSortWeight(right)
-      return leftGroup - rightGroup || leftValue - rightValue
-    })
-  }
-
-  const latestDrawIndex = tiles.lastIndexOf(latestDraw)
-  if (latestDrawIndex === -1) {
-    return sortDisplayTiles(handTiles)
-  }
-
-  const latestDrawTile = tiles.splice(latestDrawIndex, 1)[0]
-  const sortedTiles = sortDisplayTiles(tiles)
-  sortedTiles.push(latestDrawTile)
-  return sortedTiles
-}
 
 function resolveCountdown(state: TableState | null): number {
   if (!state?.deadlineAt) {

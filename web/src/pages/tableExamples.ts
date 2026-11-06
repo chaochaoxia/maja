@@ -55,7 +55,7 @@ export const roundSettleExample: TableState = {
         nickname: '林叔',
         delta: -2,
         melds: [['2筒', '2筒', '2筒']],
-        concealed: ['1条', '2条', '3条', '4万', '5万', '6万', '9筒', '9筒', '南', '南'],
+        concealed: ['4万', '5万', '6万', '9筒', '9筒', '1条', '2条', '3条', '南', '南'],
       },
       {
         seatLabel: '对家',
@@ -69,7 +69,7 @@ export const roundSettleExample: TableState = {
         nickname: '阿发',
         delta: -2,
         melds: [['8筒', '8筒', '8筒']],
-        concealed: ['4条', '5条', '6条', '7万', '8万', '9万', '北', '北', '发', '发'],
+        concealed: ['7万', '8万', '9万', '4条', '5条', '6条', '北', '北', '发', '发'],
       },
     ],
     deltas: [
