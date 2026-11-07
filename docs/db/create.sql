@@ -1,6 +1,7 @@
 CREATE TABLE `room_models` (
                                `id` bigint unsigned NOT NULL AUTO_INCREMENT,
                                `room_code` varchar(32) DEFAULT NULL,
+                               `join_code` varchar(6) DEFAULT NULL,
                                `owner_player_id` varchar(64) DEFAULT NULL,
                                `total_rounds` bigint DEFAULT NULL,
                                `current_round` bigint DEFAULT NULL,
@@ -11,6 +12,7 @@ CREATE TABLE `room_models` (
                                `deleted_at` datetime(3) DEFAULT NULL,
                                PRIMARY KEY (`id`),
                                UNIQUE KEY `uni_room_models_room_code` (`room_code`),
+                               UNIQUE KEY `uni_room_models_join_code` (`join_code`),
                                KEY `idx_room_models_deleted_at` (`deleted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

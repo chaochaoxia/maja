@@ -82,6 +82,27 @@ body:has(.df-stage) {
   overflow: auto;
 }
 
+.df-join-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: rgba(20, 6, 4, 0.62);
+}
+
+.df-join-mask .df-home-card {
+  width: min(100%, 320px);
+}
+
+.df-join-mask h2 {
+  margin: 0;
+  text-align: center;
+  color: #f0d78c;
+  font-size: 22px;
+}
+
 .df-home-card {
   width: min(100%, 340px);
   display: grid;
@@ -954,8 +975,77 @@ body:has(.df-stage) {
 }
 
 .df-sheet .result-modal:has(.df-settle-hands) {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 12px;
   gap: 8px;
+}
+
+.df-bonus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f8ecd4;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.df-bonus img {
+  width: 28px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.df-score-ledger {
+  display: grid;
+  border: 1px solid rgba(230, 197, 106, 0.4);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.df-score-ledger-head,
+.df-score-ledger-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+}
+
+.df-score-ledger-head {
+  background: rgba(230, 197, 106, 0.16);
+  color: #f0d78c;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.df-score-ledger-head span,
+.df-score-ledger-row span,
+.df-score-ledger-row b {
+  padding: 5px 4px;
+}
+
+.df-score-ledger-head span:not(:first-child),
+.df-score-ledger-row b {
+  text-align: right;
+}
+
+.df-score-ledger-row {
+  color: #f8ecd4;
+  font-size: 12px;
+}
+
+.df-score-ledger-row + .df-score-ledger-row {
+  box-shadow: inset 0 1px 0 rgba(230, 197, 106, 0.22);
+}
+
+.df-score-ledger-row b {
+  font-variant-numeric: tabular-nums;
+  color: #f0d78c;
+}
+
+.df-score-ledger-row b.is-down {
+  color: #e7b2a4;
 }
 
 .df-settle-hands {
@@ -1365,7 +1455,7 @@ body:has(.df-stage) {
   transition: transform 0.12s ease;
 }
 
-.df-rack.is-acting .df-tile:hover {
+.df-rack.is-acting .df-tile.is-raised {
   transform: translateY(-12px);
   z-index: 2;
 }

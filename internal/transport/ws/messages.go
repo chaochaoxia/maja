@@ -129,6 +129,12 @@ type TableRoundResult struct {
 	MultiplierLabel string `json:"multiplierLabel,omitempty"`
 	// Deltas 表示本局各玩家分数变化。
 	Deltas []TableScoreDelta `json:"deltas"`
+	// GangScores 表示本局各玩家的杠分。
+	GangScores []TableScoreDelta `json:"gangScores,omitempty"`
+	// HuScores 表示本局各玩家的胡牌分。
+	HuScores []TableScoreDelta `json:"huScores,omitempty"`
+	// RoundScores 表示本局胡分与杠分相加后的得分。
+	RoundScores []TableScoreDelta `json:"roundScores,omitempty"`
 	// TotalScores 表示结算后各玩家当前整场累计总分。
 	TotalScores []TableTotalScore `json:"totalScores"`
 	// Hands 表示按本家、下家、对家、上家排列的四家牌序。
@@ -139,6 +145,8 @@ type TableRoundResult struct {
 type TableSnapshot struct {
 	// RoomCode 表示该快照所属的房间编码。
 	RoomCode string `json:"roomCode"`
+	// JoinCode 表示玩家看到和输入的 6 位房号。
+	JoinCode string `json:"joinCode,omitempty"`
 	// RoundIndex 表示当前快照对应的小局序号。
 	RoundIndex int `json:"roundIndex"`
 	// TotalRounds 表示整场预设的总局数。

@@ -368,3 +368,32 @@ func TestResolveReactionWindowUsesGangHouDianPaoMultiplier(t *testing.T) {
 		t.Fatalf("expected source keep gang score +3, got %#v", round.Result.GangScoreDeltas)
 	}
 }
+
+func TestQiangBuGangDropsOnlyTheRobbedKongScore(t *testing.T) {
+	eng := New()
+	round := domain.NewRound(1, 0)
+	round.Phase = domain.RoundPhaseResponding
+	round.Hands[1] = domain.HandState{Melds: [][]domain.Tile{{"5T", "5T", "5T", "5T"}}}
+	round.PendingGangScoreDeltas = map[int]int{0: 5, 1: 1, 2: -3, 3: -3}
+	round.ReactionWindow = &domain.ReactionWindow{
+		WindowID:        "rw-bu-kong",
+		SourceSeatIndex: 1,
+		Tile:            domain.Tile("5T"),
+		CandidateActionsBySeat: map[int][]domain.ActionType{
+			2: {domain.ActionHu},
+		},
+		ResponsesBySeat: map[int]domain.ActionType{
+			2: domain.ActionHu,
+		},
+	}
+
+	if err := eng.ResolveReactionWindow(round); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if round.Result.GangScoreDeltas[0] != 6 || round.Result.GangScoreDeltas[1] != -2 || round.Result.GangScoreDeltas[2] != -2 || round.Result.GangScoreDeltas[3] != -2 {
+		t.Fatalf("expected earlier an kong to remain, got %#v", round.Result.GangScoreDeltas)
+	}
+	if round.Result.ScoreDeltas[0] != 6 {
+		t.Fatalf("expected earlier kong score folded into seat 0, got %#v", round.Result.ScoreDeltas)
+	}
+}

@@ -48,6 +48,7 @@ func BuildTableSnapshotWithScores(room *domain.Room, round *domain.RoundState, p
 
 	snapshot := TableSnapshot{
 		RoomCode:       room.RoomCode,
+		JoinCode:       room.JoinCode,
 		RoundIndex:     round.RoundIndex,
 		TotalRounds:    room.TotalRounds,
 		RemainingTiles: round.RemainingTileCount,
@@ -244,10 +245,19 @@ func buildRoundResult(room *domain.Room, round *domain.RoundState, selfSeatIndex
 	}
 	seatIndices := roomOccupiedSeats(room)
 	deltas := make([]TableScoreDelta, 0, len(seatIndices))
+	gangScores := make([]TableScoreDelta, 0, len(seatIndices))
+	huScores := make([]TableScoreDelta, 0, len(seatIndices))
+	roundScores := make([]TableScoreDelta, 0, len(seatIndices))
 	totals := make([]TableTotalScore, 0, len(seatIndices))
 	for _, seatIndex := range seatIndices {
 		seat := room.Seats[seatIndex]
 		deltas = append(deltas, TableScoreDelta{Nickname: seat.Nickname, Delta: result.ScoreDeltas[seatIndex]})
+		gangScores = append(gangScores, TableScoreDelta{Nickname: seat.Nickname, Delta: result.GangScoreDeltas[seatIndex]})
+		huScores = append(huScores, TableScoreDelta{Nickname: seat.Nickname, Delta: result.HuScoreDeltas[seatIndex]})
+		roundScores = append(roundScores, TableScoreDelta{
+			Nickname: seat.Nickname,
+			Delta:    result.HuScoreDeltas[seatIndex] + result.GangScoreDeltas[seatIndex],
+		})
 		totals = append(totals, TableTotalScore{Nickname: seat.Nickname, Score: totalScores[seatIndex]})
 	}
 	return &TableRoundResult{
@@ -257,6 +267,9 @@ func buildRoundResult(room *domain.Room, round *domain.RoundState, selfSeatIndex
 		PatternLabel:    multiplierReasonLabel(result.AppliedMultiplierReason),
 		MultiplierLabel: fmt.Sprintf("%d倍", result.AppliedMultiplier),
 		Deltas:          deltas,
+		GangScores:      gangScores,
+		HuScores:        huScores,
+		RoundScores:     roundScores,
 		TotalScores:     totals,
 		Hands:           buildSettlementHands(room, round, selfSeatIndex),
 	}

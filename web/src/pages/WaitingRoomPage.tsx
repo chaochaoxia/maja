@@ -176,7 +176,7 @@ export function WaitingRoomPage() {
           <div className="df-home-card df-wait-card">
             <div className="df-home-brand">
               <span>房间等待</span>
-              <h1>房号 {room.roomCode}</h1>
+              <h1>房号 {room.joinCode || room.roomCode}</h1>
               <p className="df-wait-meta">
                 <span>总局数 {room.totalRounds} 局</span>
                 <span>已入座 {occupiedSeats}/4</span>

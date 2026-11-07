@@ -11,6 +11,7 @@ export type Seat = {
 export type Room = {
   id: string
   roomCode: string
+  joinCode?: string
   ownerPlayerId: string
   totalRounds: number
   currentRound: number
@@ -55,6 +56,9 @@ export type RoundResult = {
   patternLabel?: string
   multiplierLabel?: string
   deltas: Array<{ nickname: string; delta: number }>
+  gangScores?: Array<{ nickname: string; delta: number }>
+  huScores?: Array<{ nickname: string; delta: number }>
+  roundScores?: Array<{ nickname: string; delta: number }>
   totalScores: Array<{ nickname: string; score: number }>
   hands?: SettlementHand[]
 }
@@ -95,6 +99,7 @@ export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejected
 
 export type TableStatePayload = {
   roomCode: string
+  joinCode?: string
   roundIndex: number
   totalRounds: number
   remainingTiles: number

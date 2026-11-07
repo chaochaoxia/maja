@@ -10,8 +10,10 @@ import (
 type RoomModel struct {
 	// ID 表示房间记录的主键标识。
 	ID uint `gorm:"primaryKey"`
-	// RoomCode 表示房间对外使用的房间编码。
+	// RoomCode 表示房间在服务内部使用的房间编码。
 	RoomCode string `gorm:"type:varchar(32);uniqueIndex"`
+	// JoinCode 表示玩家加入房间时使用的 6 位房号。
+	JoinCode *string `gorm:"type:varchar(6);uniqueIndex"`
 	// OwnerPlayerID 表示当前房主的玩家标识。
 	OwnerPlayerID string `gorm:"type:varchar(64)"`
 	// TotalRounds 表示整场预设的总局数。

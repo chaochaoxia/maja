@@ -27,6 +27,27 @@ func TestCreateRoomReturnsOwnerSeatAndToken(t *testing.T) {
 	if token == "" {
 		t.Fatal("expected non-empty token")
 	}
+	if len(room.JoinCode) != 6 || room.JoinCode == room.RoomCode {
+		t.Fatalf("expected a 6-digit join code distinct from %s, got %s", room.RoomCode, room.JoinCode)
+	}
+}
+
+func TestJoinRoomAcceptsSixDigitJoinCode(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+	rooms.roomCodeGenerator = &fixedRoomCodeGenerator{codes: []string{"243316987481255936"}}
+
+	created, _, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create error: %v", err)
+	}
+	joined, _, _, err := rooms.JoinRoom(created.JoinCode, "阿强")
+	if err != nil {
+		t.Fatalf("unexpected join error: %v", err)
+	}
+	if joined.RoomCode != created.RoomCode {
+		t.Fatalf("expected internal room %s, got %s", created.RoomCode, joined.RoomCode)
+	}
 }
 
 func TestCreateRoomPersistsRoomSnapshot(t *testing.T) {

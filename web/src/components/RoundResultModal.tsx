@@ -13,6 +13,55 @@ function scoreText(value: number) {
   return value > 0 ? `+${value}` : String(value)
 }
 
+function scoreOf(items: Array<{ nickname: string; delta: number }> | undefined, nickname: string) {
+  return items?.find((item) => item.nickname === nickname)?.delta ?? 0
+}
+
+function ScoreLedger({
+  gangScores,
+  huScores,
+  roundScores,
+  totalScores,
+}: {
+  gangScores: Array<{ nickname: string; delta: number }>
+  huScores: Array<{ nickname: string; delta: number }>
+  roundScores: Array<{ nickname: string; delta: number }>
+  totalScores: Array<{ nickname: string; score: number }>
+}) {
+  const names = [...totalScores.map((item) => item.nickname)]
+  for (const item of [...roundScores, ...gangScores, ...huScores]) {
+    if (!names.includes(item.nickname)) {
+      names.push(item.nickname)
+    }
+  }
+  return (
+    <div className="df-score-ledger">
+      <div className="df-score-ledger-head">
+        <span />
+        <span>杠分</span>
+        <span>胡牌分</span>
+        <span>本局总得分</span>
+        <span>当前总分</span>
+      </div>
+      {names.map((nickname) => {
+        const gang = scoreOf(gangScores, nickname)
+        const round = scoreOf(roundScores, nickname)
+        const hu = huScores.length > 0 ? scoreOf(huScores, nickname) : round - gang
+        const total = totalScores.find((item) => item.nickname === nickname)?.score ?? 0
+        return (
+          <div key={nickname} className="df-score-ledger-row">
+            <span>{nickname}</span>
+            <b className={gang < 0 ? 'is-down' : undefined}>{scoreText(gang)}</b>
+            <b className={hu < 0 ? 'is-down' : undefined}>{scoreText(hu)}</b>
+            <b className={round < 0 ? 'is-down' : undefined}>{scoreText(round)}</b>
+            <b className={total < 0 ? 'is-down' : undefined}>{scoreText(total)}</b>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function SettlementHands({ hands }: { hands: SettlementHand[] }) {
   return (
     <ol className="df-settle-hands">
@@ -59,34 +108,24 @@ export function RoundResultModal({ result, open = false, footer }: Props) {
     return null
   }
   const hands = result.hands ?? []
+  const gangScores = result.gangScores ?? []
+  const huScores = result.huScores ?? []
+  const roundScores = result.roundScores ?? result.deltas
 
   return (
     <section className="overlay-card result-modal">
       <h2>本局结算</h2>
       <p className="result-title">{result.winnerLine}</p>
       {hands.length > 0 ? <SettlementHands hands={hands} /> : null}
-      {result.bonusTile ? <p>翻码：{result.bonusTile}</p> : null}
-      {result.patternLabel ? <p>牌型：{result.patternLabel}</p> : null}
-      {result.multiplierLabel ? <p>倍数：{result.multiplierLabel}</p> : null}
-      {hands.length === 0 ? (
-        <div className="result-grid">
-          {result.deltas.map((item) => (
-            <div key={item.nickname} className="result-row">
-              <span>{item.nickname}</span>
-              <strong>{scoreText(item.delta)}</strong>
-            </div>
-          ))}
+      {result.bonusTile ? (
+        <div className="df-bonus">
+          <span>翻码</span>
+          <Face tile={result.bonusTile} />
         </div>
       ) : null}
-      <div className="total-score-block">
-        <p>当前总分</p>
-        {result.totalScores.map((item) => (
-          <div key={item.nickname} className="result-row">
-            <span>{item.nickname}</span>
-            <strong>{scoreText(item.score)}</strong>
-          </div>
-        ))}
-      </div>
+      {result.patternLabel ? <p>牌型：{result.patternLabel}</p> : null}
+      {result.multiplierLabel ? <p>倍数：{result.multiplierLabel}</p> : null}
+      <ScoreLedger gangScores={gangScores} huScores={huScores} roundScores={roundScores} totalScores={result.totalScores} />
       {footer}
     </section>
   )

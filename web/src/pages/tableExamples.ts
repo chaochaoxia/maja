@@ -36,6 +36,18 @@ export const roundSettleExample: TableState = {
     bonusTile: '5筒',
     patternLabel: '碰碰胡',
     multiplierLabel: '2倍',
+    gangScores: [
+      { nickname: '你', delta: 3 },
+      { nickname: '林叔', delta: -3 },
+      { nickname: '阿强', delta: 0 },
+      { nickname: '阿发', delta: 0 },
+    ],
+    huScores: [
+      { nickname: '你', delta: 3 },
+      { nickname: '林叔', delta: 1 },
+      { nickname: '阿强', delta: -2 },
+      { nickname: '阿发', delta: -2 },
+    ],
     hands: [
       {
         seatLabel: '本家',
@@ -73,6 +85,12 @@ export const roundSettleExample: TableState = {
       },
     ],
     deltas: [
+      { nickname: '你', delta: 6 },
+      { nickname: '林叔', delta: -2 },
+      { nickname: '阿强', delta: -2 },
+      { nickname: '阿发', delta: -2 },
+    ],
+    roundScores: [
       { nickname: '你', delta: 6 },
       { nickname: '林叔', delta: -2 },
       { nickname: '阿强', delta: -2 },

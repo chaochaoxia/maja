@@ -271,7 +271,10 @@ describe('TablePage', () => {
     expect(await screen.findByText('当前阶段：出牌中')).toBeInTheDocument()
     expect(screen.getByText('阿杰')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: '2万' }))
+    const tile = screen.getByRole('button', { name: '2万' })
+    fireEvent.click(tile)
+    expect(socket.send).not.toHaveBeenCalled()
+    fireEvent.click(tile)
 
     await waitFor(() => {
       expect(socket.send).toHaveBeenCalledWith(
@@ -675,6 +678,8 @@ describe('TablePage', () => {
 
     const tileButtons = screen.getAllByRole('button', { name: '5条' })
     fireEvent.click(tileButtons[0])
+    expect(socket.send).not.toHaveBeenCalled()
+    fireEvent.click(tileButtons[0])
 
     await waitFor(() => {
       expect(socket.send).toHaveBeenCalledWith(
@@ -990,15 +995,29 @@ describe('TablePage', () => {
           bonusTile: '4条',
           patternLabel: '碰碰胡',
           multiplierLabel: '2倍',
+          gangScores: [
+            { nickname: '阿强', delta: 3 },
+            { nickname: '林叔', delta: -3 },
+          ],
+          huScores: [
+            { nickname: '阿强', delta: 1 },
+            { nickname: '林叔', delta: 0 },
+          ],
           deltas: [{ nickname: '阿强', delta: 1 }],
           totalScores: [{ nickname: '阿强', score: 2 }],
         }}
       />,
     )
 
-    expect(screen.getByText('翻码：4条')).toBeInTheDocument()
+    expect(screen.getByText('翻码')).toBeInTheDocument()
+    expect(screen.getByAltText('4条')).toBeInTheDocument()
+    expect(screen.getByText('胡牌分')).toBeInTheDocument()
+    expect(screen.getByText('本局总得分')).toBeInTheDocument()
     expect(screen.getByText('牌型：碰碰胡')).toBeInTheDocument()
     expect(screen.getByText('倍数：2倍')).toBeInTheDocument()
+    expect(screen.getByText('杠分')).toBeInTheDocument()
+    expect(screen.getByText('+3')).toBeInTheDocument()
+    expect(screen.getByText('-3')).toBeInTheDocument()
   })
 
   it('shows four seat hands and isolates the winning tile', () => {

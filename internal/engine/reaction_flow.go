@@ -287,8 +287,8 @@ func applyClaimedMeld(round *domain.RoundState, seatIndex int, action domain.Act
 	round.Hands[seatIndex].ConcealedTiles = remaining
 	round.Hands[seatIndex].Melds = append(round.Hands[seatIndex].Melds, meld)
 	if action == domain.ActionMingKong {
-		addDelta(round.PendingGangScoreDeltas, seatIndex, 2)
-		addDelta(round.PendingGangScoreDeltas, sourceSeat, -2)
+		addDelta(round.PendingGangScoreDeltas, seatIndex, 3)
+		addDelta(round.PendingGangScoreDeltas, sourceSeat, -3)
 	}
 	return nil
 }
@@ -417,13 +417,12 @@ func resolveHuReaction(round *domain.RoundState, winners []int) error {
 	}
 
 	paymentType := paymentTypeForWinners(len(winners))
-	gangScoreDeltas := cloneDeltas(round.PendingGangScoreDeltas)
 	multiplier := 1
 	multiplierReason := "normal"
 	if isQiangBuGangWindow(round.ReactionWindow) {
 		paymentType = "qiang_bugang"
 		rollbackBuKongMeld(round, sourceSeat, round.ReactionWindow.Tile)
-		gangScoreDeltas = map[int]int{}
+		revertBuKongScore(round, sourceSeat)
 	} else if isGangHouDianPao(round, sourceSeat) {
 		multiplier = 2
 		multiplierReason = "gang_hou_dian_pao"
@@ -442,7 +441,7 @@ func resolveHuReaction(round *domain.RoundState, winners []int) error {
 		multiplierReason: multiplierReason,
 		activeSeats:      round.GetActiveSeatIndices(),
 	})
-	result.GangScoreDeltas = gangScoreDeltas
+	result.GangScoreDeltas = cloneDeltas(round.PendingGangScoreDeltas)
 	result.FollowDealerScoreDeltas = cloneDeltas(round.PendingFollowDealerScoreDeltas)
 	result.ScoreDeltas = mergeDeltas(result.HuScoreDeltas, result.GangScoreDeltas, result.FollowDealerScoreDeltas)
 	round.Result = result
@@ -622,6 +621,19 @@ func clearGangContext(round *domain.RoundState) {
 	round.GangContextActive = false
 	round.GangContextSeat = 0
 	round.GangContextDiscarded = false
+}
+
+// revertBuKongScore 取消被抢的这一组补杠分数，保留本局更早的杠分。
+func revertBuKongScore(round *domain.RoundState, seatIndex int) {
+	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
+		addDelta(round.PendingGangScoreDeltas, otherSeat, 1)
+		addDelta(round.PendingGangScoreDeltas, seatIndex, -1)
+	}
+	for seat, delta := range round.PendingGangScoreDeltas {
+		if delta == 0 {
+			delete(round.PendingGangScoreDeltas, seat)
+		}
+	}
 }
 
 // rollbackBuKongMeld 将补杠临时升级的四张副露回退成碰组。

@@ -35,9 +35,10 @@ describe('JoinRoomPage', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByLabelText('房号')).toBeInTheDocument()
-    expect(screen.getByLabelText('昵称')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '加入房间' })).toBeInTheDocument()
+    expect(screen.getByLabelText('昵称')).toHaveValue('')
+    expect(screen.queryByLabelText('房号')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '加入房间' }))
+    expect(screen.getByLabelText('房号')).toHaveValue('')
   })
 
   it('calls join API and stores real session on success', async () => {
@@ -53,9 +54,10 @@ describe('JoinRoomPage', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.change(screen.getByLabelText('房号'), { target: { value: '900001' } })
     fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '阿强' } })
     fireEvent.click(screen.getByRole('button', { name: '加入房间' }))
+    fireEvent.change(screen.getByLabelText('房号'), { target: { value: '900001' } })
+    fireEvent.click(screen.getByRole('button', { name: '加入' }))
 
     await waitFor(() => {
       expect(mockedJoinRoom).toHaveBeenCalledWith({ roomCode: '900001', nickname: '阿强' })
@@ -75,7 +77,10 @@ describe('JoinRoomPage', () => {
       </MemoryRouter>,
     )
 
+    fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '阿强' } })
     fireEvent.click(screen.getByRole('button', { name: '加入房间' }))
+    fireEvent.change(screen.getByLabelText('房号'), { target: { value: '824613' } })
+    fireEvent.click(screen.getByRole('button', { name: '加入' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('room already started')
     expect(mockedNavigate).not.toHaveBeenCalled()

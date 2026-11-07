@@ -479,7 +479,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           setHoldLastDiscard(false)
         }}
         banner={{
-          roomLabel: `房号 ${currentState.roomCode}`,
+          roomLabel: `房号 ${currentState.joinCode || currentState.roomCode}`,
           roundLabel: `${currentState.roundIndex}/${currentState.totalRounds}局`,
           phaseText: currentState.phaseText,
           remainingLabel: `剩余牌 ${currentState.remainingTiles}`,

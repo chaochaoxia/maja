@@ -133,8 +133,8 @@ func TestResolveReactionChoosesMingKongWhenNoHigherPriorityExists(t *testing.T) 
 	if got := len(round.Hands[0].DiscardedTiles); got != 0 {
 		t.Fatalf("expected source discard pile to be empty after ming_kong, got %d", got)
 	}
-	if round.PendingGangScoreDeltas[1] != 2 || round.PendingGangScoreDeltas[0] != -2 {
-		t.Fatalf("expected ming_kong gang deltas +2/-2, got %#v", round.PendingGangScoreDeltas)
+	if round.PendingGangScoreDeltas[1] != 3 || round.PendingGangScoreDeltas[0] != -3 {
+		t.Fatalf("expected ming_kong gang deltas +3/-3, got %#v", round.PendingGangScoreDeltas)
 	}
 }
 

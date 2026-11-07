@@ -26,8 +26,10 @@ type Seat struct {
 type Room struct {
 	// ID 表示房间在存储层中的唯一标识。
 	ID string `json:"id"`
-	// RoomCode 表示玩家用于加入房间的房间编码。
+	// RoomCode 表示房间在服务内部使用的房间编码。
 	RoomCode string `json:"roomCode"`
+	// JoinCode 表示玩家加入房间时使用的 6 位房号。
+	JoinCode string `json:"joinCode,omitempty"`
 	// OwnerPlayerID 表示当前房主的玩家标识。
 	OwnerPlayerID string `json:"ownerPlayerId"`
 	// TotalRounds 表示整场预定要进行的总局数。

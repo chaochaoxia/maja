@@ -1,6 +1,8 @@
 package service
 
 import (
+	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"maja/internal/domain"
@@ -35,10 +37,12 @@ func (noopRoomBroadcaster) PublishMatchStarted(_ *domain.Room) {}
 func (noopRoomBroadcaster) PublishMatchSummary(_ string, _ domain.MatchSummary) {}
 
 // PublishTableSnapshot 在未接通 WS 前保持空实现。
-func (noopRoomBroadcaster) PublishTableSnapshotForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int) {}
+func (noopRoomBroadcaster) PublishTableSnapshotForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int) {
+}
 
 // PublishTableSnapshotWithTimeout 在未接通 WS 前保持空实现。
-func (noopRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int, _ runtime.TimeoutSnapshot) {}
+func (noopRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int, _ runtime.TimeoutSnapshot) {
+}
 
 // RoomService 负责房间创建、入房和基础房间状态维护。
 type RoomService struct {
@@ -56,6 +60,8 @@ type RoomService struct {
 	broadcaster roomBroadcaster
 	// rooms 表示当前进程内按房间编码索引的房间集合。
 	rooms map[string]*domain.Room
+	// joinCodes 表示 6 位加入房号到内部房间编码的映射。
+	joinCodes map[string]string
 	// roundResults 表示当前进程内按房间编码缓存的历史单局结果。
 	roundResults map[string][]domain.RoundResult
 	// summaries 表示当前进程内按房间编码缓存的整场汇总结果。
@@ -90,13 +96,14 @@ func NewRoomService(sessions *SessionService, repo store.Repository, broadcaster
 	}
 
 	return &RoomService{
-		sessions:     sessions,
-		runtimes:     runtime.NewRegistry(),
-		engine:       engine.New(),
-		games:        NewGameService(nil, nil),
-		repo:         repo,
-		broadcaster:  broadcaster,
+		sessions:          sessions,
+		runtimes:          runtime.NewRegistry(),
+		engine:            engine.New(),
+		games:             NewGameService(nil, nil),
+		repo:              repo,
+		broadcaster:       broadcaster,
 		rooms:             map[string]*domain.Room{},
+		joinCodes:         map[string]string{},
 		roundResults:      map[string][]domain.RoundResult{},
 		summaries:         map[string]domain.MatchSummary{},
 		roomCodeGenerator: newSnowflakeRoomCodeGenerator(),
@@ -119,9 +126,14 @@ func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room
 	s.nextPlayer++
 
 	roomCode := s.nextRoomCode()
+	joinCode, err := s.nextJoinCode()
+	if err != nil {
+		return nil, "", "", err
+	}
 
 	room := &domain.Room{
 		RoomCode:      roomCode,
+		JoinCode:      joinCode,
 		OwnerPlayerID: playerID,
 		TotalRounds:   totalRounds,
 		Status:        domain.RoomStatusWaiting,
@@ -135,6 +147,7 @@ func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room
 	}
 
 	s.rooms[roomCode] = room
+	s.rememberJoinCode(room)
 	token := s.sessions.Issue(playerID)
 	if err := s.saveRoom(room); err != nil {
 		return nil, "", "", err
@@ -144,7 +157,7 @@ func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room
 
 // JoinRoom 将玩家加入指定房间的下一个空座位，并返回身份与 token。
 func (s *RoomService) JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error) {
-	room, ok := s.rooms[roomCode]
+	room, ok := s.resolveRoom(roomCode)
 	if !ok {
 		return nil, "", "", fmt.Errorf("room not found")
 	}
@@ -287,6 +300,9 @@ func (s *RoomService) dismissRoom(roomCode string, playerID string) error {
 		return fmt.Errorf("only owner can dismiss")
 	}
 	delete(s.rooms, roomCode)
+	if room.JoinCode != "" {
+		delete(s.joinCodes, room.JoinCode)
+	}
 	delete(s.roundResults, roomCode)
 	delete(s.summaries, roomCode)
 	s.runtimes.Delete(roomCode)
@@ -465,7 +481,18 @@ func (s *RoomService) RestoreFromRepository() error {
 		for i := range room.Seats {
 			room.Seats[i].Online = false
 		}
+		if room.JoinCode == "" {
+			joinCode, err := s.nextJoinCode()
+			if err != nil {
+				return err
+			}
+			room.JoinCode = joinCode
+			if err := s.saveRoom(room); err != nil {
+				return err
+			}
+		}
 		s.rooms[room.RoomCode] = room
+		s.rememberJoinCode(room)
 		s.advanceSeedsFromRoom(room)
 		if room.Status != domain.RoomStatusPlaying {
 			continue
@@ -617,8 +644,14 @@ func (s *RoomService) saveRoom(room *domain.Room) error {
 	if err != nil {
 		return err
 	}
+	var joinCode *string
+	if room.JoinCode != "" {
+		code := room.JoinCode
+		joinCode = &code
+	}
 	return s.repo.SaveRoom(store.RoomModel{
 		RoomCode:      room.RoomCode,
+		JoinCode:      joinCode,
 		OwnerPlayerID: room.OwnerPlayerID,
 		TotalRounds:   room.TotalRounds,
 		CurrentRound:  room.CurrentRound,
@@ -689,6 +722,9 @@ func decodeRoomModel(model store.RoomModel) (*domain.Room, error) {
 		CurrentRound:  model.CurrentRound,
 		Status:        domain.RoomStatus(model.Status),
 	}
+	if model.JoinCode != nil {
+		room.JoinCode = *model.JoinCode
+	}
 	if len(model.SeatsJSON) == 0 {
 		return room, nil
 	}
@@ -696,6 +732,47 @@ func decodeRoomModel(model store.RoomModel) (*domain.Room, error) {
 		return nil, err
 	}
 	return room, nil
+}
+
+func (s *RoomService) resolveRoom(code string) (*domain.Room, bool) {
+	if room, ok := s.rooms[code]; ok {
+		return room, true
+	}
+	roomCode, ok := s.joinCodes[code]
+	if !ok {
+		return nil, false
+	}
+	room, ok := s.rooms[roomCode]
+	return room, ok
+}
+
+func (s *RoomService) rememberJoinCode(room *domain.Room) {
+	if room == nil || room.JoinCode == "" {
+		return
+	}
+	if s.joinCodes == nil {
+		s.joinCodes = map[string]string{}
+	}
+	s.joinCodes[room.JoinCode] = room.RoomCode
+}
+
+func (s *RoomService) nextJoinCode() (string, error) {
+	for attempt := 0; attempt < 32; attempt++ {
+		var buf [4]byte
+		if _, err := rand.Read(buf[:]); err != nil {
+			return "", err
+		}
+		number := int(binary.BigEndian.Uint32(buf[:])%900000) + 100000
+		code := strconv.Itoa(number)
+		if _, exists := s.joinCodes[code]; exists {
+			continue
+		}
+		if _, exists := s.rooms[code]; exists {
+			continue
+		}
+		return code, nil
+	}
+	return "", fmt.Errorf("join code exhausted")
 }
 
 // nextRoomCode 生成下一个房间号。
