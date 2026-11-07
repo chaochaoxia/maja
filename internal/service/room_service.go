@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -73,6 +74,14 @@ type RoomService struct {
 	roomCodeGenerator roomCodeGenerator
 	// nextPlayer 表示下一个待分配的玩家标识序号。
 	nextPlayer int
+	// logMu 保护操作日志序号和内存中的日志。
+	logMu sync.Mutex
+	// actionSeq 表示每个房间每个小局已经分配到的操作日志序号。
+	actionSeq map[string]int
+	// openings 表示未接数据库时按房间和小局保存的开局快照。
+	openings map[string]store.RoundOpeningModel
+	// memoryActions 表示未接数据库时按房间和小局保存的操作日志。
+	memoryActions map[string][]store.RoundActionLogModel
 }
 
 const (
@@ -437,6 +446,7 @@ func (s *RoomService) ProcessRoundTimeout(roomCode string, versions ...int64) er
 	if len(versions) > 0 {
 		version = versions[0]
 	}
+	before := cloneRoundState(runtimeState.SnapshotRound())
 	applied, round, timeout, err := runtimeState.ApplyTimeoutMutation(version, func(current *domain.RoundState) error {
 		return s.applyTimeoutAction(current)
 	}, s.nextTimeoutPlan)
@@ -445,6 +455,12 @@ func (s *RoomService) ProcessRoundTimeout(roomCode string, versions ...int64) er
 	}
 	if !applied || round == nil {
 		return nil
+	}
+	if err := s.recordTimeoutActions(room, before, round); err != nil {
+		return err
+	}
+	if err := s.recordSystemFollowUps(room, before, round); err != nil {
+		return err
 	}
 	if err := s.saveRoomRuntime(roomCode, round, timeout); err != nil {
 		return err
@@ -478,10 +494,37 @@ func (s *RoomService) ApplyPlayerAction(roomCode string, playerID string, input 
 	runtimeState.SetTimeoutHandler(func(version int64) {
 		_ = s.ProcessRoundTimeout(roomCode, version)
 	})
+	before := cloneRoundState(runtimeState.SnapshotRound())
 	updatedRound, timeout, err := runtimeState.MutateCurrentRound(func(current *domain.RoundState) error {
 		return s.applyPlayerAction(current, seatIndex, input)
 	}, s.nextTimeoutPlan)
 	if err != nil {
+		roundIndex := 0
+		if before != nil {
+			roundIndex = before.RoundIndex
+		}
+		_ = s.appendRoundAction(room, roundIndex, roundActionInput{
+			SeatIndex:        seatIndex,
+			Source:           actionSourcePlayer,
+			Action:           string(input.Action),
+			Tile:             string(reactionTile(before, input)),
+			ReactionWindowID: input.ReactionWindowID,
+			Accepted:         false,
+			RejectReason:     err.Error(),
+		})
+		return nil, runtime.TimeoutSnapshot{}, err
+	}
+	if err := s.appendRoundAction(room, updatedRound.RoundIndex, roundActionInput{
+		SeatIndex:        seatIndex,
+		Source:           actionSourcePlayer,
+		Action:           string(input.Action),
+		Tile:             string(reactionTile(before, input)),
+		ReactionWindowID: input.ReactionWindowID,
+		Accepted:         true,
+	}); err != nil {
+		return nil, runtime.TimeoutSnapshot{}, err
+	}
+	if err := s.recordSystemFollowUps(room, before, updatedRound); err != nil {
 		return nil, runtime.TimeoutSnapshot{}, err
 	}
 	if err := s.saveRoomRuntime(roomCode, updatedRound, timeout); err != nil {
@@ -630,6 +673,9 @@ func (s *RoomService) startMatch(roomCode string, ownerPlayerID string) (*domain
 	if err := s.saveRoomRuntime(roomCode, round, timeout); err != nil {
 		return nil, err
 	}
+	if err := s.saveRoundOpening(room, round); err != nil {
+		return nil, err
+	}
 	s.broadcaster.PublishRoomSnapshot(room)
 	s.broadcaster.PublishMatchStarted(room)
 	s.publishTableSnapshotWithTimeout(room, round, timeout)
@@ -714,6 +760,9 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 	}
 	timeout := runtimeState.SnapshotTimeout()
 	if err := s.saveRoomRuntime(roomCode, nextRound, timeout); err != nil {
+		return nil, err
+	}
+	if err := s.saveRoundOpening(room, nextRound); err != nil {
 		return nil, err
 	}
 	s.broadcaster.PublishRoomSnapshot(room)

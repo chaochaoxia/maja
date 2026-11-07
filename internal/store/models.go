@@ -9,91 +9,141 @@ import (
 // RoomModel 表示房间基础信息的持久化模型。
 type RoomModel struct {
 	// ID 表示房间记录的主键标识。
-	ID uint `gorm:"primaryKey"`
+	ID uint `gorm:"primaryKey;comment:主键"`
 	// RoomCode 表示房间在服务内部使用的房间编码。
-	RoomCode string `gorm:"type:varchar(32);uniqueIndex"`
+	RoomCode string `gorm:"type:varchar(32);uniqueIndex;comment:内部房间编码"`
 	// JoinCode 表示玩家加入房间时使用的 6 位房号。
-	JoinCode *string `gorm:"type:varchar(6);uniqueIndex"`
+	JoinCode *string `gorm:"type:varchar(6);uniqueIndex;comment:6位加入房号"`
 	// OwnerPlayerID 表示当前房主的玩家标识。
-	OwnerPlayerID string `gorm:"type:varchar(64)"`
+	OwnerPlayerID string `gorm:"type:varchar(64);comment:房主玩家标识"`
 	// TotalRounds 表示整场预设的总局数。
-	TotalRounds int
+	TotalRounds int `gorm:"comment:预定总局数"`
 	// CurrentRound 表示当前已推进到的小局序号。
-	CurrentRound int
+	CurrentRound int `gorm:"comment:当前小局序号"`
 	// Status 表示房间当前持久化的生命周期状态。
-	Status string `gorm:"type:varchar(32)"`
+	Status string `gorm:"type:varchar(32);comment:房间状态：waiting、playing、finished、closed"`
 	// Solo 表示这间房按单人满座计分。
-	Solo bool
+	Solo bool `gorm:"comment:是否按单人满座计分"`
 	// SeatsJSON 表示房间座位快照的序列化内容。
-	SeatsJSON []byte
+	SeatsJSON []byte `gorm:"comment:座位快照"`
 	// CreatedAt 表示该房间记录的创建时间。
-	CreatedAt time.Time
+	CreatedAt time.Time `gorm:"comment:创建时间"`
 	// UpdatedAt 表示该房间记录的最近更新时间。
-	UpdatedAt time.Time
+	UpdatedAt time.Time `gorm:"comment:更新时间"`
 	// DeletedAt 表示该房间记录的软删除时间。
-	DeletedAt gorm.DeletedAt `gorm:"index"`
+	DeletedAt gorm.DeletedAt `gorm:"index;comment:软删除时间"`
 }
 
 // RoomRuntimeModel 表示进行中房间运行态快照的持久化模型。
 type RoomRuntimeModel struct {
 	// ID 表示运行态记录的主键标识。
-	ID uint `gorm:"primaryKey"`
+	ID uint `gorm:"primaryKey;comment:主键"`
 	// RoomCode 表示该运行态所属的房间编码。
-	RoomCode string `gorm:"type:varchar(32);uniqueIndex"`
+	RoomCode string `gorm:"type:varchar(32);uniqueIndex;comment:内部房间编码"`
 	// RoundJSON 表示当前活跃小局状态的序列化内容。
-	RoundJSON []byte
+	RoundJSON []byte `gorm:"comment:当前小局完整状态"`
 	// TimeoutDeadlineAt 表示当前超时动作的绝对截止时间。
-	TimeoutDeadlineAt *time.Time
+	TimeoutDeadlineAt *time.Time `gorm:"comment:超时截止时间"`
 	// TimeoutSeconds 表示当前超时窗口的固定时长秒数。
-	TimeoutSeconds int
+	TimeoutSeconds int `gorm:"comment:超时秒数"`
 	// TimeoutAction 表示当前超时到点后将自动执行的动作。
-	TimeoutAction string `gorm:"type:varchar(32)"`
+	TimeoutAction string `gorm:"type:varchar(32);comment:超时后自动执行的动作"`
 	// TimeoutVersion 表示当前超时计划的版本号。
-	TimeoutVersion int64
+	TimeoutVersion int64 `gorm:"comment:超时计划版本号"`
 	// CreatedAt 表示该运行态记录的创建时间。
-	CreatedAt time.Time
+	CreatedAt time.Time `gorm:"comment:创建时间"`
 	// UpdatedAt 表示该运行态记录的最近更新时间。
-	UpdatedAt time.Time
+	UpdatedAt time.Time `gorm:"comment:更新时间"`
 	// DeletedAt 表示该运行态记录的软删除时间。
-	DeletedAt gorm.DeletedAt `gorm:"index"`
+	DeletedAt gorm.DeletedAt `gorm:"index;comment:软删除时间"`
 }
 
 // SessionModel 表示玩家会话映射的持久化模型。
 type SessionModel struct {
 	// ID 表示会话记录的主键标识。
-	ID uint `gorm:"primaryKey"`
+	ID uint `gorm:"primaryKey;comment:主键"`
 	// Token 表示客户端持有的重连凭证。
-	Token string `gorm:"type:varchar(128);uniqueIndex"`
+	Token string `gorm:"type:varchar(128);uniqueIndex;comment:重连凭证"`
 	// PlayerID 表示该 token 对应的玩家标识。
-	PlayerID string `gorm:"type:varchar(64);index"`
+	PlayerID string `gorm:"type:varchar(64);index;comment:玩家标识"`
 	// CreatedAt 表示该会话记录的创建时间。
-	CreatedAt time.Time
+	CreatedAt time.Time `gorm:"comment:创建时间"`
 	// UpdatedAt 表示该会话记录的最近更新时间。
-	UpdatedAt time.Time
+	UpdatedAt time.Time `gorm:"comment:更新时间"`
 }
 
 // RoundResultModel 表示单局结果的持久化模型。
 type RoundResultModel struct {
 	// ID 表示单局结果记录的主键标识。
-	ID uint `gorm:"primaryKey"`
+	ID uint `gorm:"primaryKey;comment:主键"`
 	// RoomCode 表示该结果所属的房间编码。
-	RoomCode string `gorm:"type:varchar(32);index"`
+	RoomCode string `gorm:"type:varchar(32);index;comment:内部房间编码"`
 	// RoundIndex 表示该结果对应的小局序号。
-	RoundIndex int
+	RoundIndex int `gorm:"comment:小局序号"`
 	// ResultJSON 表示序列化后的单局结算结果内容。
-	ResultJSON []byte
+	ResultJSON []byte `gorm:"comment:结算结果"`
 	// CreatedAt 表示该单局结果记录的创建时间。
-	CreatedAt time.Time
+	CreatedAt time.Time `gorm:"comment:创建时间"`
 }
 
 // MatchSummaryModel 表示整场总结的持久化模型。
 type MatchSummaryModel struct {
 	// ID 表示整场总结记录的主键标识。
-	ID uint `gorm:"primaryKey"`
+	ID uint `gorm:"primaryKey;comment:主键"`
 	// RoomCode 表示该总结所属的房间编码。
-	RoomCode string `gorm:"type:varchar(32);index"`
+	RoomCode string `gorm:"type:varchar(32);index;comment:内部房间编码"`
 	// SummaryJSON 表示序列化后的整场总结内容。
-	SummaryJSON []byte
+	SummaryJSON []byte `gorm:"comment:整场汇总"`
 	// CreatedAt 表示该整场总结记录的创建时间。
-	CreatedAt time.Time
+	CreatedAt time.Time `gorm:"comment:创建时间"`
+}
+
+// RoundOpeningModel 表示一小局发牌结束后的开局快照。
+type RoundOpeningModel struct {
+	// ID 表示开局快照的主键标识。
+	ID uint `gorm:"primaryKey;comment:主键"`
+	// RoomCode 表示该快照所属的房间编码。
+	RoomCode string `gorm:"type:varchar(32);uniqueIndex:idx_round_opening,priority:1;comment:内部房间编码"`
+	// RoundIndex 表示该快照对应的小局序号。
+	RoundIndex int `gorm:"uniqueIndex:idx_round_opening,priority:2;comment:小局序号"`
+	// SnapshotJSON 表示发牌结束后的完整小局状态。
+	SnapshotJSON []byte `gorm:"comment:发牌结束后的完整牌局"`
+	// SeatsJSON 表示开局时各座位的玩家标识和昵称。
+	SeatsJSON []byte `gorm:"comment:开局时的座位和昵称"`
+	// CreatedAt 表示该快照的写入时间。
+	CreatedAt time.Time `gorm:"comment:创建时间"`
+}
+
+// RoundActionLogModel 表示一小局中的一条操作日志。
+type RoundActionLogModel struct {
+	// ID 表示操作日志的主键标识。
+	ID uint `gorm:"primaryKey;comment:主键"`
+	// RoomCode 表示该日志所属的房间编码。
+	RoomCode string `gorm:"type:varchar(32);uniqueIndex:idx_round_action,priority:1;index:idx_round_action_lookup,priority:1;comment:内部房间编码"`
+	// RoundIndex 表示该日志对应的小局序号。
+	RoundIndex int `gorm:"uniqueIndex:idx_round_action,priority:2;index:idx_round_action_lookup,priority:2;comment:小局序号"`
+	// Seq 表示该日志在本小局中的顺序号。
+	Seq int `gorm:"uniqueIndex:idx_round_action,priority:3;comment:本小局内的顺序号"`
+	// SeatIndex 表示发起动作的座位。系统事件没有座位时为 -1。
+	SeatIndex int `gorm:"comment:座位序号，系统事件为-1"`
+	// PlayerID 表示发起动作的玩家标识。
+	PlayerID string `gorm:"type:varchar(64);comment:玩家标识"`
+	// Nickname 表示动作发生时该玩家的昵称。
+	Nickname string `gorm:"type:varchar(64);comment:当时的昵称"`
+	// Source 表示动作来源：player、timeout 或 system。
+	Source string `gorm:"type:varchar(16);comment:来源：player玩家、timeout超时、system系统"`
+	// Action 表示动作类型。
+	Action string `gorm:"type:varchar(32);comment:动作类型"`
+	// Tile 表示动作涉及的牌。
+	Tile string `gorm:"type:varchar(8);comment:相关的牌"`
+	// ReactionWindowID 表示响应动作对应的窗口标识。
+	ReactionWindowID string `gorm:"type:varchar(64);comment:响应窗口标识"`
+	// Accepted 表示该动作是否被接受。
+	Accepted bool `gorm:"comment:是否接受"`
+	// RejectReason 表示动作被拒绝时的原因。
+	RejectReason string `gorm:"type:varchar(255);comment:拒绝原因"`
+	// Detail 表示结算等系统事件的补充说明。
+	Detail string `gorm:"type:varchar(64);comment:补充说明"`
+	// CreatedAt 表示该日志的写入时间。
+	CreatedAt time.Time `gorm:"comment:创建时间"`
 }

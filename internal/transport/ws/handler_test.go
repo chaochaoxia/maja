@@ -3050,6 +3050,16 @@ func (r *recordingWSRepository) ListSessions() ([]store.SessionModel, error) {
 	return append([]store.SessionModel(nil), r.sessions...), nil
 }
 
+func (r *recordingWSRepository) SaveRoundOpening(store.RoundOpeningModel) error { return nil }
+func (r *recordingWSRepository) GetRoundOpening(string, int) (store.RoundOpeningModel, error) {
+	return store.RoundOpeningModel{}, errors.New("round log not found")
+}
+func (r *recordingWSRepository) AppendRoundAction(store.RoundActionLogModel) error { return nil }
+func (r *recordingWSRepository) ListRoundActions(string, int) ([]store.RoundActionLogModel, error) {
+	return nil, nil
+}
+func (r *recordingWSRepository) MaxRoundActionSeq(string, int) (int, error) { return 0, nil }
+
 type stubRoomQuery struct {
 	room    *domain.Room
 	round   *domain.RoundState

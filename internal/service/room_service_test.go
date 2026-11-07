@@ -941,6 +941,63 @@ func TestGetCurrentRoundReturnsStartedRound(t *testing.T) {
 	}
 }
 
+func TestRoundLogKeepsOpeningAndAcceptedOrRejectedActions(t *testing.T) {
+	sessions := NewSessionService()
+	repo := &recordingRoomRepository{}
+	rooms := NewRoomService(sessions, repo, nil)
+
+	room, ownerID, ownerToken, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	if _, _, _, err := rooms.JoinRoom(room.RoomCode, "阿强"); err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	round, err := rooms.StartMatchByToken(room.RoomCode, ownerToken)
+	if err != nil {
+		t.Fatalf("unexpected start match error: %v", err)
+	}
+	dealer := round.DealerSeatIndex
+	discarded := round.Hands[dealer].ConcealedTiles[0]
+	if _, _, err := rooms.ApplyPlayerAction(room.RoomCode, ownerID, PlayerActionInput{
+		Action: domain.ActionDiscard,
+		Tile:   discarded,
+	}); err != nil {
+		t.Fatalf("unexpected discard error: %v", err)
+	}
+	if _, _, err := rooms.ApplyPlayerAction(room.RoomCode, ownerID, PlayerActionInput{
+		Action: domain.ActionDiscard,
+		Tile:   "9W",
+	}); err == nil {
+		t.Fatal("expected a second discard to be rejected")
+	}
+
+	log, err := rooms.GetRoundLog(room.RoomCode, 1)
+	if err != nil {
+		t.Fatalf("unexpected round log error: %v", err)
+	}
+	var opening domain.RoundState
+	if err := json.Unmarshal(log.Opening, &opening); err != nil {
+		t.Fatalf("unexpected opening decode error: %v", err)
+	}
+	if len(opening.Wall) == 0 || len(opening.Hands[dealer].ConcealedTiles) != 14 {
+		t.Fatalf("expected opening hands and wall, got wall %d hand %d", len(opening.Wall), len(opening.Hands[dealer].ConcealedTiles))
+	}
+	if len(log.Actions) < 2 {
+		t.Fatalf("expected discard and rejection, got %+v", log.Actions)
+	}
+	if log.Actions[0].Action != string(domain.ActionDiscard) || !log.Actions[0].Accepted || log.Actions[0].Source != "player" || log.Actions[0].Nickname != "阿杰" || log.Actions[0].Tile != string(discarded) {
+		t.Fatalf("unexpected accepted discard %+v", log.Actions[0])
+	}
+	rejected := log.Actions[len(log.Actions)-1]
+	if rejected.Accepted || rejected.RejectReason == "" {
+		t.Fatalf("expected rejected action to be kept, got %+v", rejected)
+	}
+	if len(repo.openings) != 1 || len(repo.actions) < 2 {
+		t.Fatalf("expected persisted opening and actions, got openings %d actions %d", len(repo.openings), len(repo.actions))
+	}
+}
+
 func TestStartMatchByTokenPublishesRoomEvents(t *testing.T) {
 	sessions := NewSessionService()
 	broadcaster := &recordingRoomBroadcaster{}
@@ -1815,6 +1872,8 @@ type recordingRoomRepository struct {
 	savedRoundResults   []store.RoundResultModel
 	savedMatchSummaries []store.MatchSummaryModel
 	sessions            []store.SessionModel
+	openings            []store.RoundOpeningModel
+	actions             []store.RoundActionLogModel
 }
 
 func (r *recordingRoomRepository) SaveRoom(model store.RoomModel) error {
@@ -1930,6 +1989,50 @@ func (r *recordingRoomRepository) SaveSession(model store.SessionModel) error {
 
 func (r *recordingRoomRepository) ListSessions() ([]store.SessionModel, error) {
 	return append([]store.SessionModel(nil), r.sessions...), nil
+}
+
+func (r *recordingRoomRepository) SaveRoundOpening(model store.RoundOpeningModel) error {
+	for _, existing := range r.openings {
+		if existing.RoomCode == model.RoomCode && existing.RoundIndex == model.RoundIndex {
+			return nil
+		}
+	}
+	r.openings = append(r.openings, model)
+	return nil
+}
+
+func (r *recordingRoomRepository) GetRoundOpening(roomCode string, roundIndex int) (store.RoundOpeningModel, error) {
+	for _, model := range r.openings {
+		if model.RoomCode == roomCode && model.RoundIndex == roundIndex {
+			return model, nil
+		}
+	}
+	return store.RoundOpeningModel{}, fmt.Errorf("round log not found")
+}
+
+func (r *recordingRoomRepository) AppendRoundAction(model store.RoundActionLogModel) error {
+	r.actions = append(r.actions, model)
+	return nil
+}
+
+func (r *recordingRoomRepository) ListRoundActions(roomCode string, roundIndex int) ([]store.RoundActionLogModel, error) {
+	actions := make([]store.RoundActionLogModel, 0)
+	for _, model := range r.actions {
+		if model.RoomCode == roomCode && model.RoundIndex == roundIndex {
+			actions = append(actions, model)
+		}
+	}
+	return actions, nil
+}
+
+func (r *recordingRoomRepository) MaxRoundActionSeq(roomCode string, roundIndex int) (int, error) {
+	maxSeq := 0
+	for _, model := range r.actions {
+		if model.RoomCode == roomCode && model.RoundIndex == roundIndex && model.Seq > maxSeq {
+			maxSeq = model.Seq
+		}
+	}
+	return maxSeq, nil
 }
 
 type recordingRoomBroadcaster struct {

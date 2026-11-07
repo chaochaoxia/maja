@@ -121,3 +121,13 @@ func (r *recordingRouterRepository) SaveSession(store.SessionModel) error {
 func (r *recordingRouterRepository) ListSessions() ([]store.SessionModel, error) {
 	return nil, nil
 }
+
+func (r *recordingRouterRepository) SaveRoundOpening(store.RoundOpeningModel) error { return nil }
+func (r *recordingRouterRepository) GetRoundOpening(string, int) (store.RoundOpeningModel, error) {
+	return store.RoundOpeningModel{}, nil
+}
+func (r *recordingRouterRepository) AppendRoundAction(store.RoundActionLogModel) error { return nil }
+func (r *recordingRouterRepository) ListRoundActions(string, int) ([]store.RoundActionLogModel, error) {
+	return nil, nil
+}
+func (r *recordingRouterRepository) MaxRoundActionSeq(string, int) (int, error) { return 0, nil }

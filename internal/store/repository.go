@@ -14,4 +14,9 @@ type Repository interface {
 	GetMatchSummary(roomCode string) (MatchSummaryModel, error)
 	SaveSession(SessionModel) error
 	ListSessions() ([]SessionModel, error)
+	SaveRoundOpening(RoundOpeningModel) error
+	GetRoundOpening(roomCode string, roundIndex int) (RoundOpeningModel, error)
+	AppendRoundAction(RoundActionLogModel) error
+	ListRoundActions(roomCode string, roundIndex int) ([]RoundActionLogModel, error)
+	MaxRoundActionSeq(roomCode string, roundIndex int) (int, error)
 }

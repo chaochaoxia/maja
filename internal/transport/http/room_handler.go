@@ -2,10 +2,12 @@ package http
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"maja/internal/domain"
+	"maja/internal/service"
 )
 
 // roomService 约束 HTTP 层依赖的最小房间能力。
@@ -15,6 +17,7 @@ type roomService interface {
 	JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error)
 	GetRoom(roomCode string) (*domain.Room, error)
 	GetMatchSummary(roomCode string) (domain.MatchSummary, error)
+	GetRoundLog(roomCode string, roundIndex int) (service.RoundLog, error)
 	StartMatchByToken(roomCode string, token string) (*domain.RoundState, error)
 	StartNextRoundByToken(roomCode string, token string) (*domain.RoundState, error)
 	LeaveRoomByToken(roomCode string, token string) (*domain.Room, error)
@@ -99,6 +102,20 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 		c.JSON(http.StatusOK, summary)
+	})
+
+	router.GET("/api/rooms/:roomCode/rounds/:roundIndex/log", func(c *gin.Context) {
+		roundIndex, err := strconv.Atoi(c.Param("roundIndex"))
+		if err != nil || roundIndex <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid round"})
+			return
+		}
+		log, err := deps.RoomService.GetRoundLog(c.Param("roomCode"), roundIndex)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, log)
 	})
 
 	router.POST("/api/rooms/:roomCode/start", func(c *gin.Context) {

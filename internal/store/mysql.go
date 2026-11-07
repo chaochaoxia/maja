@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
 	"gorm.io/driver/mysql"
@@ -24,10 +25,38 @@ func OpenMySQL(dsn string) (Repository, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := db.AutoMigrate(&RoomModel{}, &RoomRuntimeModel{}, &RoundResultModel{}, &MatchSummaryModel{}, &SessionModel{}); err != nil {
+	if err := db.AutoMigrate(&RoomModel{}, &RoomRuntimeModel{}, &RoundResultModel{}, &MatchSummaryModel{}, &SessionModel{}, &RoundOpeningModel{}, &RoundActionLogModel{}); err != nil {
+		return nil, err
+	}
+	if err := applyChineseComments(db); err != nil {
 		return nil, err
 	}
 	return &MySQLRepository{db: db}, nil
+}
+
+func applyChineseComments(db *gorm.DB) error {
+	tables := []struct {
+		name    string
+		comment string
+	}{
+		{"room_models", "房间"},
+		{"room_runtime_models", "进行中的牌局"},
+		{"session_models", "玩家登录会话"},
+		{"round_result_models", "小局结算"},
+		{"match_summary_models", "整场结算汇总"},
+		{"round_opening_models", "小局开局快照"},
+		{"round_action_log_models", "小局操作日志"},
+	}
+	for _, table := range tables {
+		comment := strings.ReplaceAll(table.comment, "'", "''")
+		if err := db.Exec("ALTER TABLE `" + table.name + "` COMMENT = '" + comment + "'").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("ALTER TABLE `" + table.name + "` MODIFY COLUMN `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键'").Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ensureDatabase(dsn string) error {
@@ -175,4 +204,49 @@ func (r *MySQLRepository) ListSessions() ([]SessionModel, error) {
 		return nil, err
 	}
 	return models, nil
+}
+
+// SaveRoundOpening 保存一小局的开局快照。同一小局已有快照时不覆盖。
+func (r *MySQLRepository) SaveRoundOpening(model RoundOpeningModel) error {
+	var existing RoundOpeningModel
+	err := r.db.Where("room_code = ? AND round_index = ?", model.RoomCode, model.RoundIndex).First(&existing).Error
+	if err == nil {
+		return nil
+	}
+	if err != gorm.ErrRecordNotFound {
+		return err
+	}
+	return r.db.Create(&model).Error
+}
+
+// GetRoundOpening 读取一小局的开局快照。
+func (r *MySQLRepository) GetRoundOpening(roomCode string, roundIndex int) (RoundOpeningModel, error) {
+	var model RoundOpeningModel
+	err := r.db.Where("room_code = ? AND round_index = ?", roomCode, roundIndex).First(&model).Error
+	if err != nil {
+		return RoundOpeningModel{}, err
+	}
+	return model, nil
+}
+
+// AppendRoundAction 追加一条操作日志。
+func (r *MySQLRepository) AppendRoundAction(model RoundActionLogModel) error {
+	return r.db.Create(&model).Error
+}
+
+// ListRoundActions 按顺序读取一小局的操作日志。
+func (r *MySQLRepository) ListRoundActions(roomCode string, roundIndex int) ([]RoundActionLogModel, error) {
+	var models []RoundActionLogModel
+	err := r.db.Where("room_code = ? AND round_index = ?", roomCode, roundIndex).Order("seq asc").Find(&models).Error
+	return models, err
+}
+
+// MaxRoundActionSeq 返回一小局已经写入的最大日志序号。
+func (r *MySQLRepository) MaxRoundActionSeq(roomCode string, roundIndex int) (int, error) {
+	var seq int
+	err := r.db.Model(&RoundActionLogModel{}).
+		Where("room_code = ? AND round_index = ?", roomCode, roundIndex).
+		Select("COALESCE(MAX(seq), 0)").
+		Scan(&seq).Error
+	return seq, err
 }
