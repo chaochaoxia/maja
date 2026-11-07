@@ -116,6 +116,24 @@ func TestJoinRoomPersistsUpdatedSeats(t *testing.T) {
 	}
 }
 
+func TestJoinRoomPublishesSnapshot(t *testing.T) {
+	sessions := NewSessionService()
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, nil, broadcaster)
+	rooms.roomCodeGenerator = &fixedRoomCodeGenerator{codes: []string{"824613"}}
+
+	room, _, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	if _, _, _, err := rooms.JoinRoom(room.RoomCode, "阿强"); err != nil {
+		t.Fatalf("unexpected join room error: %v", err)
+	}
+	if len(broadcaster.eventTypes) != 1 || broadcaster.eventTypes[0] != "room.snapshot" {
+		t.Fatalf("expected one room.snapshot broadcast, got %+v", broadcaster.eventTypes)
+	}
+}
+
 func TestJoinRoomAssignsNextAvailableSeatAndReturnsToken(t *testing.T) {
 	sessions := NewSessionService()
 	rooms := NewRoomService(sessions, nil, nil)
@@ -940,17 +958,19 @@ func TestStartMatchByTokenPublishesRoomEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected start match error: %v", err)
 	}
-	if len(broadcaster.eventTypes) != 3 {
-		t.Fatalf("expected 3 events, got %d", len(broadcaster.eventTypes))
+	events := broadcaster.eventTypes
+	if len(events) < 3 {
+		t.Fatalf("expected start events after join snapshots, got %+v", events)
 	}
-	if broadcaster.eventTypes[0] != "room.snapshot" {
-		t.Fatalf("expected first event room.snapshot, got %s", broadcaster.eventTypes[0])
+	events = events[len(events)-3:]
+	if events[0] != "room.snapshot" {
+		t.Fatalf("expected first event room.snapshot, got %s", events[0])
 	}
-	if broadcaster.eventTypes[1] != "room.match_started" {
-		t.Fatalf("expected second event room.match_started, got %s", broadcaster.eventTypes[1])
+	if events[1] != "room.match_started" {
+		t.Fatalf("expected second event room.match_started, got %s", events[1])
 	}
-	if broadcaster.eventTypes[2] != "table.snapshot" {
-		t.Fatalf("expected third event table.snapshot, got %s", broadcaster.eventTypes[2])
+	if events[2] != "table.snapshot" {
+		t.Fatalf("expected third event table.snapshot, got %s", events[2])
 	}
 }
 

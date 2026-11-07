@@ -217,6 +217,7 @@ func (s *RoomService) JoinRoom(roomCode string, nickname string) (*domain.Room, 
 	if err := s.saveRoom(room); err != nil {
 		return nil, "", "", err
 	}
+	s.broadcaster.PublishRoomSnapshot(room)
 	return room, playerID, token, nil
 }
 
