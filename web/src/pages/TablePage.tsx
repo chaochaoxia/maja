@@ -503,6 +503,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           }
         }}
         selfName={currentState.selfPlayer.nickname}
+        waits={currentState.waits}
         extras={liveExtras}
         overlay={socketDisconnected ? <ReconnectOverlay open /> : null}
       />

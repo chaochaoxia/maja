@@ -61,6 +61,7 @@ func BuildTableSnapshotWithScores(room *domain.Room, round *domain.RoundState, p
 		HandTiles:      toTileLabels(round.Hands[selfSeatIndex].ConcealedTiles),
 		LatestDraw:     toOptionalTileLabel(round.Hands[selfSeatIndex].LatestDraw),
 		SelfActions:    buildSelfActions(round, selfSeatIndex),
+		Waits:          buildWaits(round, selfSeatIndex),
 		CenterDiscards: buildCenterDiscards(round, selfSeatIndex),
 		Countdown:      timeout.TimeoutSeconds,
 		DeadlineAt:     formatTimeoutDeadline(timeout.DeadlineAt),
@@ -171,6 +172,23 @@ func buildSelfActions(round *domain.RoundState, seatIndex int) []TableAction {
 		actions = append(actions, TableAction{Type: string(domain.ActionDiscard), Label: actionLabel(domain.ActionDiscard), Tile: string(tileCode)})
 	}
 	return dedupeActions(actions)
+}
+
+func buildWaits(round *domain.RoundState, seatIndex int) []TableWait {
+	waits := appengine.ListWaits(round, seatIndex)
+	if len(waits) == 0 {
+		return nil
+	}
+	result := make([]TableWait, 0, len(waits))
+	for _, wait := range waits {
+		result = append(result, TableWait{
+			Tile:       toTileLabel(wait.Tile),
+			Multiplier: wait.Multiplier,
+			Reason:     multiplierReasonLabel(wait.Reason),
+			Remaining:  wait.Remaining,
+		})
+	}
+	return result
 }
 
 func containsAction(actions []TableAction, actionType string) bool {

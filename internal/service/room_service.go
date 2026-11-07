@@ -74,7 +74,7 @@ type RoomService struct {
 
 const (
 	// actingTimeoutSeconds 表示出牌阶段自动弃牌的固定超时时长。
-	actingTimeoutSeconds = 15
+	actingTimeoutSeconds = 30
 	// respondingTimeoutSeconds 表示响应阶段自动 pass 的固定超时时长。
 	respondingTimeoutSeconds = 10
 )

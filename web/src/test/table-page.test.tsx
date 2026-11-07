@@ -80,6 +80,76 @@ describe('TablePage', () => {
     expect(document.querySelector('.df-rack')).toBeInTheDocument()
   })
 
+  it('lights the bulb and lists waited tiles with multipliers', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/824613/table']}>
+        <Routes>
+          <Route path="/room/:roomCode/table" element={<TablePage state={{
+            roomCode: '824613',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 40,
+            phase: 'acting',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：出牌中',
+            currentEvent: '',
+            opponents: [],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: 0, online: true, melds: [] },
+            selfMelds: [],
+            handTiles: ['1万'],
+            selfActions: [],
+            waits: [
+              { tile: '1万', multiplier: 1, reason: '平胡', remaining: 2 },
+              { tile: '5万', multiplier: 2, reason: '碰碰胡', remaining: 1 },
+            ],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 0,
+          }} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const bulb = screen.getByRole('button', { name: '听牌提示' })
+    expect(bulb).toBeEnabled()
+    expect(screen.queryByRole('region', { name: '听牌' })).not.toBeInTheDocument()
+    fireEvent.click(bulb)
+    const hint = screen.getByRole('region', { name: '听牌' })
+    expect(hint).toHaveTextContent('1倍')
+    expect(hint).toHaveTextContent('剩2张')
+    expect(hint).toHaveTextContent('碰碰胡 2倍')
+    expect(hint).toHaveTextContent('剩1张')
+    expect(hint.querySelector('img[alt="1万"]')).toBeTruthy()
+    expect(hint.querySelector('img[alt="5万"]')).toBeTruthy()
+  })
+
+  it('keeps the bulb dark when the hand is not waiting', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/824613/table']}>
+        <Routes>
+          <Route path="/room/:roomCode/table" element={<TablePage state={{
+            roomCode: '824613',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 40,
+            phase: 'acting',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：出牌中',
+            currentEvent: '',
+            opponents: [],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: 0, online: true, melds: [] },
+            selfMelds: [],
+            handTiles: ['1万'],
+            selfActions: [],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 0,
+          }} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('button', { name: '未听牌' })).toBeDisabled()
+  })
+
   it('renders room header, players, and action bar container', () => {
     render(
       <MemoryRouter initialEntries={['/room/824613/table']}>
@@ -274,7 +344,9 @@ describe('TablePage', () => {
     const tile = screen.getByRole('button', { name: '2万' })
     fireEvent.click(tile)
     expect(socket.send).not.toHaveBeenCalled()
+    expect(tile).toHaveClass('is-raised')
     fireEvent.click(tile)
+    expect(tile).toHaveClass('is-raised')
 
     await waitFor(() => {
       expect(socket.send).toHaveBeenCalledWith(

@@ -1,8 +1,9 @@
-import type { ReactNode, RefObject } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import '../../styles/dongfeng.css'
 import { SelfHand } from './SelfHand'
 import { TableCloth } from './TableCloth'
-import { tileImage } from './tiles'
+import { Face, tileImage } from './tiles'
+import type { TileWait } from '../../types/protocol'
 import type { DongfengTableModel } from './types'
 
 export type LiveAction = {
@@ -49,6 +50,8 @@ type Props = {
   extras?: ReactNode
   overlay?: ReactNode
   holdLastDiscard?: boolean
+  waits?: TileWait[]
+  hintInitiallyOpen?: boolean
 }
 
 const previewActions: LiveAction[] = [
@@ -74,7 +77,16 @@ export function DongfengTable({
   extras,
   overlay,
   holdLastDiscard = false,
+  waits,
+  hintInitiallyOpen = false,
 }: Props) {
+  const waiting = waits ?? []
+  const [hintOpen, setHintOpen] = useState(hintInitiallyOpen && waiting.length > 0)
+  useEffect(() => {
+    if (waiting.length === 0) {
+      setHintOpen(false)
+    }
+  }, [waiting.length])
   const shownActions = actions ?? previewActions
   return (
     <main className="df-stage">
@@ -139,13 +151,36 @@ export function DongfengTable({
           </span>
           {selfName ? <span className="df-self-name">{selfName}</span> : null}
           <span className="df-coins">{model.selfScore}</span>
-          <div className="df-tools" aria-hidden="true">
-            <i className="bulb" />
-            <i className="chart" />
-            <i className="check" />
-            <i className="more" />
+          <div className="df-tools">
+            <button
+              type="button"
+              className={waiting.length > 0 ? 'bulb is-lit' : 'bulb'}
+              disabled={waiting.length === 0}
+              aria-pressed={hintOpen}
+              aria-label={waiting.length > 0 ? '听牌提示' : '未听牌'}
+              onClick={() => setHintOpen((open) => !open)}
+            />
+            <i className="chart" aria-hidden="true" />
+            <i className="check" aria-hidden="true" />
+            <i className="more" aria-hidden="true" />
           </div>
         </footer>
+        {hintOpen && waiting.length > 0 ? (
+          <section className="df-wait-hint" aria-label="听牌">
+            <p>听牌</p>
+            <ul>
+              {waiting.map((wait) => (
+                <li key={wait.tile}>
+                  <Face tile={wait.tile} />
+                  <span>
+                    <b>{wait.reason && wait.reason !== '平胡' ? `${wait.reason} ` : ''}{wait.multiplier}倍</b>
+                    <em>剩{wait.remaining}张</em>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         {extras ? <div className="df-live-extra">{extras}</div> : null}
         {overlay}
       </div>

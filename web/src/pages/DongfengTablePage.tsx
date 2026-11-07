@@ -103,6 +103,11 @@ export function DongfengTablePage() {
           finishFlight(flyer)
         }
       }}
+      waits={[
+        { tile: '1万', multiplier: 1, reason: '平胡', remaining: 2 },
+        { tile: '5万', multiplier: 2, reason: '碰碰胡', remaining: 1 },
+      ]}
+      hintInitiallyOpen
     />
   )
 }

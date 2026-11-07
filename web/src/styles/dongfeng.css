@@ -1571,11 +1571,85 @@ body:has(.df-stage) {
   padding-bottom: 14px;
 }
 
-.df-tools i {
+.df-tools i,
+.df-tools button.bulb {
   width: 22px;
   height: 22px;
   display: block;
   background: center / contain no-repeat;
+}
+
+.df-tools button.bulb {
+  border: 0;
+  padding: 0;
+  background-color: transparent;
+  opacity: 0.4;
+}
+
+.df-tools button.bulb.is-lit {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px #ffe08a);
+  cursor: pointer;
+}
+
+.df-wait-hint {
+  position: absolute;
+  left: 12px;
+  bottom: calc(var(--df-dock) + env(safe-area-inset-bottom) + 8px);
+  z-index: 9;
+  max-width: calc(100% - 96px);
+  padding: 5px 6px;
+  border: 1px solid #e6c56a;
+  border-radius: 8px;
+  background: rgba(47, 16, 12, 0.96);
+}
+
+.df-wait-hint p {
+  margin: 0 0 4px;
+  color: #ffe08a;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.df-wait-hint ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-wait-hint li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.df-wait-hint img,
+.df-wait-hint .df-tile-fallback {
+  width: 20px;
+  height: 29px;
+  object-fit: contain;
+}
+
+.df-wait-hint li span {
+  display: grid;
+  gap: 0;
+}
+
+.df-wait-hint b,
+.df-wait-hint em {
+  color: #fff4df;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.df-wait-hint em {
+  color: #ffe08a;
 }
 
 .df-tools .bulb { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0d7a6' stroke-width='1.8'><path d='M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11c.5.5 1 1.4 1 2h4c0-.6.5-1.5 1-2a6 6 0 0 0-3-11z'/></svg>"); }

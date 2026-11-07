@@ -1520,7 +1520,7 @@ func TestHandlerAppliesDiscardViaRoomServiceAndBroadcastsTimeoutMetadata(t *test
 		t.Fatalf("expected initial room.snapshot, got %s", initial.Type)
 	}
 
-	assertNextTableSnapshotWithTimeout(t, conn, room.RoomCode, 1, 8, remainingTiles, domain.RoundPhaseActing, "", 15, TimeoutActionAutoDiscard)
+	assertNextTableSnapshotWithTimeout(t, conn, room.RoomCode, 1, 8, remainingTiles, domain.RoundPhaseActing, "", 30, TimeoutActionAutoDiscard)
 
 	if err := conn.WriteJSON(Event{Type: "player.action", Data: map[string]any{
 		"action": "discard",

@@ -39,6 +39,13 @@ export type TableAction = {
   reactionWindowId?: string
 }
 
+export type TileWait = {
+  tile: string
+  multiplier: number
+  reason?: string
+  remaining: number
+}
+
 export type SettlementHand = {
   seatLabel: string
   nickname: string
@@ -112,6 +119,7 @@ export type TableStatePayload = {
   handTiles: string[]
   latestDraw?: string
   selfActions: TableAction[]
+  waits?: TileWait[]
   centerDiscards: {
     top: string[]
     left: string[]

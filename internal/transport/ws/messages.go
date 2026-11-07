@@ -141,6 +141,18 @@ type TableRoundResult struct {
 	Hands []TableSettlementHand `json:"hands,omitempty"`
 }
 
+// TableWait 表示听牌提示中的一张可胡牌。
+type TableWait struct {
+	// Tile 表示可胡的牌。
+	Tile string `json:"tile"`
+	// Multiplier 表示胡这张牌时的牌型倍数。
+	Multiplier int `json:"multiplier"`
+	// Reason 表示对应的牌型文案。
+	Reason string `json:"reason,omitempty"`
+	// Remaining 表示这种牌还没亮出来的张数。
+	Remaining int `json:"remaining"`
+}
+
 // TableSnapshot 表示按当前连接玩家视角生成的完整牌桌快照。
 type TableSnapshot struct {
 	// RoomCode 表示该快照所属的房间编码。
@@ -171,6 +183,8 @@ type TableSnapshot struct {
 	LatestDraw string `json:"latestDraw,omitempty"`
 	// SelfActions 表示当前玩家此刻可执行的动作列表。
 	SelfActions []TableAction `json:"selfActions"`
+	// Waits 表示当前玩家听牌时可胡的牌及倍数。
+	Waits []TableWait `json:"waits,omitempty"`
 	// CenterDiscards 表示中央牌桌四个方向的弃牌展示。
 	CenterDiscards TableDiscardSnapshot `json:"centerDiscards"`
 	// Countdown 表示当前阶段剩余倒计时秒数。

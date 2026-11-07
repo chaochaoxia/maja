@@ -22,7 +22,6 @@ export function SelfHand({ melds, hand, draw, dealing = false, acting = false, o
 
   const press = (source: 'hand' | 'draw', index: number, id: string, element: HTMLElement) => {
     if (raisedId === id) {
-      setRaisedId(null)
       onTile?.(source, index, element)
       return
     }

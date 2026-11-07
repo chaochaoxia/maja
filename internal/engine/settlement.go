@@ -153,7 +153,7 @@ func resolveAppliedMultiplier(round *domain.RoundState, winners []int, winningTi
 	return multiplier, reason
 }
 
-// resolveHuMultiplier 返回单个赢家命中的最高胡牌倍数与原因。
+// resolveHuMultiplier 在已经胡牌之后，用手牌和碰杠牌判断大牌倍数。
 func resolveHuMultiplier(round *domain.RoundState, seatIndex int, winningTile domain.Tile, selfDraw bool) (int, string) {
 	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
 		return 1, "normal"
@@ -206,21 +206,103 @@ func chooseHigherMultiplier(currentMultiplier int, currentReason string, candida
 	return currentMultiplier, currentReason
 }
 
-// CanHu 返回当前玩家在给定和牌方式下是否满足最小胡牌条件。
+// CanHu 只根据手里剩下的牌判断能不能胡。碰和杠各算已经完成的一组，不看具体是哪张牌。
 func CanHu(hand domain.HandState, winningTile domain.Tile, selfDraw bool) bool {
-	allTiles := collectWinningTiles(hand, winningTile, selfDraw)
 	concealedTiles := collectWinningConcealedTiles(hand, winningTile, selfDraw)
-
-	if len(allTiles) != 14 {
-		return false
-	}
-	if isShiSanYao(hand, allTiles) {
-		return true
-	}
-	if isQiXiaoDui(hand, allTiles) {
-		return true
+	if len(hand.Melds) == 0 {
+		allTiles := collectWinningTiles(hand, winningTile, selfDraw)
+		if isShiSanYao(hand, allTiles) || isQiXiaoDui(hand, allTiles) {
+			return true
+		}
 	}
 	return isStandardHu(hand, concealedTiles)
+}
+
+// Wait 表示听牌时的一张可胡牌及其牌型倍数。
+type Wait struct {
+	Tile       domain.Tile
+	Multiplier int
+	Reason     string
+	// Remaining 表示这种牌还没亮出来的张数，包含牌墙和别人盖着的手牌。
+	Remaining int
+}
+
+// ListWaits 返回当前手牌在打出后听的牌。手里张数要正好是听牌张数。
+func ListWaits(round *domain.RoundState, seatIndex int) []Wait {
+	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
+		return nil
+	}
+	hand := round.Hands[seatIndex]
+	if !isTenpaiShape(hand) {
+		return nil
+	}
+	waits := make([]Wait, 0)
+	for _, tile := range standardTiles() {
+		if !CanHu(hand, tile, false) {
+			continue
+		}
+		multiplier, reason := resolveHuMultiplier(round, seatIndex, tile, false)
+		if multiplier < 1 {
+			multiplier = 1
+		}
+		waits = append(waits, Wait{
+			Tile:       tile,
+			Multiplier: multiplier,
+			Reason:     reason,
+			Remaining:  remainingTileCount(round, seatIndex, tile),
+		})
+	}
+	if len(waits) == 0 {
+		return nil
+	}
+	return waits
+}
+
+func remainingTileCount(round *domain.RoundState, seatIndex int, tile domain.Tile) int {
+	seen := 0
+	for index, hand := range round.Hands {
+		if index == seatIndex {
+			seen += countTile(hand.ConcealedTiles, tile)
+		}
+		for _, meld := range hand.Melds {
+			seen += countTile(meld, tile)
+		}
+		seen += countTile(hand.DiscardedTiles, tile)
+	}
+	left := 4 - seen
+	if left < 0 {
+		return 0
+	}
+	return left
+}
+
+func countTile(tiles []domain.Tile, tile domain.Tile) int {
+	count := 0
+	for _, item := range tiles {
+		if item == tile {
+			count++
+		}
+	}
+	return count
+}
+
+func isTenpaiShape(hand domain.HandState) bool {
+	sets := len(hand.Melds)
+	if sets > 4 {
+		return false
+	}
+	return len(hand.ConcealedTiles) == (4-sets)*3+1
+}
+
+func standardTiles() []domain.Tile {
+	tiles := make([]domain.Tile, 0, 27)
+	for _, suit := range []byte{'W', 'B', 'T'} {
+		for number := byte('1'); number <= '9'; number++ {
+			tiles = append(tiles, domain.Tile(string([]byte{number, suit})))
+		}
+	}
+	tiles = append(tiles, "东", "南", "西", "北", "中", "发", "白")
+	return tiles
 }
 
 // collectWinningTiles 返回用于整体牌型判定的完整牌张列表。
@@ -393,8 +475,8 @@ func isPengPengHu(hand domain.HandState, concealedTiles []domain.Tile) bool {
 }
 
 func isStandardHu(hand domain.HandState, concealedTiles []domain.Tile) bool {
-	neededConcealedTileCount := 14 - len(flattenMeldTiles(hand.Melds))
-	if len(concealedTiles) != neededConcealedTileCount || len(concealedTiles)%3 != 2 {
+	sets := len(hand.Melds)
+	if sets > 4 || len(concealedTiles) != (4-sets)*3+2 {
 		return false
 	}
 	counts := countTiles(concealedTiles)
@@ -494,14 +576,6 @@ func tileSortKey(tile domain.Tile) int {
 		}
 	}
 	return int(tile[1])*10 + int(tile[0]-'0')
-}
-
-func flattenMeldTiles(melds [][]domain.Tile) []domain.Tile {
-	flat := make([]domain.Tile, 0)
-	for _, meld := range melds {
-		flat = append(flat, meld...)
-	}
-	return flat
 }
 
 func cloneTileCounts(src map[domain.Tile]int) map[domain.Tile]int {
