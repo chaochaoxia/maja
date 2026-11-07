@@ -46,6 +46,7 @@ export function createSampleTable(input: {
       hand: input.hand,
       draw: input.draw,
       discards: input.selfDiscards,
+      currentTurn: true,
     },
     top: {
       name: '对家',

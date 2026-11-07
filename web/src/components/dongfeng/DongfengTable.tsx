@@ -133,7 +133,10 @@ export function DongfengTable({
         ) : null}
 
         <footer className="df-dock">
-          <span className={model.self.currentTurn ? 'df-avatar df-avatar-self is-turn' : 'df-avatar df-avatar-self'} role="img" aria-label={selfName ?? '自己'} />
+          <span className="df-avatar-slot">
+            <span className={model.self.currentTurn ? 'df-avatar df-avatar-self is-turn' : 'df-avatar df-avatar-self'} role="img" aria-label={selfName ?? '自己'} />
+            {model.self.currentTurn ? <em className="df-turn-flag">出牌</em> : null}
+          </span>
           {selfName ? <span className="df-self-name">{selfName}</span> : null}
           <span className="df-coins">{model.selfScore}</span>
           <div className="df-tools" aria-hidden="true">

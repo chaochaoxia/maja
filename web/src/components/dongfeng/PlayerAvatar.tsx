@@ -17,9 +17,8 @@ export function PlayerAvatar({ name, score, badge, badgeFirst = false, showName 
   ) : showName ? (
     <span className="df-seat-label">
         <strong>{name}</strong>
-        {currentTurn ? <em className="df-turn-mark">出</em> : null}
         {score ? <small>{score}</small> : null}
-    </span>
+      </span>
   ) : badge ? (
     <span>
       <strong>{score}</strong>
@@ -31,7 +30,10 @@ export function PlayerAvatar({ name, score, badge, badgeFirst = false, showName 
 
   return (
     <>
-      <span className={`${self ? 'df-avatar df-avatar-self' : 'df-avatar'}${currentTurn ? ' is-turn' : ''}`} role="img" aria-label={name} />
+      <span className="df-avatar-slot">
+        <span className={`${self ? 'df-avatar df-avatar-self' : 'df-avatar'}${currentTurn ? ' is-turn' : ''}`} role="img" aria-label={name} />
+        {currentTurn ? <em className="df-turn-flag">出牌</em> : null}
+      </span>
       {label}
     </>
   )
