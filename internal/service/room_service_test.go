@@ -348,6 +348,77 @@ func TestDismissRoomByTokenDeletesRoomAndRuntime(t *testing.T) {
 	}
 }
 
+func TestDismissExpiredRoomsRemovesRoomsOpenLongerThanTwentyFourHours(t *testing.T) {
+	repo := &recordingRoomRepository{runtimeByRoom: map[string]store.RoomRuntimeModel{}}
+	sessions := NewSessionService(repo)
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, repo, broadcaster)
+	now := time.Now()
+
+	waiting, _, _, err := rooms.CreateRoom("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	playing, _, _, err := rooms.CreateRoom("阿强", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	fresh, _, _, err := rooms.CreateRoom("阿发", 8)
+	if err != nil {
+		t.Fatalf("unexpected create room error: %v", err)
+	}
+	waiting.CreatedAt = now.Add(-24*time.Hour - time.Minute)
+	waiting.Status = domain.RoomStatusWaiting
+	playing.CreatedAt = now.Add(-25 * time.Hour)
+	playing.Status = domain.RoomStatusPlaying
+	rooms.runtimes.GetOrCreate(playing.RoomCode)
+	fresh.CreatedAt = now.Add(-24 * time.Hour)
+	repo.runtimeByRoom[playing.RoomCode] = store.RoomRuntimeModel{RoomCode: playing.RoomCode}
+
+	rooms.DismissExpiredRooms(now)
+
+	if _, err := rooms.GetRoom(waiting.RoomCode); err == nil {
+		t.Fatal("expected waiting room older than 24 hours to be dismissed")
+	}
+	if _, err := rooms.GetRoom(playing.RoomCode); err == nil {
+		t.Fatal("expected playing room older than 24 hours to be dismissed")
+	}
+	if _, err := repo.GetRoomRuntime(playing.RoomCode); err != nil {
+		t.Fatal("expected expired room runtime to stay in the database")
+	}
+	saved, err := repo.ListRooms()
+	if err != nil {
+		t.Fatalf("unexpected list rooms error: %v", err)
+	}
+	closed := map[string]string{}
+	for _, model := range saved {
+		closed[model.RoomCode] = model.Status
+	}
+	if closed[waiting.RoomCode] != string(domain.RoomStatusClosed) || closed[playing.RoomCode] != string(domain.RoomStatusClosed) {
+		t.Fatalf("expected expired rooms to be marked closed, got %#v", closed)
+	}
+	if repo.deletedRoomCode != "" {
+		t.Fatalf("expected expired rooms to stay in the database, deleted %s", repo.deletedRoomCode)
+	}
+	if _, err := rooms.GetRoom(fresh.RoomCode); err != nil {
+		t.Fatal("expected a room open for exactly 24 hours to stay")
+	}
+	if len(broadcaster.eventTypes) != 2 {
+		t.Fatalf("expected two dismiss events, got %#v", broadcaster.eventTypes)
+	}
+
+	restored := NewRoomService(sessions, repo, nil)
+	if err := restored.RestoreFromRepository(); err != nil {
+		t.Fatalf("unexpected restore error: %v", err)
+	}
+	if _, err := restored.GetRoom(waiting.RoomCode); err == nil {
+		t.Fatal("expected a closed room to stay out of memory after restore")
+	}
+	if _, err := restored.GetRoom(fresh.RoomCode); err != nil {
+		t.Fatal("expected an open room to be restored")
+	}
+}
+
 func TestDismissRoomByTokenRejectsNonOwner(t *testing.T) {
 	sessions := NewSessionService()
 	rooms := NewRoomService(sessions, nil, nil)
@@ -1863,4 +1934,8 @@ func (r *recordingRoomBroadcaster) PublishTableSnapshotForRoom(_ *domain.Room, _
 
 func (r *recordingRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int, _ runtime.TimeoutSnapshot) {
 	r.eventTypes = append(r.eventTypes, "table.snapshot")
+}
+
+func (r *recordingRoomBroadcaster) PublishRoomDismissed(_ string) {
+	r.eventTypes = append(r.eventTypes, "room.dismissed")
 }

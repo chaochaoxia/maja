@@ -102,7 +102,14 @@ export type ActionRejectedEvent = {
   }
 }
 
-export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejectedEvent
+export type RoomDismissedEvent = {
+  type: 'room.dismissed'
+  data: {
+    roomCode: string
+  }
+}
+
+export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejectedEvent | RoomDismissedEvent
 
 export type TableStatePayload = {
   roomCode: string

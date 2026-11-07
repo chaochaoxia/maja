@@ -22,6 +22,7 @@ type roomBroadcaster interface {
 	PublishMatchSummary(roomCode string, summary domain.MatchSummary)
 	PublishTableSnapshotForRoom(room *domain.Room, round *domain.RoundState, scores map[int]int)
 	PublishTableSnapshotWithTimeoutForRoom(room *domain.Room, round *domain.RoundState, scores map[int]int, timeout runtime.TimeoutSnapshot)
+	PublishRoomDismissed(roomCode string)
 }
 
 // noopRoomBroadcaster 表示默认不发消息的房间广播器。
@@ -43,6 +44,8 @@ func (noopRoomBroadcaster) PublishTableSnapshotForRoom(_ *domain.Room, _ *domain
 // PublishTableSnapshotWithTimeout 在未接通 WS 前保持空实现。
 func (noopRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *domain.Room, _ *domain.RoundState, _ map[int]int, _ runtime.TimeoutSnapshot) {
 }
+
+func (noopRoomBroadcaster) PublishRoomDismissed(_ string) {}
 
 // RoomService 负责房间创建、入房和基础房间状态维护。
 type RoomService struct {
@@ -77,6 +80,10 @@ const (
 	actingTimeoutSeconds = 30
 	// respondingTimeoutSeconds 表示响应阶段自动 pass 的固定超时时长。
 	respondingTimeoutSeconds = 10
+	// roomOpenLimit 表示房间未关闭时允许保留的最长时间。
+	roomOpenLimit = 24 * time.Hour
+	// roomExpiryCheckInterval 表示检查超时房间的间隔。
+	roomExpiryCheckInterval = 10 * time.Minute
 )
 
 // PlayerActionInput 表示服务层接收的一次玩家动作请求。
@@ -154,6 +161,7 @@ func (s *RoomService) createRoom(nickname string, totalRounds int, solo bool) (*
 		OwnerPlayerID: playerID,
 		TotalRounds:   totalRounds,
 		Status:        domain.RoomStatusWaiting,
+		CreatedAt:     time.Now(),
 	}
 	room.Seats[0] = domain.Seat{
 		SeatIndex: 0,
@@ -316,6 +324,14 @@ func (s *RoomService) dismissRoom(roomCode string, playerID string) error {
 	if room.OwnerPlayerID != playerID {
 		return fmt.Errorf("only owner can dismiss")
 	}
+	return s.removeRoom(roomCode)
+}
+
+func (s *RoomService) removeRoom(roomCode string) error {
+	room, ok := s.rooms[roomCode]
+	if !ok {
+		return fmt.Errorf("room not found")
+	}
 	delete(s.rooms, roomCode)
 	if room.JoinCode != "" {
 		delete(s.joinCodes, room.JoinCode)
@@ -323,16 +339,60 @@ func (s *RoomService) dismissRoom(roomCode string, playerID string) error {
 	delete(s.roundResults, roomCode)
 	delete(s.summaries, roomCode)
 	s.runtimes.Delete(roomCode)
+	s.broadcaster.PublishRoomDismissed(roomCode)
 	if s.repo == nil {
 		return nil
 	}
 	if err := s.repo.DeleteRoom(roomCode); err != nil {
 		return err
 	}
-	if err := s.repo.DeleteRoomRuntime(roomCode); err != nil {
+	return s.repo.DeleteRoomRuntime(roomCode)
+}
+
+// DismissExpiredRooms 解散创建超过 24 小时且仍未关闭的房间。
+func (s *RoomService) DismissExpiredRooms(now time.Time) {
+	expired := make([]string, 0)
+	for roomCode, room := range s.rooms {
+		if room == nil || room.CreatedAt.IsZero() || now.Sub(room.CreatedAt) <= roomOpenLimit {
+			continue
+		}
+		expired = append(expired, roomCode)
+	}
+	for _, roomCode := range expired {
+		_ = s.closeExpiredRoom(roomCode)
+	}
+}
+
+func (s *RoomService) closeExpiredRoom(roomCode string) error {
+	room, ok := s.rooms[roomCode]
+	if !ok {
+		return fmt.Errorf("room not found")
+	}
+	room.Status = domain.RoomStatusClosed
+	if err := s.saveRoom(room); err != nil {
 		return err
 	}
+	delete(s.rooms, roomCode)
+	if room.JoinCode != "" {
+		delete(s.joinCodes, room.JoinCode)
+	}
+	delete(s.roundResults, roomCode)
+	delete(s.summaries, roomCode)
+	s.runtimes.Delete(roomCode)
+	s.broadcaster.PublishRoomDismissed(roomCode)
 	return nil
+}
+
+// StartExpiredRoomSweep 启动后立即检查一次，之后每 10 分钟检查超时房间。
+func (s *RoomService) StartExpiredRoomSweep() {
+	s.DismissExpiredRooms(time.Now())
+	go func() {
+		ticker := time.NewTicker(roomExpiryCheckInterval)
+		defer ticker.Stop()
+		for now := range ticker.C {
+			s.DismissExpiredRooms(now)
+		}
+	}()
 }
 
 // GetCurrentRound 读取房间当前活跃牌局状态。
@@ -494,6 +554,9 @@ func (s *RoomService) RestoreFromRepository() error {
 		room, err := decodeRoomModel(model)
 		if err != nil {
 			return err
+		}
+		if room.Status == domain.RoomStatusClosed {
+			continue
 		}
 		for i := range room.Seats {
 			room.Seats[i].Online = false
@@ -744,6 +807,7 @@ func decodeRoomModel(model store.RoomModel) (*domain.Room, error) {
 		CurrentRound:  model.CurrentRound,
 		Status:        domain.RoomStatus(model.Status),
 		Solo:          model.Solo,
+		CreatedAt:     model.CreatedAt,
 	}
 	if model.JoinCode != nil {
 		room.JoinCode = *model.JoinCode

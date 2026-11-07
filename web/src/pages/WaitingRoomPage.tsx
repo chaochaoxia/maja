@@ -88,6 +88,10 @@ export function WaitingRoomPage() {
         if (payload.type === 'room.match_started') {
           setRoom(payload.data)
           navigate(`/room/${roomCode}/table`)
+          return
+        }
+        if (payload.type === 'room.dismissed') {
+          navigate('/')
         }
       }
       socket.onerror = () => {

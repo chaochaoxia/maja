@@ -9,6 +9,7 @@ const (
 	EventTableSnapshot  = "table.snapshot"
 	EventActionRejected = "action.rejected"
 	EventPlayerAction   = "player.action"
+	EventRoomDismissed  = "room.dismissed"
 )
 
 // TimeoutAction 表示当前阶段超时后服务端会自动执行的动作类型。

@@ -159,7 +159,9 @@ export function DongfengTable({
               aria-pressed={hintOpen}
               aria-label={waiting.length > 0 ? '听牌提示' : '未听牌'}
               onClick={() => setHintOpen((open) => !open)}
-            />
+            >
+              {waiting.length > 0 ? '听' : null}
+            </button>
             <i className="chart" aria-hidden="true" />
             <i className="check" aria-hidden="true" />
             <i className="more" aria-hidden="true" />

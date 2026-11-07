@@ -115,9 +115,9 @@ func (h *Hub) PublishTableSnapshotWithTimeout(roomCode string, totalRounds int, 
 	}
 	h.mu.Lock()
 	h.latestTableStates[roomCode] = tableSnapshotState{
-		Room: &domain.Room{RoomCode: roomCode, TotalRounds: totalRounds},
-		Round: cloneRound(round),
-		Scores: map[int]int{},
+		Room:    &domain.Room{RoomCode: roomCode, TotalRounds: totalRounds},
+		Round:   cloneRound(round),
+		Scores:  map[int]int{},
 		Timeout: timeout,
 	}
 	h.events = append(h.events, Event{Type: EventTableSnapshot, Data: TableSnapshot{
@@ -176,6 +176,14 @@ func (h *Hub) PublishTableSnapshotWithTimeoutForRoom(room *domain.Room, round *d
 		}
 		_ = client.Send(Event{Type: EventTableSnapshot, Data: snapshot})
 	}
+}
+
+// PublishRoomDismissed 通知房间内的连接该房间已解散，并清掉缓存的牌桌快照。
+func (h *Hub) PublishRoomDismissed(roomCode string) {
+	h.mu.Lock()
+	delete(h.latestTableStates, roomCode)
+	h.mu.Unlock()
+	h.publish(roomCode, Event{Type: EventRoomDismissed, Data: map[string]string{"roomCode": roomCode}})
 }
 
 // SnapshotEvents 返回当前已缓存的事件快照。

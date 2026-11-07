@@ -111,6 +111,7 @@ describe('TablePage', () => {
 
     const bulb = screen.getByRole('button', { name: '听牌提示' })
     expect(bulb).toBeEnabled()
+    expect(bulb).toHaveTextContent('听')
     expect(screen.queryByRole('region', { name: '听牌' })).not.toBeInTheDocument()
     fireEvent.click(bulb)
     const hint = screen.getByRole('region', { name: '听牌' })

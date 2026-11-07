@@ -1,11 +1,14 @@
 package domain
 
+import "time"
+
 type RoomStatus string
 
 const (
 	RoomStatusWaiting  RoomStatus = "waiting"
 	RoomStatusPlaying  RoomStatus = "playing"
 	RoomStatusFinished RoomStatus = "finished"
+	RoomStatusClosed   RoomStatus = "closed"
 )
 
 // Seat 表示房间中的一个座位状态。
@@ -40,6 +43,8 @@ type Room struct {
 	CurrentRound int `json:"currentRound"`
 	// Status 表示房间当前所处的生命周期状态。
 	Status RoomStatus `json:"status"`
+	// CreatedAt 表示房间创建时间，用于超时解散。
+	CreatedAt time.Time `json:"-"`
 	// Seats 表示房间内四个固定座位的占用情况。
 	Seats [4]Seat `json:"seats"`
 }

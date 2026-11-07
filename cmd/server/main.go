@@ -27,6 +27,7 @@ func main() {
 	roomHub := appws.NewHub()
 	roomService := service.NewRoomService(sessions, repo, roomHub)
 	_ = roomService.RestoreFromRepository()
+	roomService.StartExpiredRoomSweep()
 	roomSocketHandler := appws.NewHandler(roomService, sessions, roomHub)
 	router := apphttp.NewRouter(&apphttp.Dependencies{
 		RoomService:       roomService,

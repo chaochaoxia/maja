@@ -314,6 +314,10 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         }
         if (payload.type === 'action.rejected') {
           setActionError(payload.data.message)
+          return
+        }
+        if (payload.type === 'room.dismissed') {
+          navigate('/')
         }
       }
       socket.onerror = () => {
@@ -342,7 +346,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       }
       socket?.close()
     }
-  }, [roomCode, sessionRoomCode, sessionPlayerToken, state])
+  }, [navigate, roomCode, sessionRoomCode, sessionPlayerToken, state])
 
   useEffect(() => {
     setVisibleCountdown(resolveCountdown(tableState ?? state ?? null))
