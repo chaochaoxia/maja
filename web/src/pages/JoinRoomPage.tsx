@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { writeSession } from '../app/session-context'
-import { createRoom, joinRoom } from '../lib/api'
+import { createRoom, createSoloMatch, joinRoom } from '../lib/api'
 import '../styles/dongfeng.css'
 
 const rounds = [4, 8, 16]
@@ -33,6 +33,21 @@ export function JoinRoomPage() {
       navigate(`/room/${result.room.roomCode}/waiting`)
     } catch (err) {
       setError(err instanceof Error ? err.message : '加入房间失败')
+    }
+  }
+
+  const handleSolo = async () => {
+    if (!normalizedNickname) {
+      setError('请填写昵称')
+      return
+    }
+    setError('')
+    try {
+      const result = await createSoloMatch({ nickname: normalizedNickname, totalRounds })
+      writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
+      navigate(`/room/${result.room.roomCode}/table`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '单人游玩失败')
     }
   }
 
@@ -119,6 +134,9 @@ export function JoinRoomPage() {
               </button>
               <button type="submit" className="df-home-create">
                 创建房间
+              </button>
+              <button type="button" className="df-home-create" onClick={() => void handleSolo()}>
+                单人游玩
               </button>
             </div>
           </form>

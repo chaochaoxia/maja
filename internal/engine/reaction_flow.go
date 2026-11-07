@@ -114,10 +114,7 @@ func (e *Engine) ApplyAnKong(round *domain.RoundState, seatIndex int, tile domai
 
 	round.Hands[seatIndex].ConcealedTiles = remaining
 	round.Hands[seatIndex].Melds = append(round.Hands[seatIndex].Melds, []domain.Tile{tile, tile, tile, tile})
-	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
-		addDelta(round.PendingGangScoreDeltas, otherSeat, -2)
-		addDelta(round.PendingGangScoreDeltas, seatIndex, 2)
-	}
+	awardKongScore(round, seatIndex, 2)
 	drawSupplementTile(round, seatIndex)
 	markGangContext(round, seatIndex)
 	return nil
@@ -164,10 +161,7 @@ func (e *Engine) ApplyBuKong(round *domain.RoundState, seatIndex int, tile domai
 
 	round.Hands[seatIndex].ConcealedTiles = remaining
 	round.Hands[seatIndex].Melds = melds
-	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
-		addDelta(round.PendingGangScoreDeltas, otherSeat, -1)
-		addDelta(round.PendingGangScoreDeltas, seatIndex, 1)
-	}
+	awardKongScore(round, seatIndex, 1)
 
 	candidates := map[int][]domain.ActionType{}
 	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
@@ -521,6 +515,19 @@ func stopFollowDealerTracking(round *domain.RoundState) {
 // addDelta 为指定座位累计分数变化。
 func addDelta(deltas map[int]int, seat int, delta int) {
 	deltas[seat] += delta
+}
+
+// awardKongScore 按每家应付的杠分累计。单人时按满座 4 家记在这一家身上。
+func awardKongScore(round *domain.RoundState, seatIndex int, pointsPerPayer int) {
+	payers := otherActiveSeats(round, seatIndex)
+	if len(payers) == 0 {
+		addDelta(round.PendingGangScoreDeltas, seatIndex, pointsPerPayer*(fullTableSeatCount-1))
+		return
+	}
+	for _, otherSeat := range payers {
+		addDelta(round.PendingGangScoreDeltas, otherSeat, -pointsPerPayer)
+		addDelta(round.PendingGangScoreDeltas, seatIndex, pointsPerPayer)
+	}
 }
 
 // otherActiveSeats 返回除指定座位外的其他活跃座位列表。

@@ -22,6 +22,8 @@ type RoomModel struct {
 	CurrentRound int
 	// Status 表示房间当前持久化的生命周期状态。
 	Status string `gorm:"type:varchar(32)"`
+	// Solo 表示这间房按单人满座计分。
+	Solo bool
 	// SeatsJSON 表示房间座位快照的序列化内容。
 	SeatsJSON []byte
 	// CreatedAt 表示该房间记录的创建时间。

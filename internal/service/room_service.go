@@ -122,6 +122,22 @@ func (s *RoomService) SetRoomCodeGenerator(next func() string) {
 
 // CreateRoom 创建房间、占用房主座位并返回身份与 token。
 func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room, string, string, error) {
+	return s.createRoom(nickname, totalRounds, false)
+}
+
+// CreateSoloMatch 创建单人房并立刻开局。
+func (s *RoomService) CreateSoloMatch(nickname string, totalRounds int) (*domain.Room, string, string, error) {
+	room, playerID, token, err := s.createRoom(nickname, totalRounds, true)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if _, err := s.startMatch(room.RoomCode, playerID); err != nil {
+		return nil, "", "", err
+	}
+	return s.rooms[room.RoomCode], playerID, token, nil
+}
+
+func (s *RoomService) createRoom(nickname string, totalRounds int, solo bool) (*domain.Room, string, string, error) {
 	playerID := fmt.Sprintf("p_%03d", s.nextPlayer)
 	s.nextPlayer++
 
@@ -134,6 +150,7 @@ func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room
 	room := &domain.Room{
 		RoomCode:      roomCode,
 		JoinCode:      joinCode,
+		Solo:          solo,
 		OwnerPlayerID: playerID,
 		TotalRounds:   totalRounds,
 		Status:        domain.RoomStatusWaiting,
@@ -514,8 +531,12 @@ func (s *RoomService) startMatch(roomCode string, ownerPlayerID string) (*domain
 	}
 
 	activeSeatIndices := occupiedSeatIndices(room)
-	if len(activeSeatIndices) < 2 {
-		return nil, fmt.Errorf("at least 2 players required")
+	minPlayers := 2
+	if room.Solo {
+		minPlayers = 1
+	}
+	if len(activeSeatIndices) < minPlayers {
+		return nil, fmt.Errorf("at least %d players required", minPlayers)
 	}
 
 	dealerSeatIndex := activeSeatIndices[0]
@@ -656,6 +677,7 @@ func (s *RoomService) saveRoom(room *domain.Room) error {
 		TotalRounds:   room.TotalRounds,
 		CurrentRound:  room.CurrentRound,
 		Status:        string(room.Status),
+		Solo:          room.Solo,
 		SeatsJSON:     payload,
 	})
 }
@@ -721,6 +743,7 @@ func decodeRoomModel(model store.RoomModel) (*domain.Room, error) {
 		TotalRounds:   model.TotalRounds,
 		CurrentRound:  model.CurrentRound,
 		Status:        domain.RoomStatus(model.Status),
+		Solo:          model.Solo,
 	}
 	if model.JoinCode != nil {
 		room.JoinCode = *model.JoinCode

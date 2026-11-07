@@ -6,6 +6,7 @@ CREATE TABLE `room_models` (
                                `total_rounds` bigint DEFAULT NULL,
                                `current_round` bigint DEFAULT NULL,
                                `status` varchar(32) DEFAULT NULL,
+                               `solo` tinyint(1) DEFAULT NULL,
                                `seats_json` longblob,
                                `created_at` datetime(3) DEFAULT NULL,
                                `updated_at` datetime(3) DEFAULT NULL,

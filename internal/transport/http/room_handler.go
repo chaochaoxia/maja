@@ -11,6 +11,7 @@ import (
 // roomService 约束 HTTP 层依赖的最小房间能力。
 type roomService interface {
 	CreateRoom(nickname string, totalRounds int) (*domain.Room, string, string, error)
+	CreateSoloMatch(nickname string, totalRounds int) (*domain.Room, string, string, error)
 	JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error)
 	GetRoom(roomCode string) (*domain.Room, error)
 	GetMatchSummary(roomCode string) (domain.MatchSummary, error)
@@ -30,6 +31,26 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 		}
 
 		room, playerID, token, err := deps.RoomService.CreateRoom(req.Nickname, req.TotalRounds)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusCreated, gin.H{
+			"room":        room,
+			"playerId":    playerID,
+			"playerToken": token,
+		})
+	})
+
+	router.POST("/api/rooms/solo", func(c *gin.Context) {
+		var req createRoomRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		room, playerID, token, err := deps.RoomService.CreateSoloMatch(req.Nickname, req.TotalRounds)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return

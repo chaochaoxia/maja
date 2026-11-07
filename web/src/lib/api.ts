@@ -25,6 +25,15 @@ async function postRoomAction(roomCode: string, path: string, playerToken: strin
   return readJSONOrThrow<Room>(response)
 }
 
+export async function createSoloMatch(payload: { nickname: string; totalRounds: number }) {
+  const response = await fetch('/api/rooms/solo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  return readJSONOrThrow<RoomEnvelope>(response)
+}
+
 export async function createRoom(payload: { nickname: string; totalRounds: number }) {
   const response = await fetch('/api/rooms', {
     method: 'POST',

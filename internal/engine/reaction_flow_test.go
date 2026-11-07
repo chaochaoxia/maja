@@ -30,6 +30,53 @@ func TestDiscardCreatesReactionWindowOnlyForOtherActiveSeats(t *testing.T) {
 	}
 }
 
+func TestSoloKongAndZimoScoreAsFullTable(t *testing.T) {
+	eng := New()
+	round := domain.NewRound(1, 0)
+	round.SetActiveSeatIndices([]int{0})
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	round.Wall = []domain.Tile{"9W", "8W"}
+	round.RemainingTileCount = 2
+	round.Hands[0] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"5T", "5T", "5T", "5T", "2W"},
+		LatestDraw:     "2W",
+	}
+
+	if err := eng.ApplyAnKong(round, 0, "5T"); err != nil {
+		t.Fatalf("unexpected an kong error: %v", err)
+	}
+	if round.PendingGangScoreDeltas[0] != 6 || len(round.PendingGangScoreDeltas) != 1 {
+		t.Fatalf("expected solo an kong +6 only, got %#v", round.PendingGangScoreDeltas)
+	}
+
+	round.Hands[0].Melds = [][]domain.Tile{{"6B", "6B", "6B"}}
+	round.Hands[0].ConcealedTiles = []domain.Tile{"6B", "2W"}
+	if err := eng.ApplyBuKong(round, 0, "6B"); err != nil {
+		t.Fatalf("unexpected bu kong error: %v", err)
+	}
+	if round.PendingGangScoreDeltas[0] != 9 || len(round.PendingGangScoreDeltas) != 1 {
+		t.Fatalf("expected solo bu kong to add +3, got %#v", round.PendingGangScoreDeltas)
+	}
+
+	round.GangContextActive = false
+	round.LatestDraw = "5W"
+	round.Hands[0] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"1W", "1W", "5W", "5W", "5W", "6W", "7W", "8W", "7B", "8B", "9B", "1T", "2T", "3T"},
+		DiscardedTiles: []domain.Tile{"9W"},
+		LatestDraw:     "5W",
+	}
+	if err := eng.ApplySelfDrawHu(round, 0); err != nil {
+		t.Fatalf("unexpected self draw error: %v", err)
+	}
+	if round.Result.HuScoreDeltas[0] != 18 {
+		t.Fatalf("expected solo zimo hu +18, got %#v reason %s", round.Result.HuScoreDeltas, round.Result.AppliedMultiplierReason)
+	}
+	if round.Result.ScoreDeltas[0] != 27 {
+		t.Fatalf("expected hu plus earlier kongs +27, got %#v", round.Result.ScoreDeltas)
+	}
+}
+
 func TestApplyAnKongConsumesFourTilesAndAddsGangScore(t *testing.T) {
 	eng := New()
 	round := domain.NewRound(1, 0)

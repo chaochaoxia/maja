@@ -2,6 +2,8 @@ package engine
 
 import "maja/internal/domain"
 
+const fullTableSeatCount = 4
+
 // huSettlementInput 表示生成单局胡牌结算结果所需的最小输入。
 type huSettlementInput struct {
 	// winners 表示本次胡牌的获胜座位索引列表。
@@ -95,14 +97,19 @@ func buildHuResult(input huSettlementInput) *domain.RoundResult {
 
 	switch input.paymentType {
 	case "zimo":
-		for _, seat := range activeSeats {
-			if containsSeat(input.winners, seat) {
-				continue
+		payers := len(activeSeats) - len(input.winners)
+		if len(activeSeats) == 1 {
+			payers = fullTableSeatCount - 1
+		} else {
+			for _, seat := range activeSeats {
+				if containsSeat(input.winners, seat) {
+					continue
+				}
+				huDeltas[seat] -= huUnit
 			}
-			huDeltas[seat] -= huUnit
 		}
 		for _, winner := range input.winners {
-			huDeltas[winner] += huUnit * (len(activeSeats) - len(input.winners))
+			huDeltas[winner] += huUnit * payers
 		}
 	case "qiang_bugang":
 		shareCount := len(activeSeats) - 1

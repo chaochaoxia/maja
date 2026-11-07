@@ -679,7 +679,7 @@ func TestStartNextRoundByTokenDeletesPersistedRuntimeWhenMatchEnds(t *testing.T)
 	}
 }
 
-func TestStartMatchRequiresOwnerAndAtLeastTwoOccupiedSeats(t *testing.T) {
+func TestStartMatchRequiresAtLeastTwoPlayers(t *testing.T) {
 	sessions := NewSessionService()
 	rooms := NewRoomService(sessions, nil, nil)
 
@@ -689,11 +689,28 @@ func TestStartMatchRequiresOwnerAndAtLeastTwoOccupiedSeats(t *testing.T) {
 	}
 
 	err = rooms.StartMatch(room.RoomCode, ownerID)
-	if err == nil {
-		t.Fatal("expected start match to fail when fewer than 2 players joined")
-	}
-	if err.Error() != "at least 2 players required" {
+	if err == nil || err.Error() != "at least 2 players required" {
 		t.Fatalf("expected at least 2 players required, got %v", err)
+	}
+}
+
+func TestCreateSoloMatchStartsOnePlayer(t *testing.T) {
+	sessions := NewSessionService()
+	rooms := NewRoomService(sessions, nil, nil)
+
+	room, ownerID, _, err := rooms.CreateSoloMatch("阿杰", 8)
+	if err != nil {
+		t.Fatalf("unexpected solo create error: %v", err)
+	}
+	if !room.Solo || room.Status != domain.RoomStatusPlaying {
+		t.Fatalf("expected a started solo room, got %+v", room)
+	}
+	round, err := rooms.GetCurrentRound(room.RoomCode)
+	if err != nil {
+		t.Fatalf("unexpected current round error: %v", err)
+	}
+	if seats := round.GetActiveSeatIndices(); len(seats) != 1 || seats[0] != 0 || room.OwnerPlayerID != ownerID {
+		t.Fatalf("expected only the owner seat, got %#v", seats)
 	}
 }
 

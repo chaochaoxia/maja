@@ -30,6 +30,8 @@ type Room struct {
 	RoomCode string `json:"roomCode"`
 	// JoinCode 表示玩家加入房间时使用的 6 位房号。
 	JoinCode string `json:"joinCode,omitempty"`
+	// Solo 表示这间房按单人满座计分。
+	Solo bool `json:"solo,omitempty"`
 	// OwnerPlayerID 表示当前房主的玩家标识。
 	OwnerPlayerID string `json:"ownerPlayerId"`
 	// TotalRounds 表示整场预定要进行的总局数。
