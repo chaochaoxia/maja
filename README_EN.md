@@ -2,7 +2,7 @@
 
 # 🀄 Maja · Dongfeng Hall
 
-**A Real-Time Online Mahjong Platform Built with Go + React + WebSocket (Launching with Authentic Chaoshan Mahjong)**
+**A Real-Time Online Private Mahjong Platform Built with Go + React + WebSocket**
 
 [简体中文](./README.md) | **English**
 
@@ -25,7 +25,7 @@
 
 **Maja (Dongfeng Hall / SGMAJA)** is a real-time multiplayer online Mahjong platform engineered around a **server-authoritative state machine** and **per-player WebSocket snapshot projection**.
 
-Designed with strict separation between the **rules engine, room runtime, real-time transport, and storage layer**, the architecture is built to expand across **PC, Web, iOS, and Android** clients as well as multiple regional Mahjong rule variants. The current release delivers a complete **mobile-first responsive Web client** and an authentic **Chaoshan Mahjong** gameplay experience end to end.
+Designed with strict separation between the **rules engine, room runtime, real-time transport, and storage layer**, the architecture is built to expand across **PC, Web, iOS, and Android** clients as well as multiple custom game rule variants. The current release delivers a complete **mobile-first responsive Web client** and an end-to-end **Private Mahjong** gameplay experience.
 
 Players can jump in straight from a browser—either creating a private 6-digit room for 2–4 friends or launching an instant solo session scored against a full 4-seat table.
 
@@ -54,10 +54,10 @@ Players can jump in straight from a browser—either creating a private 6-digit 
 
 ## ✨ Key Features
 
-- **Authentic Chaoshan Mahjong Engine**
+- **Complete Private Mahjong Engine**
   - Standard 136-tile wall (Characters / Bamboos / Dots 1–9, Winds, Dragons), **Pong & Kong only (no Chi)**, winning off any opponent's discard once in Tenpai.
   - Complete action flow: **Pong, Exposed Kong (Ming Kong), Concealed Kong (An Kong), Added Kong (Bu Kong), Self-Draw Win (Zimo), Discard Win (Dianpao), Multi-Hu (Multiple Winners), Robbing an Added Kong (Qiang Bu Gang with automatic meld/score rollback & full-table compensation), and Exhaustive Draw (Liuju)**.
-  - Authentic Chaoshan scoring: **Bonus Tile (Ma) base score**, **First-Round Follow-Dealer**, **Kong Bloom / Post-Kong Discard (2x)**, **Heavenly / Earthly Win (10x)**, **Thirteen Orphans (13x)**, and **All Triplets / Half Flush / Seven Pairs / Big Three Dragons / Big Four Winds (2x)** (highest multiplier applies).
+  - Rich custom scoring: **Bonus Tile (Ma) base score**, **First-Round Follow-Dealer**, **Kong Bloom / Post-Kong Discard (2x)**, **Heavenly / Earthly Win (10x)**, **Thirteen Orphans (13x)**, and **All Triplets / Half Flush / Seven Pairs / Big Three Dragons / Big Four Winds (2x)** (highest multiplier applies).
 - **Flexible Multiplayer & Solo Modes**
   - **Private Room Mode**: Create 4 / 8 / 16-round matches with a 6-digit join code; start with any 2–4 seated players.
   - **Solo Mode**: One-click instant match with full 4-player table score scaling for practice and rule testing.
@@ -78,7 +78,7 @@ Full bilingual documentation covering product design, gameplay rules, and techni
 | Document | English | 简体中文 | Description |
 | --- | --- | --- | --- |
 | **Project README** | [README_EN.md](./README_EN.md) | [README.md](./README.md) | Overview, quick start, and production deployment |
-| **Product Documentation** | [docs/PRODUCT_EN.md](./docs/PRODUCT_EN.md) | [docs/PRODUCT.md](./docs/PRODUCT.md) | Product positioning, user flows, UI capabilities, and full Chaoshan Mahjong rules |
+| **Product Documentation** | [docs/PRODUCT_EN.md](./docs/PRODUCT_EN.md) | [docs/PRODUCT.md](./docs/PRODUCT.md) | Product positioning, user flows, UI capabilities, and full Private Mahjong rules |
 | **Technical Documentation** | [docs/TECHNICAL_EN.md](./docs/TECHNICAL_EN.md) | [docs/TECHNICAL.md](./docs/TECHNICAL.md) | System architecture, state machine engine, concurrency/timers, API/WS protocol, DB & frontend |
 | **Local Startup Notes** | — | [START.md](./START.md) | Local dev scripts and Docker quick reference (ZH) |
 | **Database Schema** | [docs/db/create.sql](./docs/db/create.sql) | [docs/db/create.sql](./docs/db/create.sql) | Reference MySQL DDL (also auto-created & auto-migrated on startup) |
@@ -114,7 +114,7 @@ flowchart LR
 
 ---
 
-## 🀄 Chaoshan Mahjong Rules Snapshot
+## 🀄 Private Mahjong Rules Snapshot
 
 | Aspect | Implemented Rules |
 | --- | --- |
@@ -270,11 +270,17 @@ maja/
 ## 🗺️ Roadmap
 
 - [x] End-to-end Web multiplayer gameplay (create/join/waiting/table/round settlement/match summary)
-- [x] Complete Chaoshan Mahjong engine (Pong/Kong/Hu, Multi-Hu, Robbing Bu Kong, Bonus Tile, Follow-Dealer, Big Hand multipliers, Tenpai wait hints)
+- [x] Complete Private Mahjong engine (Pong/Kong/Hu, Multi-Hu, Robbing Bu Kong, Bonus Tile, Follow-Dealer, Big Hand multipliers, Tenpai wait hints)
 - [x] Solo practice mode with full 4-seat scoring
 - [x] MySQL persistence, restart recovery, and sequenced per-round action logs
 - [x] Docker + Nginx production deployment pipeline
-- [ ] Pluggable multi-variant rule engines (Guangdong, Sichuan, MCR, etc.)
+- [ ] Pluggable multi-variant rule engines for extensible gameplay modes
 - [ ] Interactive match replay viewer powered by `/api/rooms/:roomCode/rounds/:roundIndex/log`
 - [ ] Sound effects, voice callouts, and user-selectable tile skins (multiple tile sets already bundled)
 - [ ] Multi-platform expansion (Desktop PC, iOS, Android clients)
+
+---
+
+## 👤 Author
+
+- **chase**

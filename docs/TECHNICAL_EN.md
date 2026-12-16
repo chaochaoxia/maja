@@ -4,6 +4,8 @@
 
 [简体中文](./TECHNICAL.md) | **English** · [Back to README](../README_EN.md) · [Product Docs](./PRODUCT_EN.md)
 
+<sub>Author: chase</sub>
+
 </div>
 
 ---
