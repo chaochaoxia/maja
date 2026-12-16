@@ -257,7 +257,7 @@ maja/
 │       ├── test/               # Vitest frontend test suite
 │       └── types/              # Shared TypeScript protocol definitions
 ├── deploy/nginx/maja.conf      # Production Nginx reverse-proxy template
-├── docs/                       # Product docs, technical docs, SQL schema & design specs
+├── docs/                       # Product docs, technical docs, screenshots & SQL schema
 ├── Dockerfile                  # Multi-stage Go container image
 ├── docker-compose.yml          # Backend Docker Compose definition
 ├── deploy-web.sh               # One-click frontend build & rsync script

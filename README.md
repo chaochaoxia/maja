@@ -257,7 +257,7 @@ maja/
 │       ├── test/               # Vitest 前端测试套件
 │       └── types/              # 前后端共享协议类型定义
 ├── deploy/nginx/maja.conf      # Nginx 生产反向代理配置模板
-├── docs/                       # 产品文档、技术文档、数据库 DDL 与设计归档
+├── docs/                       # 产品文档、技术文档、界面截图与数据库 DDL
 ├── Dockerfile                  # Go 后端多阶段构建镜像定义
 ├── docker-compose.yml          # 后端容器编排配置
 ├── deploy-web.sh               # 前端一键构建与发布脚本
