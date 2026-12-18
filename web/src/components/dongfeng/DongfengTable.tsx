@@ -301,7 +301,15 @@ export function DongfengTable({
             <section className="df-wait-hint" aria-label="听牌">
               <div className="df-wait-hint-title">
                 <Sparkles size={13} aria-hidden="true" />
-                <p>{previewWaits ? `打 ${raisedTile} 听` : waiting.length > 0 ? '听牌' : '出牌听牌'}</p>
+                {previewWaits && raisedTile ? (
+                  <p className="df-wait-title-with-tile">
+                    <span>打</span>
+                    <Face tile={raisedTile} variant="mini" />
+                    <span>听</span>
+                  </p>
+                ) : (
+                  <p>{waiting.length > 0 ? '听牌' : '出牌听牌'}</p>
+                )}
               </div>
               {activeList.length > 0 ? (
                 <ul>
@@ -327,13 +335,26 @@ export function DongfengTable({
               ) : (
                 <ul className="df-wait-discard-summary">
                   {discardWaitEntries.map(([discardTile, nextWaits]) => (
-                    <li key={discardTile}>
-                      <span className="df-wait-discard-tag">打 {discardTile}</span>
-                      <span className="df-wait-discard-targets">
-                        {nextWaits.length === 1 && nextWaits[0].tile === '任意'
-                          ? '听 任意'
-                          : `听 ${nextWaits.map((item) => item.tile).join('、')}`}
+                    <li key={discardTile} className="df-wait-discard-row">
+                      <span className="df-wait-discard-tag">
+                        <i>打</i>
+                        <Face tile={discardTile} variant="mini" />
                       </span>
+                      <span className="df-wait-discard-arrow" aria-hidden="true">
+                        听
+                      </span>
+                      <div className="df-wait-discard-targets">
+                        {nextWaits.length === 1 && nextWaits[0].tile === '任意' ? (
+                          <span className="df-wait-any-chip">任意</span>
+                        ) : (
+                          nextWaits.map((item) => (
+                            <span key={item.tile} className="df-wait-mini-item">
+                              <Face tile={item.tile} variant="mini" />
+                              <em>剩{item.remaining}</em>
+                            </span>
+                          ))
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>

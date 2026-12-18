@@ -1598,6 +1598,10 @@ describe('TablePage', () => {
             selfActions: [{ type: 'discard', label: '出牌', tile: '9T' }],
             discardWaits: {
               '9条': [{ tile: '任意', multiplier: 1, reason: '任意', remaining: 40 }],
+              '2筒': [
+                { tile: '2条', multiplier: 2, reason: '无红中自摸', remaining: 3 },
+                { tile: '4筒', multiplier: 2, reason: '无红中自摸', remaining: 2 },
+              ],
             },
             centerDiscards: { top: [], left: [], right: [], bottom: [] },
             countdown: 25,
@@ -1609,13 +1613,20 @@ describe('TablePage', () => {
     const bulb = screen.getByRole('button', { name: '听牌提示' })
     expect(bulb).toBeEnabled()
 
+    // Clicking the bulb opens the summary with real tile images (not plain text like "2条、4筒").
+    fireEvent.click(bulb)
+    const summaryHint = screen.getByRole('region', { name: '听牌' })
+    expect(summaryHint.querySelector('img[alt="2条"]')).toBeTruthy()
+    expect(summaryHint.querySelector('img[alt="4筒"]')).toBeTruthy()
+    expect(summaryHint).not.toHaveTextContent('2条、4筒')
+
     const tile9T = screen.getByRole('button', { name: '9条' })
     expect(tile9T).toHaveTextContent('听')
 
     // First tap raises 9条 and immediately previews what you will hear after discarding it.
     fireEvent.click(tile9T)
     const hint = screen.getByRole('region', { name: '听牌' })
-    expect(hint).toHaveTextContent('打 9条 听')
+    expect(hint.querySelector('img[alt="9条"]')).toBeTruthy()
     expect(hint).toHaveTextContent('任意')
   })
 })

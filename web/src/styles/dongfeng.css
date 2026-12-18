@@ -2674,7 +2674,9 @@ body:has(.df-stage) {
   left: max(18px, calc(50% - 450px));
   bottom: calc(var(--df-dock) + env(safe-area-inset-bottom) + clamp(138px, 22vh, 178px));
   z-index: 14;
-  max-width: min(460px, calc(100% - 36px));
+  max-width: min(520px, calc(100% - 36px));
+  max-height: min(44vh, 300px);
+  overflow-y: auto;
   padding: 8px 12px;
   border-radius: 14px;
   border: 1px solid var(--df-gold-line);
@@ -4684,7 +4686,8 @@ body:has(.df-stage) {
   .df-wait-hint {
     left: max(8px, env(safe-area-inset-left));
     bottom: 58px;
-    max-width: 196px;
+    max-width: 240px;
+    max-height: 150px;
     padding: 4px 7px;
     gap: 3px;
     border-radius: 10px;
@@ -5049,27 +5052,63 @@ body:has(.df-stage) {
   pointer-events: none;
 }
 
-.df-wait-discard-summary {
-  flex-direction: column;
-  align-items: stretch;
+.df-wait-title-with-tile {
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
 }
 
-.df-wait-discard-summary li {
-  justify-content: space-between;
-  gap: 10px;
+.df-wait-title-with-tile .df-tile-3d {
+  width: 20px;
+  height: 28px;
+}
+
+.df-wait-discard-summary {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.df-wait-hint li.df-wait-discard-row {
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
 }
 
 .df-wait-discard-tag {
-  font-size: 12px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.df-wait-discard-tag i,
+.df-wait-discard-arrow {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
   color: var(--gold-bright);
   white-space: nowrap;
 }
 
 .df-wait-discard-targets {
-  font-size: 12px;
-  color: var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.df-wait-mini-item {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.df-wait-mini-item em {
+  font-size: 9.5px;
+  line-height: 1.1;
 }
 
 .df-wild-confirm-panel {
