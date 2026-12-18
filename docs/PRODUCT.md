@@ -83,7 +83,10 @@ flowchart TD
   - **断线重连遮罩**：检测到 WebSocket 断开时自动提示断线状态并在重连后无缝拉取最新牌桌快照恢复现场。
 
 <p align="center">
-  <img src="./assets/table-preview.png" alt="东风厅实时牌桌与听牌提示" width="280" />
+  <img src="./assets/table-3d-preview.png" alt="伪 3D 东风厅牌桌与听牌提示" width="560" />
+</p>
+<p align="center">
+  <img src="./assets/landscape-preview.png" alt="手机横屏 16:9 自适应 3D 牌桌" width="560" />
 </p>
 
 ### 4.4 单局结算弹窗（`RoundResultModal`）
@@ -97,7 +100,7 @@ flowchart TD
 - **下一局推进**：由房主点击按钮触发 `POST /api/rooms/:roomCode/rounds/next` 进入下一局或触发整场结束。
 
 <p align="center">
-  <img src="./assets/settlement-preview.png" alt="本局结算弹窗与四维账单" width="280" />
+  <img src="./assets/settlement-3d-preview.png" alt="本局结算弹窗与四维账单" width="560" />
 </p>
 
 ### 4.5 整场结算排行榜（`MatchSummaryPage`）

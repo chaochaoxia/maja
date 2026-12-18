@@ -138,4 +138,26 @@ describe('JoinRoomPage', () => {
       expect(mockedCreateRoom).toHaveBeenCalledWith({ nickname: '阿杰', totalRounds: 8, avatar: 'avatar-3' })
     })
   })
+
+  it('sends hongzhong ruleSet when user selects 红中百变 before creating room', async () => {
+    mockedCreateRoom.mockResolvedValue({
+      room: { roomCode: '900004', ruleSet: 'hongzhong' },
+      playerToken: 'token-p_004',
+      playerId: 'p_004',
+    })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '阿杰' } })
+    fireEvent.click(screen.getByRole('button', { name: /红中百变/ }))
+    fireEvent.click(screen.getByRole('button', { name: '创建房间' }))
+
+    await waitFor(() => {
+      expect(mockedCreateRoom).toHaveBeenCalledWith({ nickname: '阿杰', totalRounds: 8, ruleSet: 'hongzhong' })
+    })
+  })
 })

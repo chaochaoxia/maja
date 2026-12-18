@@ -7,6 +7,7 @@ CREATE TABLE `room_models` (
                                `current_round` bigint DEFAULT NULL COMMENT '当前小局序号',
                                `status` varchar(32) DEFAULT NULL COMMENT '房间状态：waiting、playing、finished、closed',
                                `solo` tinyint(1) DEFAULT NULL COMMENT '是否按单人满座计分',
+                               `rule_set` varchar(32) DEFAULT NULL COMMENT '玩法类型：classic、hongzhong',
                                `seats_json` longblob COMMENT '座位快照',
                                `created_at` datetime(3) DEFAULT NULL COMMENT '创建时间',
                                `updated_at` datetime(3) DEFAULT NULL COMMENT '更新时间',

@@ -258,6 +258,14 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
 		return nil
 	case string(domain.ActionPass):
+		if round.Phase == domain.RoundPhaseActing && action.ReactionWindowID == "" {
+			if round.CurrentTurnSeatIndex != seatIndex {
+				return actionRejectError{Reason: "not_your_turn", Message: "当前未轮到你操作"}
+			}
+			round.ActingPromptPassed = true
+			h.hub.PublishTableSnapshotForRoom(room, round, map[int]int{})
+			return nil
+		}
 		if round.Phase != domain.RoundPhaseResponding {
 			return actionRejectError{Reason: "invalid_phase", Message: "当前不在响应阶段"}
 		}

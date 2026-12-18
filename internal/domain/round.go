@@ -12,6 +12,8 @@ const (
 
 // RoundState 表示一小局的内存态运行状态。
 type RoundState struct {
+	// RuleSet 表示当前小局采用的玩法规则集。
+	RuleSet RuleSet
 	// RoundIndex 表示当前是一整场中的第几小局。
 	RoundIndex int
 	// DealerSeatIndex 表示当前小局庄家的座位索引。
@@ -58,6 +60,8 @@ type RoundState struct {
 	GangContextSeat int
 	// GangContextDiscarded 表示当前杠后补摸牌是否已经进入杠后弃牌后的响应阶段。
 	GangContextDiscarded bool
+	// ActingPromptPassed 表示当前出牌位玩家在本回合已点击「过」，放弃本回合的自摸胡/暗杠/补杠提示并转为正常出牌。
+	ActingPromptPassed bool
 	// Finished 表示当前小局是否已经彻底结束。
 	Finished bool
 }
@@ -65,6 +69,7 @@ type RoundState struct {
 // NewRound 创建一局新的牌局状态，并默认停留在发牌阶段。
 func NewRound(roundIndex int, dealerSeatIndex int) *RoundState {
 	return &RoundState{
+		RuleSet:                        RuleSetClassic,
 		RoundIndex:                     roundIndex,
 		DealerSeatIndex:                dealerSeatIndex,
 		CurrentTurnSeatIndex:           dealerSeatIndex,
@@ -73,6 +78,19 @@ func NewRound(roundIndex int, dealerSeatIndex int) *RoundState {
 		PendingGangScoreDeltas:         map[int]int{},
 		PendingFollowDealerScoreDeltas: map[int]int{},
 	}
+}
+
+// EffectiveRuleSet 返回当前小局实际生效的玩法规则集。
+func (r *RoundState) EffectiveRuleSet() RuleSet {
+	if r == nil {
+		return RuleSetClassic
+	}
+	return NormalizeRuleSet(r.RuleSet)
+}
+
+// IsHongzhong 返回当前小局是否为红中百变牌玩法。
+func (r *RoundState) IsHongzhong() bool {
+	return r.EffectiveRuleSet() == RuleSetHongzhong
 }
 
 // GetActiveSeatIndices 返回当前小局生效中的活跃座位列表副本。

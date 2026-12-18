@@ -37,7 +37,7 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/assets/table-preview.png" alt="伪 3D 东风厅牌桌、立式侧手牌与实时聊天气泡" width="420" />
+      <img src="./docs/assets/table-3d-preview.png" alt="伪 3D 东风厅牌桌、立式侧手牌与实时聊天气泡" width="420" />
       <br />
       <sub><b>伪 3D 东风厅牌桌 · 立式侧手牌、听牌提示与实时聊天气泡</b></sub>
     </td>
@@ -54,7 +54,7 @@
       <sub><b>入座大厅 · 3D 牌面展示与 8 款单局唯一抽象头像</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/assets/settlement-preview.png" alt="单局结算弹窗与四维得分账单" width="420" />
+      <img src="./docs/assets/settlement-3d-preview.png" alt="单局结算弹窗与四维得分账单" width="420" />
       <br />
       <sub><b>本局结算 · 四家摊牌、翻码与四维账单</b></sub>
     </td>

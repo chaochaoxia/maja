@@ -14,8 +14,10 @@ import (
 type roomService interface {
 	CreateRoom(nickname string, totalRounds int) (*domain.Room, string, string, error)
 	CreateRoomWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error)
+	CreateRoomWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
 	CreateSoloMatch(nickname string, totalRounds int) (*domain.Room, string, string, error)
 	CreateSoloMatchWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error)
+	CreateSoloMatchWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
 	JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error)
 	JoinRoomWithAvatar(roomCode string, nickname string, avatar string) (*domain.Room, string, string, error)
 	SelectSeatByToken(roomCode string, token string, targetSeatIndex int) (*domain.Room, error)
@@ -38,10 +40,10 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 
-		room, playerID, token, err := deps.RoomService.CreateRoomWithAvatar(req.Nickname, req.TotalRounds, req.Avatar)
+		room, playerID, token, err := deps.RoomService.CreateRoomWithOptions(req.Nickname, req.TotalRounds, req.Avatar, domain.RuleSet(req.RuleSet))
 		if err != nil {
 			status := http.StatusInternalServerError
-			if err.Error() == "invalid avatar" || err.Error() == "avatar already taken" {
+			if err.Error() == "invalid avatar" || err.Error() == "avatar already taken" || err.Error() == "invalid ruleSet" {
 				status = http.StatusBadRequest
 			}
 			c.JSON(status, gin.H{"error": err.Error()})
@@ -62,10 +64,10 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 
-		room, playerID, token, err := deps.RoomService.CreateSoloMatchWithAvatar(req.Nickname, req.TotalRounds, req.Avatar)
+		room, playerID, token, err := deps.RoomService.CreateSoloMatchWithOptions(req.Nickname, req.TotalRounds, req.Avatar, domain.RuleSet(req.RuleSet))
 		if err != nil {
 			status := http.StatusInternalServerError
-			if err.Error() == "invalid avatar" || err.Error() == "avatar already taken" {
+			if err.Error() == "invalid avatar" || err.Error() == "avatar already taken" || err.Error() == "invalid ruleSet" {
 				status = http.StatusBadRequest
 			}
 			c.JSON(status, gin.H{"error": err.Error()})

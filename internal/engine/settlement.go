@@ -208,6 +208,14 @@ func chooseHigherMultiplier(currentMultiplier int, currentReason string, candida
 
 // CanHu 只根据手里剩下的牌判断能不能胡。碰和杠各算已经完成的一组，不看具体是哪张牌。
 func CanHu(hand domain.HandState, winningTile domain.Tile, selfDraw bool) bool {
+	return CanHuWithRuleSet(domain.RuleSetClassic, hand, winningTile, selfDraw)
+}
+
+// CanHuWithRuleSet 按指定玩法规则集判断当前手牌是否满足胡牌条件。
+func CanHuWithRuleSet(ruleSet domain.RuleSet, hand domain.HandState, winningTile domain.Tile, selfDraw bool) bool {
+	if domain.NormalizeRuleSet(ruleSet) == domain.RuleSetHongzhong {
+		return canHuHongzhong(hand, winningTile, selfDraw)
+	}
 	concealedTiles := collectWinningConcealedTiles(hand, winningTile, selfDraw)
 	if len(hand.Melds) == 0 {
 		allTiles := collectWinningTiles(hand, winningTile, selfDraw)
@@ -232,7 +240,51 @@ func ListWaits(round *domain.RoundState, seatIndex int) []Wait {
 	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
 		return nil
 	}
+	return listWaitsForHand(round, seatIndex, round.Hands[seatIndex])
+}
+
+// ListDiscardWaits 返回出牌阶段中，打出每张合法手牌后能够听牌的映射（适配单人游玩与多人出牌前听牌提示）。
+func ListDiscardWaits(round *domain.RoundState, seatIndex int) map[domain.Tile][]Wait {
+	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
+		return nil
+	}
+	if round.Phase != domain.RoundPhaseActing || round.CurrentTurnSeatIndex != seatIndex {
+		return nil
+	}
 	hand := round.Hands[seatIndex]
+	sets := len(hand.Melds)
+	if sets > 4 || len(hand.ConcealedTiles) != (4-sets)*3+2 {
+		return nil
+	}
+
+	seen := make(map[domain.Tile]struct{}, len(hand.ConcealedTiles))
+	result := map[domain.Tile][]Wait{}
+	for idx, tile := range hand.ConcealedTiles {
+		if _, ok := seen[tile]; ok {
+			continue
+		}
+		seen[tile] = struct{}{}
+
+		nextConcealed := make([]domain.Tile, 0, len(hand.ConcealedTiles)-1)
+		nextConcealed = append(nextConcealed, hand.ConcealedTiles[:idx]...)
+		nextConcealed = append(nextConcealed, hand.ConcealedTiles[idx+1:]...)
+		simHand := hand
+		simHand.ConcealedTiles = nextConcealed
+		waits := listWaitsForHand(round, seatIndex, simHand)
+		if len(waits) > 0 {
+			result[tile] = waits
+		}
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
+}
+
+func listWaitsForHand(round *domain.RoundState, seatIndex int, hand domain.HandState) []Wait {
+	if round.IsHongzhong() {
+		return listWaitsHongzhongForHand(round, seatIndex, hand)
+	}
 	if !isTenpaiShape(hand) {
 		return nil
 	}
@@ -241,7 +293,7 @@ func ListWaits(round *domain.RoundState, seatIndex int) []Wait {
 		if !CanHu(hand, tile, false) {
 			continue
 		}
-		multiplier, reason := resolveHuMultiplier(round, seatIndex, tile, false)
+		multiplier, reason := resolveHuMultiplierForHand(round, seatIndex, hand, tile, false)
 		if multiplier < 1 {
 			multiplier = 1
 		}
@@ -256,6 +308,39 @@ func ListWaits(round *domain.RoundState, seatIndex int) []Wait {
 		return nil
 	}
 	return waits
+}
+
+func resolveHuMultiplierForHand(round *domain.RoundState, seatIndex int, hand domain.HandState, winningTile domain.Tile, selfDraw bool) (int, string) {
+	allTiles := collectWinningTiles(hand, winningTile, selfDraw)
+	concealedTiles := collectWinningConcealedTiles(hand, winningTile, selfDraw)
+	multiplier := 1
+	reason := "normal"
+
+	if isTianHu(round, seatIndex, winningTile, selfDraw) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 10, "tian_hu")
+	}
+	if isDiHu(round, seatIndex, winningTile, selfDraw) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 10, "di_hu")
+	}
+	if isShiSanYao(hand, allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 13, "shisanyao")
+	}
+	if isSiXi(allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "si_xi")
+	}
+	if isSanYuan(allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "san_yuan")
+	}
+	if isQiXiaoDui(hand, allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "qi_xiao_dui")
+	}
+	if isHunYiSe(allTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "hun_yi_se")
+	}
+	if isPengPengHu(hand, concealedTiles) {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "pengpenghu")
+	}
+	return multiplier, reason
 }
 
 func remainingTileCount(round *domain.RoundState, seatIndex int, tile domain.Tile) int {

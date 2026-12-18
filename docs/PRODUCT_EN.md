@@ -83,7 +83,10 @@ flowchart TD
   - **Reconnect Overlay**: Alerts players on WebSocket disconnects and seamlessly restores the latest server-projected snapshot upon reconnection.
 
 <p align="center">
-  <img src="./assets/table-preview.png" alt="Dongfeng Hall Live Table & Tenpai Wait Hints" width="280" />
+  <img src="./assets/table-3d-preview.png" alt="Pseudo-3D Dongfeng Hall Live Table & Tenpai Wait Hints" width="560" />
+</p>
+<p align="center">
+  <img src="./assets/landscape-preview.png" alt="Mobile Landscape 16:9 Adaptive 3D Table" width="560" />
 </p>
 
 ### 4.4 Round Settlement Modal (`RoundResultModal`)
@@ -97,7 +100,7 @@ Presented when a round reaches the `settling` phase (win or exhaustive draw):
 - **Next Round Trigger**: Host invokes `POST /api/rooms/:roomCode/rounds/next` to deal the next round or finalize the match.
 
 <p align="center">
-  <img src="./assets/settlement-preview.png" alt="Round Settlement Modal & Score Ledger" width="280" />
+  <img src="./assets/settlement-3d-preview.png" alt="Round Settlement Modal & Score Ledger" width="560" />
 </p>
 
 ### 4.5 Match Summary Leaderboard (`MatchSummaryPage`)

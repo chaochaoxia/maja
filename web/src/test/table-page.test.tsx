@@ -1503,4 +1503,130 @@ describe('TablePage', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('碰什么碰！')
   })
+
+  it('requires secondary confirmation before discarding hongzhong, displays 任意 wait, and renders 8 bird tiles in settlement', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/888666/table']}>
+        <TablePage
+          state={{
+            roomCode: '888666',
+            joinCode: '888666',
+            ruleSet: 'hongzhong',
+            wildcardTile: '中',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 45,
+            phase: 'acting',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：出牌中',
+            currentEvent: '当前事件：轮到你出牌',
+            opponents: [
+              { seatIndex: 1, nickname: '林叔', score: 0, online: true, melds: [] },
+              { seatIndex: 2, nickname: '阿强', score: 0, online: true, melds: [] },
+              { seatIndex: 3, nickname: '阿发', score: 0, online: true, melds: [] },
+            ],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: 0, online: true, melds: [], isCurrentTurn: true },
+            selfMelds: [],
+            handTiles: ['1万', '2万', '3万', '中', '4条', '5条', '6条', '7筒', '8筒', '9筒', '2筒', '2筒', '2筒', '5万'],
+            latestDraw: '5万',
+            selfActions: [
+              { type: 'discard', label: '出牌', tile: '中' },
+              { type: 'discard', label: '出牌', tile: '5W' },
+            ],
+            waits: [{ tile: '任意', multiplier: 1, reason: '任意', remaining: 40 }],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 20,
+            roundResult: {
+              title: '本局结算',
+              winnerLine: '你 · 自摸胡',
+              bonusTile: '1万',
+              bonusTiles: ['1万', '2万', '5条', '3条', '9筒', '4筒', '中', '8万'],
+              bonusHitTiles: ['1万', '5条', '9筒', '中'],
+              bonusTileSource: 'fresh_deck',
+              patternLabel: '无红中自摸',
+              multiplierLabel: '2倍',
+              deltas: [{ nickname: '你', delta: 30 }],
+              totalScores: [{ nickname: '你', score: 30 }],
+            },
+          }}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getAllByText('红中百变').length).toBeGreaterThan(0)
+    const wildButton = screen.getByRole('button', { name: '中' })
+    expect(wildButton).not.toHaveAttribute('aria-disabled')
+    expect(wildButton).toHaveTextContent('赖')
+
+    // First tap raises, second tap opens secondary confirmation dialog instead of discarding directly.
+    fireEvent.click(wildButton)
+    expect(screen.queryByRole('alertdialog', { name: '确认打出红中' })).not.toBeInTheDocument()
+    fireEvent.click(wildButton)
+    expect(screen.getByRole('alertdialog', { name: '确认打出红中' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '取消保留' }))
+    expect(screen.queryByRole('alertdialog', { name: '确认打出红中' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '听牌提示' }))
+    expect(screen.getByText('任意')).toBeInTheDocument()
+
+    expect(screen.getByText(/扎鸟 8 码 · 中 4 码（新牌）/)).toBeInTheDocument()
+    expect(screen.getByText('牌型：无红中自摸')).toBeInTheDocument()
+    expect(screen.getByText('倍数：2倍')).toBeInTheDocument()
+  })
+
+  it('shows tenpai indicator and live discard wait preview on 14-tile acting turn', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/888666/table']}>
+        <TablePage
+          state={{
+            roomCode: '888666',
+            joinCode: '888666',
+            ruleSet: 'hongzhong',
+            wildcardTile: '中',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 45,
+            phase: 'acting',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：出牌中',
+            currentEvent: '当前事件：轮到你出牌',
+            opponents: [],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: 0, online: true, melds: [], isCurrentTurn: true },
+            selfMelds: [],
+            handTiles: ['1万', '2万', '3万', '4条', '5条', '6条', '7筒', '8筒', '9筒', '2筒', '2筒', '2筒', '中', '9条'],
+            latestDraw: '9条',
+            selfActions: [{ type: 'discard', label: '出牌', tile: '9T' }],
+            discardWaits: {
+              '9条': [{ tile: '任意', multiplier: 1, reason: '任意', remaining: 40 }],
+              '2筒': [
+                { tile: '2条', multiplier: 2, reason: '无红中自摸', remaining: 3 },
+                { tile: '4筒', multiplier: 2, reason: '无红中自摸', remaining: 2 },
+              ],
+            },
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 25,
+          }}
+        />
+      </MemoryRouter>,
+    )
+
+    const bulb = screen.getByRole('button', { name: '听牌提示' })
+    expect(bulb).toBeEnabled()
+
+    // Clicking the bulb opens the summary with real tile images (not plain text like "2条、4筒").
+    fireEvent.click(bulb)
+    const summaryHint = screen.getByRole('region', { name: '听牌' })
+    expect(summaryHint.querySelector('img[alt="2条"]')).toBeTruthy()
+    expect(summaryHint.querySelector('img[alt="4筒"]')).toBeTruthy()
+    expect(summaryHint).not.toHaveTextContent('2条、4筒')
+
+    const tile9T = screen.getByRole('button', { name: '9条' })
+    expect(tile9T).toHaveTextContent('听')
+
+    // First tap raises 9条 and immediately previews what you will hear after discarding it.
+    fireEvent.click(tile9T)
+    const hint = screen.getByRole('region', { name: '听牌' })
+    expect(hint.querySelector('img[alt="9条"]')).toBeTruthy()
+    expect(hint).toHaveTextContent('任意')
+  })
 })

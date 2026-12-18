@@ -1,5 +1,7 @@
 export type RoomStatus = 'waiting' | 'playing' | 'finished'
 
+export type RuleSet = 'classic' | 'hongzhong'
+
 export type Seat = {
   index?: number
   seatIndex?: number
@@ -14,6 +16,7 @@ export type Room = {
   id: string
   roomCode: string
   joinCode?: string
+  ruleSet?: RuleSet
   ownerPlayerId: string
   totalRounds: number
   currentRound: number
@@ -64,6 +67,9 @@ export type RoundResult = {
   title: string
   winnerLine: string
   bonusTile?: string
+  bonusTiles?: string[]
+  bonusHitTiles?: string[]
+  bonusTileSource?: string
   patternLabel?: string
   multiplierLabel?: string
   deltas: Array<{ nickname: string; delta: number }>
@@ -133,6 +139,8 @@ export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejected
 export type TableStatePayload = {
   roomCode: string
   joinCode?: string
+  ruleSet?: RuleSet
+  wildcardTile?: string
   roundIndex: number
   totalRounds: number
   remainingTiles: number
@@ -146,6 +154,7 @@ export type TableStatePayload = {
   latestDraw?: string
   selfActions: TableAction[]
   waits?: TileWait[]
+  discardWaits?: Record<string, TileWait[]>
   centerDiscards: {
     top: string[]
     left: string[]

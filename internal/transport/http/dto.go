@@ -18,6 +18,8 @@ type createRoomRequest struct {
 	TotalRounds int `json:"totalRounds"`
 	// Avatar 表示玩家选择的抽象头像标识（留空时由服务端随机分配）。
 	Avatar string `json:"avatar,omitempty"`
+	// RuleSet 表示玩法规则集（classic 或 hongzhong，留空默认 classic）。
+	RuleSet string `json:"ruleSet,omitempty"`
 }
 
 // joinRoomRequest 表示入房接口的请求体。
