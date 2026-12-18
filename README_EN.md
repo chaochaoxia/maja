@@ -37,7 +37,7 @@ Players can jump in straight from a browser—either creating a private 6-digit 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/assets/table-preview.png" alt="Pseudo-3D Dongfeng Hall Table, Standing Side Hands & Live Chat Bubble" width="420" />
+      <img src="./docs/assets/table-3d-preview.png" alt="Pseudo-3D Dongfeng Hall Table, Standing Side Hands & Live Chat Bubble" width="420" />
       <br />
       <sub><b>Pseudo-3D Table · Standing Side Hands, Tenpai Hints & Chat Bubbles</b></sub>
     </td>
@@ -54,7 +54,7 @@ Players can jump in straight from a browser—either creating a private 6-digit 
       <sub><b>Lobby · 3D Hero Tiles & 8 Unique Abstract Avatars</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/assets/settlement-preview.png" alt="Round Settlement Modal & Score Ledger" width="420" />
+      <img src="./docs/assets/settlement-3d-preview.png" alt="Round Settlement Modal & Score Ledger" width="420" />
       <br />
       <sub><b>Round Settlement · Open Hands, Bonus Tile & 4-Column Ledger</b></sub>
     </td>
