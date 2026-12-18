@@ -55,5 +55,6 @@ func (e *Engine) StartRound(round *domain.RoundState) error {
 	round.RemainingTileCount = len(wall)
 	round.Phase = domain.RoundPhaseActing
 	round.CurrentTurnSeatIndex = round.DealerSeatIndex
+	round.ActingPromptPassed = false
 	return nil
 }

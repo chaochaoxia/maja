@@ -154,6 +154,7 @@ export type TableStatePayload = {
   latestDraw?: string
   selfActions: TableAction[]
   waits?: TileWait[]
+  discardWaits?: Record<string, TileWait[]>
   centerDiscards: {
     top: string[]
     left: string[]

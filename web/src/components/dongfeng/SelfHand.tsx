@@ -9,17 +9,30 @@ type Props = {
   dealing?: boolean
   acting?: boolean
   wildcardTile?: string
+  tenpaiTiles?: Set<string>
+  onRaiseTile?: (tile: string | null) => void
   onTile?: (source: 'hand' | 'draw', index: number, element: HTMLElement) => void
 }
 
-export function SelfHand({ melds, hand, draw, dealing = false, acting = false, wildcardTile, onTile }: Props) {
+export function SelfHand({
+  melds,
+  hand,
+  draw,
+  dealing = false,
+  acting = false,
+  wildcardTile,
+  tenpaiTiles,
+  onRaiseTile,
+  onTile,
+}: Props) {
   const [raisedId, setRaisedId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!acting) {
       setRaisedId(null)
+      onRaiseTile?.(null)
     }
-  }, [acting])
+  }, [acting, onRaiseTile])
 
   const isLockedWildcard = (tile: string) => Boolean(wildcardTile && tile === wildcardTile)
 
@@ -28,10 +41,12 @@ export function SelfHand({ melds, hand, draw, dealing = false, acting = false, w
       return
     }
     if (raisedId === id) {
+      onRaiseTile?.(null)
       onTile?.(source, index, element)
       return
     }
     setRaisedId(id)
+    onRaiseTile?.(tile)
   }
 
   return (
@@ -54,6 +69,7 @@ export function SelfHand({ melds, hand, draw, dealing = false, acting = false, w
         <div className="df-hand">
           {hand.map((card, index) => {
             const wild = isLockedWildcard(card.tile)
+            const canTenpai = acting && !wild && Boolean(tenpaiTiles?.has(card.tile))
             return (
               <button
                 key={card.id}
@@ -62,6 +78,7 @@ export function SelfHand({ melds, hand, draw, dealing = false, acting = false, w
                   'df-tile',
                   raisedId === card.id ? 'is-raised' : '',
                   wild ? 'is-wildcard is-locked' : '',
+                  canTenpai ? 'is-tenpai-discard' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -76,6 +93,11 @@ export function SelfHand({ melds, hand, draw, dealing = false, acting = false, w
                     赖
                   </span>
                 ) : null}
+                {canTenpai ? (
+                  <span className="df-tenpai-pip" aria-hidden="true">
+                    听
+                  </span>
+                ) : null}
                 {card.lack ? <span className="df-lack">条</span> : null}
                 {acting && !wild && raisedId === card.id ? (
                   <span className="df-tile-confirm" aria-hidden="true">
@@ -88,6 +110,7 @@ export function SelfHand({ melds, hand, draw, dealing = false, acting = false, w
           {draw ? (
             (() => {
               const wild = isLockedWildcard(draw.tile)
+              const canTenpai = acting && !wild && Boolean(tenpaiTiles?.has(draw.tile))
               return (
                 <button
                   type="button"
@@ -98,6 +121,7 @@ export function SelfHand({ melds, hand, draw, dealing = false, acting = false, w
                     dealing ? 'is-dealing' : '',
                     raisedId === draw.id ? 'is-raised' : '',
                     wild ? 'is-wildcard is-locked' : '',
+                    canTenpai ? 'is-tenpai-discard' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -110,6 +134,11 @@ export function SelfHand({ melds, hand, draw, dealing = false, acting = false, w
                   {wild ? (
                     <span className="df-wild-badge" aria-hidden="true">
                       赖
+                    </span>
+                  ) : null}
+                  {canTenpai ? (
+                    <span className="df-tenpai-pip" aria-hidden="true">
+                      听
                     </span>
                   ) : null}
                   {acting && !wild && raisedId === draw.id ? (

@@ -49,3 +49,45 @@ func TestCreateRoomWithHongzhongRuleSetAndTimeoutSkipsHongzhong(t *testing.T) {
 		t.Fatalf("expected timeout auto-discard to skip hongzhong and discard 3W, got %q", after.LatestDiscard)
 	}
 }
+
+func TestActingPhasePassDismissesSelfDrawHuAndAllowsDiscard(t *testing.T) {
+	sessions := NewSessionService()
+	svc := NewRoomService(sessions, nil, nil)
+
+	soloRoom, playerID, _, err := svc.CreateSoloMatchWithOptions("单人", 4, "", domain.RuleSetHongzhong)
+	if err != nil {
+		t.Fatalf("unexpected solo hongzhong error: %v", err)
+	}
+
+	if _, _, err := svc.runtimes.GetOrCreate(soloRoom.RoomCode).MutateCurrentRound(func(current *domain.RoundState) error {
+		current.Hands[0].ConcealedTiles = []domain.Tile{"中", "中", "中", "中", "1W", "4W", "7W", "2T", "5T", "8T", "3B", "6B", "9B", "1B"}
+		current.Hands[0].LatestDraw = "中"
+		current.LatestDraw = "中"
+		current.Phase = domain.RoundPhaseActing
+		current.CurrentTurnSeatIndex = 0
+		return nil
+	}, svc.nextTimeoutPlan); err != nil {
+		t.Fatalf("mutate failed: %v", err)
+	}
+
+	roundAfterPass, _, err := svc.ApplyPlayerAction(soloRoom.RoomCode, playerID, PlayerActionInput{
+		Action: domain.ActionPass,
+	})
+	if err != nil {
+		t.Fatalf("expected pass during acting phase to succeed, got %v", err)
+	}
+	if !roundAfterPass.ActingPromptPassed || roundAfterPass.Phase != domain.RoundPhaseActing {
+		t.Fatalf("expected ActingPromptPassed=true in acting phase, got passed=%v phase=%s", roundAfterPass.ActingPromptPassed, roundAfterPass.Phase)
+	}
+
+	roundAfterDiscard, _, err := svc.ApplyPlayerAction(soloRoom.RoomCode, playerID, PlayerActionInput{
+		Action: domain.ActionDiscard,
+		Tile:   "1W",
+	})
+	if err != nil {
+		t.Fatalf("expected discard after pass to succeed, got %v", err)
+	}
+	if roundAfterDiscard.ActingPromptPassed {
+		t.Fatal("expected ActingPromptPassed to reset after discard")
+	}
+}

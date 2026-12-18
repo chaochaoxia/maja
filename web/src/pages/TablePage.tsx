@@ -575,6 +575,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         }}
         selfName={currentState.selfPlayer.nickname}
         waits={currentState.waits}
+        discardWaits={currentState.discardWaits}
         chatBubbles={chatBubbles}
         chatMessages={chatMessages}
         onSendChat={handleSendChat}

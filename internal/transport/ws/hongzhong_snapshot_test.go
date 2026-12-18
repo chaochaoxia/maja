@@ -38,16 +38,39 @@ func TestBuildTableSnapshotHongzhongWildcardActionsAndBirds(t *testing.T) {
 	}
 
 	hasHu := false
+	hasPass := false
 	for _, act := range snap.SelfActions {
 		if act.Type == string(domain.ActionHu) {
 			hasHu = true
+		}
+		if act.Type == string(domain.ActionPass) {
+			hasPass = true
 		}
 		if (act.Type == string(domain.ActionDiscard) || act.Type == string(domain.ActionAnKong)) && act.Tile == "中" {
 			t.Fatalf("expected hongzhong to be excluded from discard/an_kong actions, got %+v", act)
 		}
 	}
-	if !hasHu {
-		t.Fatalf("expected direct Hu action when holding 4 hongzhong, got %+v", snap.SelfActions)
+	if !hasHu || !hasPass {
+		t.Fatalf("expected both Hu and Pass actions when holding 4 hongzhong, got %+v", snap.SelfActions)
+	}
+
+	// After player clicks 过 during acting phase, Hu and Pass disappear while Discard stays available.
+	round.ActingPromptPassed = true
+	afterPassSnap, ok := BuildTableSnapshot(room, round, "p1", runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected snapshot after pass")
+	}
+	hasDiscard := false
+	for _, act := range afterPassSnap.SelfActions {
+		if act.Type == string(domain.ActionHu) || act.Type == string(domain.ActionPass) {
+			t.Fatalf("expected Hu and Pass to be hidden after passing acting prompt, got %+v", afterPassSnap.SelfActions)
+		}
+		if act.Type == string(domain.ActionDiscard) {
+			hasDiscard = true
+		}
+	}
+	if !hasDiscard {
+		t.Fatalf("expected discard actions to remain available after passing acting prompt, got %+v", afterPassSnap.SelfActions)
 	}
 
 	// Verify 8-bird result projection.
@@ -73,5 +96,23 @@ func TestBuildTableSnapshotHongzhongWildcardActionsAndBirds(t *testing.T) {
 	}
 	if settledSnap.RoundResult.PatternLabel != "无红中自摸" || settledSnap.RoundResult.MultiplierLabel != "2倍" {
 		t.Fatalf("unexpected labels: %+v", settledSnap.RoundResult)
+	}
+
+	// Verify 14-tile acting turn exposes discardWaits with 任意.
+	roundWait := domain.NewRound(1, 0)
+	roundWait.RuleSet = domain.RuleSetHongzhong
+	roundWait.SetActiveSeatIndices([]int{0, 1})
+	roundWait.Phase = domain.RoundPhaseActing
+	roundWait.CurrentTurnSeatIndex = 0
+	roundWait.Hands[0] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"1W", "2W", "3W", "4T", "5T", "6T", "7B", "8B", "9B", "2B", "2B", "2B", "中", "9T"},
+		LatestDraw:     "9T",
+	}
+	waitSnap, ok := BuildTableSnapshot(room, roundWait, "p1", runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected snapshot for discardWaits")
+	}
+	if got := waitSnap.DiscardWaits["9条"]; len(got) != 1 || got[0].Tile != "任意" {
+		t.Fatalf("expected discardWaits[9条] to be 任意, got %+v", waitSnap.DiscardWaits)
 	}
 }

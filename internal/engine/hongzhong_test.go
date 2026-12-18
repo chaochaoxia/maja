@@ -309,3 +309,27 @@ func TestHongzhongListWaitsShowsAnyWhenWaitingAll28Tiles(t *testing.T) {
 		}
 	}
 }
+
+func TestHongzhongListDiscardWaitsOnActingTurn(t *testing.T) {
+	round := domain.NewRound(1, 0)
+	round.RuleSet = domain.RuleSetHongzhong
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	// 14 tiles: discarding 9T leaves 4 melds + 1 hongzhong -> waits on 任意!
+	round.Hands[0] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"1W", "2W", "3W", "4T", "5T", "6T", "7B", "8B", "9B", "2B", "2B", "2B", "中", "9T"},
+		LatestDraw:     "9T",
+	}
+
+	discardWaits := ListDiscardWaits(round, 0)
+	if len(discardWaits) == 0 {
+		t.Fatal("expected non-empty discardWaits on 14-tile acting turn")
+	}
+	if _, hasWild := discardWaits[HongzhongTile]; hasWild {
+		t.Fatalf("expected hongzhong never to appear as a discardable tenpai tile, got %+v", discardWaits)
+	}
+	waitsAfter9T := discardWaits["9T"]
+	if len(waitsAfter9T) != 1 || waitsAfter9T[0].Tile != AnyWaitTile {
+		t.Fatalf("expected discarding 9T to wait on 任意, got %+v", waitsAfter9T)
+	}
+}

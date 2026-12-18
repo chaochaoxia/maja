@@ -70,6 +70,7 @@ func BuildTableSnapshotWithScores(room *domain.Room, round *domain.RoundState, p
 		LatestDraw:     toOptionalTileLabel(round.Hands[selfSeatIndex].LatestDraw),
 		SelfActions:    buildSelfActions(round, selfSeatIndex),
 		Waits:          buildWaits(round, selfSeatIndex),
+		DiscardWaits:   buildDiscardWaits(round, selfSeatIndex),
 		CenterDiscards: buildCenterDiscards(round, selfSeatIndex),
 		Countdown:      timeout.TimeoutSeconds,
 		DeadlineAt:     formatTimeoutDeadline(timeout.DeadlineAt),
@@ -164,12 +165,16 @@ func buildSelfActions(round *domain.RoundState, seatIndex int) []TableAction {
 	if round.Phase != domain.RoundPhaseActing || round.CurrentTurnSeatIndex != seatIndex {
 		return []TableAction{}
 	}
-	winningTile := round.LatestDraw
-	if winningTile == "" {
-		winningTile = round.Hands[seatIndex].LatestDraw
-	}
-	if (winningTile != "" || round.IsHongzhong()) && appengine.CanHuWithRuleSet(round.EffectiveRuleSet(), round.Hands[seatIndex], winningTile, true) {
-		actions = append(actions, TableAction{Type: string(domain.ActionHu), Label: actionLabel(domain.ActionHu)})
+	hasOptionalPrompt := false
+	if !round.ActingPromptPassed {
+		winningTile := round.LatestDraw
+		if winningTile == "" {
+			winningTile = round.Hands[seatIndex].LatestDraw
+		}
+		if (winningTile != "" || round.IsHongzhong()) && appengine.CanHuWithRuleSet(round.EffectiveRuleSet(), round.Hands[seatIndex], winningTile, true) {
+			actions = append(actions, TableAction{Type: string(domain.ActionHu), Label: actionLabel(domain.ActionHu)})
+			hasOptionalPrompt = true
+		}
 	}
 	seenKongTiles := map[domain.Tile]struct{}{}
 	for _, tile := range round.Hands[seatIndex].ConcealedTiles {
@@ -177,22 +182,51 @@ func buildSelfActions(round *domain.RoundState, seatIndex int) []TableAction {
 		if round.IsHongzhong() && tileCode == appengine.HongzhongTile {
 			continue
 		}
-		if _, ok := seenKongTiles[tileCode]; !ok {
-			if rules.CanAnKong(round.Hands[seatIndex], tileCode) {
-				actions = append(actions, TableAction{Type: string(domain.ActionAnKong), Label: actionLabel(domain.ActionAnKong), Tile: string(tileCode)})
+		if !round.ActingPromptPassed {
+			if _, ok := seenKongTiles[tileCode]; !ok {
+				if rules.CanAnKong(round.Hands[seatIndex], tileCode) {
+					actions = append(actions, TableAction{Type: string(domain.ActionAnKong), Label: actionLabel(domain.ActionAnKong), Tile: string(tileCode)})
+					hasOptionalPrompt = true
+				}
+				if rules.CanBuKong(round.Hands[seatIndex], round.Hands[seatIndex].Melds, tileCode) {
+					actions = append(actions, TableAction{Type: string(domain.ActionBuKong), Label: actionLabel(domain.ActionBuKong), Tile: string(tileCode)})
+					hasOptionalPrompt = true
+				}
+				seenKongTiles[tileCode] = struct{}{}
 			}
-			if rules.CanBuKong(round.Hands[seatIndex], round.Hands[seatIndex].Melds, tileCode) {
-				actions = append(actions, TableAction{Type: string(domain.ActionBuKong), Label: actionLabel(domain.ActionBuKong), Tile: string(tileCode)})
-			}
-			seenKongTiles[tileCode] = struct{}{}
 		}
 		actions = append(actions, TableAction{Type: string(domain.ActionDiscard), Label: actionLabel(domain.ActionDiscard), Tile: string(tileCode)})
+	}
+	if hasOptionalPrompt && !containsAction(actions, string(domain.ActionPass)) {
+		actions = append(actions, TableAction{Type: string(domain.ActionPass), Label: actionLabel(domain.ActionPass)})
 	}
 	return dedupeActions(actions)
 }
 
 func buildWaits(round *domain.RoundState, seatIndex int) []TableWait {
 	waits := appengine.ListWaits(round, seatIndex)
+	return toTableWaits(waits)
+}
+
+func buildDiscardWaits(round *domain.RoundState, seatIndex int) map[string][]TableWait {
+	discardWaits := appengine.ListDiscardWaits(round, seatIndex)
+	if len(discardWaits) == 0 {
+		return nil
+	}
+	result := make(map[string][]TableWait, len(discardWaits))
+	for tile, waits := range discardWaits {
+		converted := toTableWaits(waits)
+		if len(converted) > 0 {
+			result[toTileLabel(tile)] = converted
+		}
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
+}
+
+func toTableWaits(waits []appengine.Wait) []TableWait {
 	if len(waits) == 0 {
 		return nil
 	}

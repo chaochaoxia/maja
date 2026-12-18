@@ -1562,4 +1562,49 @@ describe('TablePage', () => {
     expect(screen.getByText('牌型：无红中自摸')).toBeInTheDocument()
     expect(screen.getByText('倍数：2倍')).toBeInTheDocument()
   })
+
+  it('shows tenpai indicator and live discard wait preview on 14-tile acting turn', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/888666/table']}>
+        <TablePage
+          state={{
+            roomCode: '888666',
+            joinCode: '888666',
+            ruleSet: 'hongzhong',
+            wildcardTile: '中',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 45,
+            phase: 'acting',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：出牌中',
+            currentEvent: '当前事件：轮到你出牌',
+            opponents: [],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: 0, online: true, melds: [], isCurrentTurn: true },
+            selfMelds: [],
+            handTiles: ['1万', '2万', '3万', '4条', '5条', '6条', '7筒', '8筒', '9筒', '2筒', '2筒', '2筒', '中', '9条'],
+            latestDraw: '9条',
+            selfActions: [{ type: 'discard', label: '出牌', tile: '9T' }],
+            discardWaits: {
+              '9条': [{ tile: '任意', multiplier: 1, reason: '任意', remaining: 40 }],
+            },
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 25,
+          }}
+        />
+      </MemoryRouter>,
+    )
+
+    const bulb = screen.getByRole('button', { name: '听牌提示' })
+    expect(bulb).toBeEnabled()
+
+    const tile9T = screen.getByRole('button', { name: '9条' })
+    expect(tile9T).toHaveTextContent('听')
+
+    // First tap raises 9条 and immediately previews what you will hear after discarding it.
+    fireEvent.click(tile9T)
+    const hint = screen.getByRole('region', { name: '听牌' })
+    expect(hint).toHaveTextContent('打 9条 听')
+    expect(hint).toHaveTextContent('任意')
+  })
 })

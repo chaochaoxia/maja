@@ -33,6 +33,7 @@ func (e *Engine) ApplyDiscard(round *domain.RoundState, seatIndex int, tile doma
 	}
 	round.Hands[seatIndex].ConcealedTiles = remaining
 	round.Hands[seatIndex].DiscardedTiles = append(round.Hands[seatIndex].DiscardedTiles, tile)
+	round.ActingPromptPassed = false
 
 	if round.GangContextActive && round.GangContextSeat == seatIndex {
 		round.GangContextDiscarded = true
@@ -125,6 +126,7 @@ func (e *Engine) ApplyAnKong(round *domain.RoundState, seatIndex int, tile domai
 
 	round.Hands[seatIndex].ConcealedTiles = remaining
 	round.Hands[seatIndex].Melds = append(round.Hands[seatIndex].Melds, []domain.Tile{tile, tile, tile, tile})
+	round.ActingPromptPassed = false
 	awardKongScore(round, seatIndex, 2)
 	drawSupplementTile(round, seatIndex)
 	markGangContext(round, seatIndex)
@@ -175,6 +177,7 @@ func (e *Engine) ApplyBuKong(round *domain.RoundState, seatIndex int, tile domai
 
 	round.Hands[seatIndex].ConcealedTiles = remaining
 	round.Hands[seatIndex].Melds = melds
+	round.ActingPromptPassed = false
 	awardKongScore(round, seatIndex, 1)
 
 	if !round.IsHongzhong() {
@@ -209,6 +212,9 @@ func (e *Engine) ApplySelfDrawHu(round *domain.RoundState, seatIndex int) error 
 	}
 	if round.CurrentTurnSeatIndex != seatIndex {
 		return fmt.Errorf("not your turn")
+	}
+	if round.ActingPromptPassed {
+		return fmt.Errorf("illegal action")
 	}
 	winningTile := round.LatestDraw
 	if winningTile == "" {
@@ -336,6 +342,7 @@ func (e *Engine) ResolveReactionWindow(round *domain.RoundState) error {
 		}
 		round.CurrentTurnSeatIndex = winnerSeat
 		round.Phase = domain.RoundPhaseActing
+		round.ActingPromptPassed = false
 		round.ReactionWindow.Resolved = true
 		if winningAction == domain.ActionMingKong {
 			drawSupplementTile(round, winnerSeat)
@@ -369,6 +376,7 @@ func (e *Engine) ResolveReactionWindow(round *domain.RoundState) error {
 			return nil
 		}
 		round.Phase = domain.RoundPhaseActing
+		round.ActingPromptPassed = false
 		round.ReactionWindow.Resolved = true
 		return nil
 	}
@@ -386,6 +394,7 @@ func (e *Engine) ResolveReactionWindow(round *domain.RoundState) error {
 		return nil
 	}
 	round.Phase = domain.RoundPhaseActing
+	round.ActingPromptPassed = false
 	round.ReactionWindow.Resolved = true
 	clearGangContext(round)
 	return nil

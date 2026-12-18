@@ -202,6 +202,8 @@ type TableSnapshot struct {
 	SelfActions []TableAction `json:"selfActions"`
 	// Waits 表示当前玩家听牌时可胡的牌及倍数。
 	Waits []TableWait `json:"waits,omitempty"`
+	// DiscardWaits 表示出牌阶段打出对应手牌后可进入听牌的映射（键为展示牌面如 "5万"）。
+	DiscardWaits map[string][]TableWait `json:"discardWaits,omitempty"`
 	// CenterDiscards 表示中央牌桌四个方向的弃牌展示。
 	CenterDiscards TableDiscardSnapshot `json:"centerDiscards"`
 	// Countdown 表示当前阶段剩余倒计时秒数。

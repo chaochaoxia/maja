@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Check, Copy, MessageSquareText, Palette, RotateCcw, Sparkles, Wifi, WifiOff } from 'lucide-react'
+import { MessageSquareText, Palette, RotateCcw, Sparkles, Wifi, WifiOff } from 'lucide-react'
 import '../../styles/dongfeng.css'
 import { avatarImageSrc } from './avatars'
 import { ChatPanel } from './ChatPanel'
@@ -57,6 +57,7 @@ type Props = {
   overlay?: ReactNode
   holdLastDiscard?: boolean
   waits?: TileWait[]
+  discardWaits?: Record<string, TileWait[]>
   hintInitiallyOpen?: boolean
   chatBubbles?: ChatBubbleMap
   chatMessages?: TableChatMessage[]
@@ -107,18 +108,23 @@ export function DongfengTable({
   overlay,
   holdLastDiscard = false,
   waits,
+  discardWaits,
   hintInitiallyOpen = false,
   chatBubbles,
   chatMessages = [],
   onSendChat,
 }: Props) {
   const waiting = waits ?? []
+  const discardWaitEntries = useMemo(() => Object.entries(discardWaits ?? {}), [discardWaits])
+  const tenpaiTiles = useMemo(() => new Set(discardWaitEntries.map(([tile]) => tile)), [discardWaitEntries])
+  const hasAnyTenpai = waiting.length > 0 || discardWaitEntries.length > 0
   const [hintOpen, setHintOpen] = useState(hintInitiallyOpen && waiting.length > 0)
+  const [raisedTile, setRaisedTile] = useState<string | null>(null)
+  const prevWaitingLenRef = useRef(waiting.length)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const seenChatCountRef = useRef(chatMessages.length)
-  const [copiedRoom, setCopiedRoom] = useState(false)
   const [stamp, setStamp] = useState<{ text: string; tone: 'hu' | 'gang' | 'peng'; key: number } | null>(null)
   const lastEventRef = useRef<string | undefined>(banner?.eventText)
 
@@ -132,10 +138,19 @@ export function DongfengTable({
   }, [chatMessages.length, chatOpen])
 
   useEffect(() => {
-    if (waiting.length === 0) {
+    if (!hasAnyTenpai) {
       setHintOpen(false)
+    } else if (prevWaitingLenRef.current === 0 && waiting.length > 0) {
+      setHintOpen(true)
     }
-  }, [waiting.length])
+    prevWaitingLenRef.current = waiting.length
+  }, [hasAnyTenpai, waiting.length])
+
+  useEffect(() => {
+    if (raisedTile && !discardWaits?.[raisedTile]) {
+      setRaisedTile(null)
+    }
+  }, [discardWaits, raisedTile])
 
   useEffect(() => {
     const nextEvent = banner?.eventText
@@ -160,20 +175,6 @@ export function DongfengTable({
   const numericSelfScore = Number(model.selfScore)
   const selfNegative = !Number.isNaN(numericSelfScore) && numericSelfScore < 0
   const isOffline = banner?.networkStatus.includes('中断') ?? false
-  const rawRoomCode = useMemo(() => banner?.roomLabel.replace(/\D/g, '') ?? '', [banner?.roomLabel])
-
-  const handleCopyRoom = async () => {
-    if (!rawRoomCode) {
-      return
-    }
-    try {
-      await navigator.clipboard?.writeText(rawRoomCode)
-      setCopiedRoom(true)
-      window.setTimeout(() => setCopiedRoom(false), 1600)
-    } catch {
-      // ignore clipboard errors
-    }
-  }
 
   return (
     <main className="df-stage df-stage-table">
@@ -222,6 +223,8 @@ export function DongfengTable({
             dealing={dealing}
             acting={model.self.currentTurn}
             wildcardTile={wildcardTile}
+            tenpaiTiles={tenpaiTiles}
+            onRaiseTile={setRaisedTile}
             onTile={onSelfTile}
           />
           {shownActions.length > 0 ? (
@@ -266,34 +269,57 @@ export function DongfengTable({
           />
         ) : null}
 
-        {hintOpen && waiting.length > 0 ? (
-          <section className="df-wait-hint" aria-label="听牌">
-            <div className="df-wait-hint-title">
-              <Sparkles size={13} aria-hidden="true" />
-              <p>听牌</p>
-            </div>
-            <ul>
-              {waiting.map((wait) =>
-                wait.tile === '任意' ? (
-                  <li key="any" className="is-any-wait">
-                    <span className="df-wait-any-chip">任意</span>
-                  </li>
-                ) : (
-                  <li key={wait.tile}>
-                    <Face tile={wait.tile} variant="mini" />
-                    <span>
-                      <b>
-                        {wait.reason && wait.reason !== '平胡' ? `${wait.reason} ` : ''}
-                        {wait.multiplier}倍
-                      </b>
-                      <em>剩{wait.remaining}张</em>
-                    </span>
-                  </li>
-                ),
+        {(() => {
+          const previewWaits = raisedTile && discardWaits?.[raisedTile] ? discardWaits[raisedTile] : null
+          const showPopover = Boolean(previewWaits) || (hintOpen && hasAnyTenpai)
+          if (!showPopover) {
+            return null
+          }
+          const activeList = previewWaits ?? waiting
+          return (
+            <section className="df-wait-hint" aria-label="听牌">
+              <div className="df-wait-hint-title">
+                <Sparkles size={13} aria-hidden="true" />
+                <p>{previewWaits ? `打 ${raisedTile} 听` : waiting.length > 0 ? '听牌' : '出牌听牌'}</p>
+              </div>
+              {activeList.length > 0 ? (
+                <ul>
+                  {activeList.map((wait) =>
+                    wait.tile === '任意' ? (
+                      <li key="any" className="is-any-wait">
+                        <span className="df-wait-any-chip">任意</span>
+                      </li>
+                    ) : (
+                      <li key={wait.tile}>
+                        <Face tile={wait.tile} variant="mini" />
+                        <span>
+                          <b>
+                            {wait.reason && wait.reason !== '平胡' ? `${wait.reason} ` : ''}
+                            {wait.multiplier}倍
+                          </b>
+                          <em>剩{wait.remaining}张</em>
+                        </span>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              ) : (
+                <ul className="df-wait-discard-summary">
+                  {discardWaitEntries.map(([discardTile, nextWaits]) => (
+                    <li key={discardTile}>
+                      <span className="df-wait-discard-tag">打 {discardTile}</span>
+                      <span className="df-wait-discard-targets">
+                        {nextWaits.length === 1 && nextWaits[0].tile === '任意'
+                          ? '听 任意'
+                          : `听 ${nextWaits.map((item) => item.tile).join('、')}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
-            </ul>
-          </section>
-        ) : null}
+            </section>
+          )
+        })()}
 
         <footer className="df-dock">
           <div className="df-dock-player">
@@ -337,14 +363,14 @@ export function DongfengTable({
           <div className="df-tools">
             <button
               type="button"
-              className={waiting.length > 0 ? 'bulb is-lit' : 'bulb'}
-              disabled={waiting.length === 0}
+              className={hasAnyTenpai ? 'bulb is-lit' : 'bulb'}
+              disabled={!hasAnyTenpai}
               aria-pressed={hintOpen}
-              aria-label={waiting.length > 0 ? '听牌提示' : '未听牌'}
+              aria-label={hasAnyTenpai ? '听牌提示' : '未听牌'}
               onClick={() => setHintOpen((open) => !open)}
             >
               <Sparkles size={14} aria-hidden="true" />
-              {waiting.length > 0 ? <span>听</span> : null}
+              {hasAnyTenpai ? <span>听</span> : null}
             </button>
             <button
               type="button"
@@ -365,24 +391,14 @@ export function DongfengTable({
         </footer>
 
         {/* Placed after TableCloth in DOM so hand tile button indices stay deterministic */}
-        <div className="df-top-controls">
-          {banner && rawRoomCode ? (
-            <button type="button" className="df-top-btn" onClick={() => void handleCopyRoom()} aria-label="复制房号">
-              {copiedRoom ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-              <span>{copiedRoom ? '已复制' : '复制'}</span>
-            </button>
-          ) : null}
-          {!banner && onReset ? (
+        {!banner && onReset ? (
+          <div className="df-top-controls">
             <button type="button" className="df-top-btn df-skip" onClick={onReset}>
               <RotateCcw size={13} aria-hidden="true" />
               <span>重置牌局</span>
             </button>
-          ) : null}
-          <button type="button" className="df-top-btn" onClick={() => setSettingsOpen(true)} aria-label="打开设置">
-            <Palette size={13} aria-hidden="true" />
-            <span>主题</span>
-          </button>
-        </div>
+          </div>
+        ) : null}
 
         {extras ? <div className="df-live-extra">{extras}</div> : null}
         {overlay}

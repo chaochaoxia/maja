@@ -1314,6 +1314,13 @@ func (s *RoomService) applyPlayerAction(round *domain.RoundState, seatIndex int,
 		}
 		return s.engine.ResolveReactionWindow(round)
 	case domain.ActionPass:
+		if round.Phase == domain.RoundPhaseActing && input.ReactionWindowID == "" {
+			if round.CurrentTurnSeatIndex != seatIndex {
+				return fmt.Errorf("not your turn")
+			}
+			round.ActingPromptPassed = true
+			return nil
+		}
 		if round.Phase != domain.RoundPhaseResponding {
 			return fmt.Errorf("invalid phase")
 		}

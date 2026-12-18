@@ -60,6 +60,8 @@ type RoundState struct {
 	GangContextSeat int
 	// GangContextDiscarded 表示当前杠后补摸牌是否已经进入杠后弃牌后的响应阶段。
 	GangContextDiscarded bool
+	// ActingPromptPassed 表示当前出牌位玩家在本回合已点击「过」，放弃本回合的自摸胡/暗杠/补杠提示并转为正常出牌。
+	ActingPromptPassed bool
 	// Finished 表示当前小局是否已经彻底结束。
 	Finished bool
 }

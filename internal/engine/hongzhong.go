@@ -362,7 +362,10 @@ func buildHongzhongHuResult(round *domain.RoundState, seatIndex int, winningTile
 
 // listWaitsHongzhong 计算红中百变牌玩法的听牌列表；若 28 张全听，仅返回「任意」。
 func listWaitsHongzhong(round *domain.RoundState, seatIndex int) []Wait {
-	hand := round.Hands[seatIndex]
+	return listWaitsHongzhongForHand(round, seatIndex, round.Hands[seatIndex])
+}
+
+func listWaitsHongzhongForHand(round *domain.RoundState, seatIndex int, hand domain.HandState) []Wait {
 	if !isTenpaiShape(hand) {
 		return nil
 	}
