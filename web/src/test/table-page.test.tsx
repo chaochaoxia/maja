@@ -414,7 +414,7 @@ describe('TablePage', () => {
       socket.onmessage?.(new MessageEvent('message', { data: JSON.stringify(snapshot(['1万', '3万'], '3万', ['2万'])) }))
     })
 
-    expect(document.querySelector('.df-flyer')).toHaveAttribute('src', '/mahjong-default/2m.png')
+    expect(document.querySelector('.df-flyer')).toHaveAttribute('src', '/mahjong-svg/2m.svg')
     expect(document.querySelector('.df-draw')).toHaveClass('is-dealing')
     expect(document.querySelector('.df-discards-bottom img')).not.toBeInTheDocument()
   })
@@ -624,7 +624,7 @@ describe('TablePage', () => {
 
   it('maps red dragon to the red dragon asset', () => {
     render(<MahjongTile tile="中" />)
-    expect(screen.getByAltText('中')).toHaveAttribute('src', '/mahjong-default/7z.png')
+    expect(screen.getByAltText('中')).toHaveAttribute('src', '/mahjong-svg/7z.svg')
   })
 
   it('counts down locally from deadlineAt between websocket snapshots', async () => {
@@ -1410,5 +1410,97 @@ describe('TablePage', () => {
   it('shows reconnect overlay when socket is disconnected', () => {
     render(<ReconnectOverlay open />)
     expect(screen.getByText('正在重连')).toBeInTheDocument()
+  })
+
+  it('sends quick phrases and custom chat messages over websocket and displays bubbles', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onopen?.()
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 1,
+              totalRounds: 8,
+              remainingTiles: 42,
+              phase: 'acting',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 0, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 0, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万'],
+              latestDraw: '2万',
+              selfActions: [{ type: 'discard', label: '出牌', tile: '2万' }],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 8,
+            },
+          }),
+        }),
+      )
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: '打开聊天' }))
+    fireEvent.click(screen.getByRole('button', { name: '碰走我的亮牌了！' }))
+
+    expect(socket.send).toHaveBeenCalledWith(
+      JSON.stringify({
+        type: 'player.chat',
+        data: { text: '碰走我的亮牌了！', quick: true },
+      }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '打开聊天' }))
+    fireEvent.change(screen.getByLabelText('聊天输入框'), { target: { value: '下家别老碰我牌啊' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }))
+
+    expect(socket.send).toHaveBeenCalledWith(
+      JSON.stringify({
+        type: 'player.chat',
+        data: { text: '下家别老碰我牌啊', quick: false },
+      }),
+    )
+
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.chat',
+            data: {
+              id: 'chat-1',
+              roomCode: '824613',
+              seatIndex: 1,
+              nickname: '林叔',
+              text: '碰什么碰！',
+              quick: true,
+              sentAt: '2026-12-18T03:45:00Z',
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.getByRole('status')).toHaveTextContent('碰什么碰！')
   })
 })

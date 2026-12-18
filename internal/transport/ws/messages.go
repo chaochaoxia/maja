@@ -9,6 +9,8 @@ const (
 	EventTableSnapshot  = "table.snapshot"
 	EventActionRejected = "action.rejected"
 	EventPlayerAction   = "player.action"
+	EventPlayerChat     = "player.chat"
+	EventTableChat      = "table.chat"
 	EventRoomDismissed  = "room.dismissed"
 )
 
@@ -60,6 +62,10 @@ type TablePlayerSnapshot struct {
 	SeatIndex int `json:"seatIndex"`
 	// Nickname 表示该玩家的展示昵称。
 	Nickname string `json:"nickname"`
+	// Avatar 表示该玩家选择的抽象头像标识。
+	Avatar string `json:"avatar,omitempty"`
+	// Owner 表示该玩家是否为当前房间房主。
+	Owner bool `json:"owner,omitempty"`
 	// Score 表示该玩家当前整场累计总分。
 	Score int `json:"score"`
 	// Online 表示该玩家当前是否在线。
@@ -214,4 +220,30 @@ type ActionRejected struct {
 	Reason string `json:"reason"`
 	// Message 表示面向客户端展示的拒绝提示语。
 	Message string `json:"message"`
+}
+
+// PlayerChat 表示客户端主动发送的牌桌快捷语录或自定义聊天文字。
+type PlayerChat struct {
+	// Text 表示玩家发送的文本内容。
+	Text string `json:"text"`
+	// Quick 表示该消息是否来自快捷语录。
+	Quick bool `json:"quick,omitempty"`
+}
+
+// TableChatMessage 表示服务端广播给房间全员的聊天消息。
+type TableChatMessage struct {
+	// ID 表示消息唯一标识。
+	ID string `json:"id"`
+	// RoomCode 表示所属房间编码。
+	RoomCode string `json:"roomCode"`
+	// SeatIndex 表示发送者所在物理座位索引。
+	SeatIndex int `json:"seatIndex"`
+	// Nickname 表示发送者昵称。
+	Nickname string `json:"nickname"`
+	// Text 表示已裁剪清洗后的消息内容。
+	Text string `json:"text"`
+	// Quick 表示是否来自快捷语录。
+	Quick bool `json:"quick,omitempty"`
+	// SentAt 表示消息发送时间（RFC3339）。
+	SentAt string `json:"sentAt"`
 }

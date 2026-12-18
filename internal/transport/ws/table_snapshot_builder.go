@@ -88,6 +88,8 @@ func buildTablePlayer(room *domain.Room, round *domain.RoundState, seatIndex int
 	return TablePlayerSnapshot{
 		SeatIndex:     seatIndex,
 		Nickname:      seat.Nickname,
+		Avatar:        seat.Avatar,
+		Owner:         seat.Owner,
 		Score:         scores[seatIndex],
 		Online:        seat.Online,
 		Melds:         toMeldTileLabels(round.Hands[seatIndex].Melds),

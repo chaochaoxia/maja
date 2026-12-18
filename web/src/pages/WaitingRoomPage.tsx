@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Check, Copy, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
 import { clearSession, readSession } from '../app/session-context'
 import { SeatCard } from '../components/SeatCard'
-import { dismissRoom, getRoom, leaveRoom, startMatch } from '../lib/api'
+import { AvatarPicker } from '../components/dongfeng/AvatarPicker'
+import { SettingsModal } from '../components/dongfeng/SettingsModal'
+import * as api from '../lib/api'
 import { connectRoomSocket } from '../lib/ws'
 import type { Room } from '../types/protocol'
 import '../styles/dongfeng.css'
@@ -20,10 +23,10 @@ const mockRoom: Room = {
   currentRound: 0,
   status: 'waiting',
   seats: [
-    { index: 0, playerId: 'p1', nickname: '玩家一', online: true, owner: true },
-    { index: 1, playerId: 'p2', nickname: '林叔', online: true },
-    { index: 2, online: false },
-    { index: 3, online: false },
+    { index: 0, seatIndex: 0, playerId: 'p1', nickname: '玩家一', avatar: 'avatar-1', online: true, owner: true },
+    { index: 1, seatIndex: 1, playerId: 'p2', nickname: '林叔', avatar: 'avatar-3', online: true },
+    { index: 2, seatIndex: 2, online: false },
+    { index: 3, seatIndex: 3, online: false },
   ],
 }
 
@@ -46,11 +49,14 @@ export function WaitingRoomPage() {
   }))
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   useEffect(() => {
     let disposed = false
 
-    getRoom(roomCode)
+    api
+      .getRoom(roomCode)
       .then((nextRoom) => {
         if (!disposed) {
           setRoom(nextRoom)
@@ -112,12 +118,66 @@ export function WaitingRoomPage() {
   const occupiedSeats = room.seats.filter((seat) => seat.playerId).length
   const ownerSeat = room.seats.find((seat) => seat.owner)
   const currentSeat = useMemo(
-    () => room.seats.find((seat) => seat.playerId === session?.playerId),
+    () => room.seats.find((seat) => seat.playerId === sessionPlayerId),
     [room.seats, sessionPlayerId],
   )
+  const otherTakenAvatars = useMemo(
+    () =>
+      room.seats
+        .filter((seat) => seat.playerId && seat.playerId !== sessionPlayerId && seat.avatar)
+        .map((seat) => seat.avatar as string),
+    [room.seats, sessionPlayerId],
+  )
+
   const canStart = Boolean(currentSeat?.owner) && occupiedSeats >= 2 && !submitting
   const canDismiss = Boolean(currentSeat?.owner) && !submitting
   const canLeave = Boolean(currentSeat?.playerId) && !submitting
+  const canCustomize = Boolean(currentSeat?.playerId) && room.status === 'waiting' && !submitting
+  const displayCode = room.joinCode || room.roomCode
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard?.writeText(displayCode)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      // clipboard unavailable
+    }
+  }
+
+  const handleSelectSeat = async (targetSeatIndex: number) => {
+    if (!session || session.roomCode !== roomCode || !canCustomize || typeof api.selectSeat !== 'function') {
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const nextRoom = await api.selectSeat(roomCode, session.playerToken, targetSeatIndex)
+      setRoom(nextRoom)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '切换座位失败'
+      setError(message === 'seat already occupied' ? '该座位已被其他玩家占用' : message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleSelectAvatar = async (avatarId: string) => {
+    if (!avatarId || !session || session.roomCode !== roomCode || !canCustomize || typeof api.selectAvatar !== 'function') {
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const nextRoom = await api.selectAvatar(roomCode, session.playerToken, avatarId)
+      setRoom(nextRoom)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '更换头像失败'
+      setError(message === 'avatar already taken' ? '该头像已被其他玩家占用，请换一个' : message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   const handleStart = async () => {
     if (!session || session.roomCode !== roomCode || !canStart) {
@@ -126,7 +186,7 @@ export function WaitingRoomPage() {
     setSubmitting(true)
     setError('')
     try {
-      const nextRoom = await startMatch(roomCode, session.playerToken)
+      const nextRoom = await api.startMatch(roomCode, session.playerToken)
       setRoom(nextRoom)
     } catch (err) {
       setError(err instanceof Error ? err.message : '开始对局失败')
@@ -142,7 +202,7 @@ export function WaitingRoomPage() {
     setSubmitting(true)
     setError('')
     try {
-      await leaveRoom(roomCode, session.playerToken)
+      await api.leaveRoom(roomCode, session.playerToken)
       clearSession()
       navigate('/')
     } catch (err) {
@@ -159,7 +219,7 @@ export function WaitingRoomPage() {
     setSubmitting(true)
     setError('')
     try {
-      await dismissRoom(roomCode, session.playerToken)
+      await api.dismissRoom(roomCode, session.playerToken)
       clearSession()
       navigate('/')
     } catch (err) {
@@ -170,56 +230,109 @@ export function WaitingRoomPage() {
   }
 
   return (
-    <main className="df-stage">
-      <div className="df-phone">
-        <header className="df-top">
-          <span className="df-menu" aria-hidden="true" />
-          <span>东风厅</span>
-        </header>
-        <section className="df-felt df-wait" aria-label="房间等待">
-          <div className="df-home-card df-wait-card">
-            <div className="df-home-brand">
-              <span>房间等待</span>
-              <h1>房号 {room.joinCode || room.roomCode}</h1>
-              <p className="df-wait-meta">
-                <span>总局数 {room.totalRounds} 局</span>
-                <span>已入座 {occupiedSeats}/4</span>
-                <span>2-4 人可开局</span>
-              </p>
+    <main className="df-stage df-stage-shell">
+      <div className="df-shell-bg" aria-hidden="true" />
+
+      <header className="df-shell-nav">
+        <div className="df-brand-pill">
+          <span className="df-brand-seal">東</span>
+          <div className="df-brand-copy">
+            <strong>东风厅 · 候场室</strong>
+            <small>{currentSeat?.nickname ? `已入座：${currentSeat.nickname}` : '等待入座'}</small>
+          </div>
+        </div>
+        <button type="button" className="df-nav-btn" onClick={() => setSettingsOpen(true)}>
+          <Palette size={15} />
+          <span>风格与规则</span>
+        </button>
+      </header>
+
+      <section className="df-wait-layout" aria-label="房间等待">
+        <div className="df-glass-card df-wait-panel">
+          <div className="df-wait-header">
+            <div className="df-wait-code-block">
+              <span className="df-eyebrow-tag">ROOM CODE · 点击空座位可自由换座</span>
+              <div className="df-wait-code-row">
+                <h1>房号 {displayCode}</h1>
+                <button type="button" className="df-copy-btn" onClick={() => void handleCopyCode()}>
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copied ? '已复制' : '复制房号'}</span>
+                </button>
+              </div>
             </div>
 
+            <div className="df-wait-meta-pills">
+              <span>总局数 {room.totalRounds} 局</span>
+              <span>
+                <Users size={13} aria-hidden="true" />
+                已入座 {occupiedSeats}/4
+              </span>
+              <span>2-4 人可开局</span>
+            </div>
+          </div>
+
+          <div className="df-wait-table-stage">
+            <div className="df-wait-table-core" aria-hidden="true">
+              <span>東</span>
+              <small>{occupiedSeats >= 2 ? '随时可开' : '等待牌友'}</small>
+            </div>
             <div className="df-seat-grid">
-              {room.seats.map((seat) => (
-                <SeatCard key={seat.index} seat={seat} />
-              ))}
+              {room.seats.map((seat, idx) => {
+                const resolvedIndex = seat.seatIndex ?? seat.index ?? idx
+                return (
+                  <SeatCard
+                    key={resolvedIndex}
+                    seat={seat}
+                    seatIndex={resolvedIndex}
+                    isSelf={Boolean(sessionPlayerId && seat.playerId === sessionPlayerId)}
+                    selectable={canCustomize}
+                    onSelect={(targetIdx) => void handleSelectSeat(targetIdx)}
+                  />
+                )
+              })}
             </div>
+          </div>
 
+          <div className="df-wait-avatar-section">
+            <AvatarPicker
+              value={currentSeat?.avatar ?? ''}
+              takenAvatars={otherTakenAvatars}
+              disabled={!canCustomize}
+              compact
+              onChange={(avatarId) => void handleSelectAvatar(avatarId)}
+            />
+          </div>
+
+          <div className="df-wait-footer">
             <p className="df-wait-owner">房主：{ownerSeat?.nickname ?? '未定'}</p>
+
             {error ? (
-              <p className="df-alert" role="alert">
+              <p className="df-alert df-inline-alert" role="alert">
                 {error}
               </p>
             ) : null}
-            <div className="df-home-actions">
-              <button type="button" className="df-home-join" disabled={!canStart} onClick={handleStart}>
+
+            <div className="df-wait-actions">
+              <button type="button" className="df-btn df-btn-primary" disabled={!canStart} onClick={handleStart}>
+                <Play size={16} aria-hidden="true" />
                 开始对局
               </button>
-              <button type="button" className="df-home-create" disabled={!canLeave} onClick={handleLeave}>
+              <button type="button" className="df-btn df-btn-secondary" disabled={!canLeave} onClick={handleLeave}>
+                <LogOut size={15} aria-hidden="true" />
                 离开房间
               </button>
               {currentSeat?.owner ? (
-                <button type="button" className="df-home-create" disabled={!canDismiss} onClick={handleDismiss}>
+                <button type="button" className="df-btn df-btn-danger" disabled={!canDismiss} onClick={handleDismiss}>
+                  <Trash2 size={15} aria-hidden="true" />
                   解散房间
                 </button>
               ) : null}
             </div>
           </div>
-        </section>
-        <footer className="df-dock">
-          <span className="df-avatar df-avatar-self" role="img" aria-label={currentSeat?.nickname ?? '未入座'} />
-          <span className="df-home-wait">{currentSeat?.nickname ?? '候场'}</span>
-        </footer>
-      </div>
+        </div>
+      </section>
+
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </main>
   )
 }

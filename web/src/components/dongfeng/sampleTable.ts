@@ -37,6 +37,11 @@ export function createSampleTable(input: {
     caption: '东风厅',
     captionDetail: '底分：1分',
     selfScore: '7.95万',
+    selfAvatar: 'avatar-1',
+    selfWind: '东',
+    selfIsDealer: true,
+    activeDirection: 'self',
+    latestDiscardSeat: 'self',
     walls: { top: 14, left: 14, right: input.rightWall, bottom: 14 },
     self: {
       melds: [
@@ -51,7 +56,10 @@ export function createSampleTable(input: {
     top: {
       name: '对家',
       score: '4800',
+      avatar: 'avatar-3',
       badge: '万',
+      wind: '西',
+      online: true,
       concealed: 13,
       melds: [
         ['1万', '1万', '1万'],
@@ -62,7 +70,10 @@ export function createSampleTable(input: {
     left: {
       name: '上家',
       score: '4800',
+      avatar: 'avatar-4',
       badge: '万',
+      wind: '北',
+      online: true,
       concealed: 7,
       melds: [
         ['2筒', '2筒', '2筒'],
@@ -73,6 +84,9 @@ export function createSampleTable(input: {
     right: {
       name: '下家',
       score: '6000',
+      avatar: 'avatar-2',
+      wind: '南',
+      online: true,
       concealed: 7,
       melds: [
         ['中', '中', '中', '中'],

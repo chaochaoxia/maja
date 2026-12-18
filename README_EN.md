@@ -2,7 +2,7 @@
 
 # 🀄 Maja · Dongfeng Hall
 
-**A Real-Time Online Mahjong Platform Built with Go + React + WebSocket (Launching with Authentic Chaoshan Mahjong)**
+**A Real-Time Online Private Mahjong Platform Built with Go + React + WebSocket**
 
 [简体中文](./README.md) | **English**
 
@@ -25,9 +25,9 @@
 
 **Maja (Dongfeng Hall / SGMAJA)** is a real-time multiplayer online Mahjong platform engineered around a **server-authoritative state machine** and **per-player WebSocket snapshot projection**.
 
-Designed with strict separation between the **rules engine, room runtime, real-time transport, and storage layer**, the architecture is built to expand across **PC, Web, iOS, and Android** clients as well as multiple regional Mahjong rule variants. The current release delivers a complete **mobile-first responsive Web client** and an authentic **Chaoshan Mahjong** gameplay experience end to end.
+Designed with strict separation between the **rules engine, room runtime, real-time transport, and storage layer**, the architecture is built to expand across **PC, Web, iOS, and Android** clients as well as multiple custom game rule variants. The current release delivers a complete **pseudo-3D adaptive Web client** (supporting desktop widescreen, mobile portrait, and automatic mobile landscape modes) and an end-to-end **Private Mahjong** gameplay experience.
 
-Players can jump in straight from a browser—either creating a private 6-digit room for 2–4 friends or launching an instant solo session scored against a full 4-seat table.
+Players can jump in straight from a browser—either creating a private 6-digit room for 2–4 friends (with pre-game seat picking, 8 unique abstract avatars, and live table chat) or launching an instant solo session scored against a full 4-seat table.
 
 ---
 
@@ -36,15 +36,27 @@ Players can jump in straight from a browser—either creating a private 6-digit 
 <div align="center">
 <table>
   <tr>
-    <td align="center">
-      <img src="./docs/assets/table-preview.png" alt="Dongfeng Hall Live Table & Tenpai Wait Hints" width="300" />
+    <td align="center" width="50%">
+      <img src="./docs/assets/table-preview.png" alt="Pseudo-3D Dongfeng Hall Table, Standing Side Hands & Live Chat Bubble" width="420" />
       <br />
-      <sub><b>Dongfeng Hall Table · Actions & Tenpai Wait Hints</b></sub>
+      <sub><b>Pseudo-3D Table · Standing Side Hands, Tenpai Hints & Chat Bubbles</b></sub>
     </td>
-    <td align="center">
-      <img src="./docs/assets/settlement-preview.png" alt="Round Settlement Modal & Score Ledger" width="300" />
+    <td align="center" width="50%">
+      <img src="./docs/assets/landscape-preview.png" alt="Mobile Landscape 16:9 Adaptive 3D Table" width="420" />
       <br />
-      <sub><b>Round Settlement · Open Hands, Bonus Tile & Ledger</b></sub>
+      <sub><b>Mobile Landscape · 16:9 Widescreen Table & Floating Corner HUDs</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/assets/lobby-preview.png" alt="Dongfeng Hall Lobby & 8 Unique Abstract Avatars Picker" width="420" />
+      <br />
+      <sub><b>Lobby · 3D Hero Tiles & 8 Unique Abstract Avatars</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/assets/settlement-preview.png" alt="Round Settlement Modal & Score Ledger" width="420" />
+      <br />
+      <sub><b>Round Settlement · Open Hands, Bonus Tile & 4-Column Ledger</b></sub>
     </td>
   </tr>
 </table>
@@ -54,20 +66,23 @@ Players can jump in straight from a browser—either creating a private 6-digit 
 
 ## ✨ Key Features
 
-- **Authentic Chaoshan Mahjong Engine**
+- **Complete Private Mahjong Engine**
   - Standard 136-tile wall (Characters / Bamboos / Dots 1–9, Winds, Dragons), **Pong & Kong only (no Chi)**, winning off any opponent's discard once in Tenpai.
   - Complete action flow: **Pong, Exposed Kong (Ming Kong), Concealed Kong (An Kong), Added Kong (Bu Kong), Self-Draw Win (Zimo), Discard Win (Dianpao), Multi-Hu (Multiple Winners), Robbing an Added Kong (Qiang Bu Gang with automatic meld/score rollback & full-table compensation), and Exhaustive Draw (Liuju)**.
-  - Authentic Chaoshan scoring: **Bonus Tile (Ma) base score**, **First-Round Follow-Dealer**, **Kong Bloom / Post-Kong Discard (2x)**, **Heavenly / Earthly Win (10x)**, **Thirteen Orphans (13x)**, and **All Triplets / Half Flush / Seven Pairs / Big Three Dragons / Big Four Winds (2x)** (highest multiplier applies).
-- **Flexible Multiplayer & Solo Modes**
-  - **Private Room Mode**: Create 4 / 8 / 16-round matches with a 6-digit join code; start with any 2–4 seated players.
+  - Rich custom scoring: **Bonus Tile (Ma) base score**, **First-Round Follow-Dealer**, **Kong Bloom / Post-Kong Discard (2x)**, **Heavenly / Earthly Win (10x)**, **Thirteen Orphans (13x)**, and **All Triplets / Half Flush / Seven Pairs / Big Three Dragons / Big Four Winds (2x)** (highest multiplier applies).
+- **Flexible Multiplayer, Seat Picking & Unique Avatars**
+  - **Private Room Mode**: Create 4 / 8 / 16-round matches with a 6-digit join code and start with any 2–4 players; in the waiting room, players can **freely click empty seats to switch positions** (East / South / West / North) before the match begins.
+  - **8 Unique Abstract Funny Avatars**: Pick from 8 quirky abstract avatars in the lobby or waiting room (Derpy Duck, Confused Cat, Lucky Frog, Winning Shiba, Night-Owl Panda, Tile-Sneak Hamster, Alien Sparrow, Salted Fish King). Each avatar is unique per room with real-time lock states, and unassigned players automatically receive an available random avatar on entry.
   - **Solo Mode**: One-click instant match with full 4-player table score scaling for practice and rule testing.
   - **Per-Seat Perspective Projection**: The server builds a tailored `table.snapshot` for every connected player—hiding opponents' concealed hands while pushing legal actions and live **Tenpai wait & remaining tile hints**.
 - **Fault-Tolerant Runtime & Crash Recovery**
   - **Per-Room Serialized Mutation + Versioned Timers**: Automatic discard after 30s in the acting phase and automatic pass after 10s in the responding phase, guarded by optimistic timer versions to eliminate race conditions.
   - **Seamless Reconnection & Restart Recovery**: Session tokens, rooms, active round states, and timeout plans are persisted in MySQL so active matches survive server restarts and re-arm timers automatically. Stale rooms open for over 24 hours are swept automatically.
   - **Full Action Audit Log**: Every round records its initial opening snapshot plus a sequenced log of player, timeout, and system events for replay and auditing.
-- **Polished Table UI**
-  - Responsive Dongfeng Hall table layout with flying discard tile animations, smart hand sorting with isolated latest-draw highlight, Tenpai wait lightbulb popover, detailed 4-seat round settlement ledger, and match-end leaderboard.
+- **Pseudo-3D Adaptive Table UI & Live Interaction**
+  - **Pseudo-3D Visuals & Multi-Orientation Adaptive Layout**: Sculpted walnut table rim, crisp SVG porcelain 3D tiles, upright 3D standing opponent side hands, glowing center digital compass, latest-discard beacon, flying discard animations, and dramatic call stamp effects—fluidly adapting across **desktop widescreen, mobile portrait, and automatic mobile landscape (16:9 floating corner HUDs)**.
+  - **Hot-Swappable Table & Tile-Back Themes**: Switch live between 3 table themes (`Emerald Jade`, `Vermilion Lacquer`, `Celadon Salon`) and 3 tile-back finishes (`Jade Green`, `Amber Gold`, `Azure Glaze`) without leaving the match.
+  - **Real-Time Table Text Chat**: WebSocket-powered table chat (`player.chat` / `table.chat`) featuring 10 classic quick Mahjong banter phrases, custom messages (up to 60 characters), chat history drawer, unread badge, and floating seat speech bubbles.
 
 ---
 
@@ -78,7 +93,7 @@ Full bilingual documentation covering product design, gameplay rules, and techni
 | Document | English | 简体中文 | Description |
 | --- | --- | --- | --- |
 | **Project README** | [README_EN.md](./README_EN.md) | [README.md](./README.md) | Overview, quick start, and production deployment |
-| **Product Documentation** | [docs/PRODUCT_EN.md](./docs/PRODUCT_EN.md) | [docs/PRODUCT.md](./docs/PRODUCT.md) | Product positioning, user flows, UI capabilities, and full Chaoshan Mahjong rules |
+| **Product Documentation** | [docs/PRODUCT_EN.md](./docs/PRODUCT_EN.md) | [docs/PRODUCT.md](./docs/PRODUCT.md) | Product positioning, user flows, UI capabilities, and full Private Mahjong rules |
 | **Technical Documentation** | [docs/TECHNICAL_EN.md](./docs/TECHNICAL_EN.md) | [docs/TECHNICAL.md](./docs/TECHNICAL.md) | System architecture, state machine engine, concurrency/timers, API/WS protocol, DB & frontend |
 | **Local Startup Notes** | — | [START.md](./START.md) | Local dev scripts and Docker quick reference (ZH) |
 | **Database Schema** | [docs/db/create.sql](./docs/db/create.sql) | [docs/db/create.sql](./docs/db/create.sql) | Reference MySQL DDL (also auto-created & auto-migrated on startup) |
@@ -93,8 +108,8 @@ flowchart LR
     Nginx["Nginx Reverse Proxy<br/>Static Assets /api /ws"]
 
     subgraph Server["Go Backend (Gin + gorilla/websocket)"]
-        HTTP["HTTP REST API<br/>Create / Join / Start / Logs"]
-        WS["WebSocket Hub & Handler<br/>Seat Projection / Broadcast / Reconnect"]
+        HTTP["HTTP REST API<br/>Create / Join / Seat & Avatar / Start / Logs"]
+        WS["WebSocket Hub & Handler<br/>Seat Projection / Live Chat / Broadcast / Reconnect"]
         Service["RoomService & SessionService<br/>Room Lifecycle / Settlement / Audit Log"]
         Runtime["RoomRuntime Registry<br/>Per-Room Mutex / Versioned Timers"]
         Engine["Engine & Rules<br/>Dealing / Arbitration / Hu & Waits / Scoring"]
@@ -114,7 +129,7 @@ flowchart LR
 
 ---
 
-## 🀄 Chaoshan Mahjong Rules Snapshot
+## 🀄 Private Mahjong Rules Snapshot
 
 | Aspect | Implemented Rules |
 | --- | --- |
@@ -247,17 +262,17 @@ maja/
 │       ├── http/               # Gin REST API router and handlers
 │       └── ws/                 # WebSocket Hub, connection handler, and per-seat snapshot builder
 ├── web/                        # React 18 + TypeScript + Vite frontend application
-│   ├── public/                 # Tile visual asset sets (default / majsoul / svg / transparent)
+│   ├── public/                 # Standard SVG tile faces (mahjong-svg/) & 8 abstract avatars (avatars/)
 │   └── src/
-│       ├── app/                # Router and local session persistence
-│       ├── components/         # Dongfeng table, hand, discard river, melds, modals, rankings
+│       ├── app/                # Router, local session & table/tile-back theme context
+│       ├── components/         # Pseudo-3D table, standing side hands, live chat, avatar picker, theme modal & settlement
 │       ├── lib/                # REST API and WebSocket client helpers
-│       ├── pages/              # Lobby, waiting room, live table, and preview showcase pages
-│       ├── styles/             # Dongfeng visual theme and responsive layout styles
+│       ├── pages/              # Lobby, waiting room (seat & avatar picking), live table, and preview pages
+│       ├── styles/             # Pseudo-3D visual themes, table skins & portrait/landscape responsive styles
 │       ├── test/               # Vitest frontend test suite
 │       └── types/              # Shared TypeScript protocol definitions
 ├── deploy/nginx/maja.conf      # Production Nginx reverse-proxy template
-├── docs/                       # Product docs, technical docs, SQL schema & design specs
+├── docs/                       # Product docs, technical docs, screenshots & SQL schema
 ├── Dockerfile                  # Multi-stage Go container image
 ├── docker-compose.yml          # Backend Docker Compose definition
 ├── deploy-web.sh               # One-click frontend build & rsync script
@@ -270,11 +285,19 @@ maja/
 ## 🗺️ Roadmap
 
 - [x] End-to-end Web multiplayer gameplay (create/join/waiting/table/round settlement/match summary)
-- [x] Complete Chaoshan Mahjong engine (Pong/Kong/Hu, Multi-Hu, Robbing Bu Kong, Bonus Tile, Follow-Dealer, Big Hand multipliers, Tenpai wait hints)
+- [x] Full-site pseudo-3D adaptive table UI (desktop widescreen, mobile portrait & automatic mobile landscape) with hot-swappable table & tile-back themes
+- [x] Pre-game free seat picking, 8 unique per-room abstract avatars & real-time table text chat (quick banter phrases + custom speech bubbles)
+- [x] Complete Private Mahjong engine (Pong/Kong/Hu, Multi-Hu, Robbing Bu Kong, Bonus Tile, Follow-Dealer, Big Hand multipliers, Tenpai wait hints)
 - [x] Solo practice mode with full 4-seat scoring
 - [x] MySQL persistence, restart recovery, and sequenced per-round action logs
 - [x] Docker + Nginx production deployment pipeline
-- [ ] Pluggable multi-variant rule engines (Guangdong, Sichuan, MCR, etc.)
+- [ ] Pluggable multi-variant rule engines for extensible gameplay modes
 - [ ] Interactive match replay viewer powered by `/api/rooms/:roomCode/rounds/:roundIndex/log`
-- [ ] Sound effects, voice callouts, and user-selectable tile skins (multiple tile sets already bundled)
+- [ ] Table sound effects and Pong / Kong / Hu voice callouts
 - [ ] Multi-platform expansion (Desktop PC, iOS, Android clients)
+
+---
+
+## 👤 Author
+
+- **chase**

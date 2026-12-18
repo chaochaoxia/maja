@@ -4,16 +4,18 @@
 
 [简体中文](./PRODUCT.md) | **English** · [Back to README](../README_EN.md) · [Technical Docs](./TECHNICAL_EN.md)
 
+<sub>Author: chase</sub>
+
 </div>
 
 ---
 
 ## 1. Product Positioning & Vision
 
-**Maja (Dongfeng Hall / SGMAJA)** is a lightweight, real-time online Mahjong platform crafted for private friend matches and regional Mahjong enthusiasts.
+**Maja (Dongfeng Hall / SGMAJA)** is a lightweight, real-time online Private Mahjong platform crafted for friend matches and Mahjong enthusiasts.
 
 - **Multi-Platform Roadmap**: All gameplay authority and state transitions live on the server behind clean HTTP + WebSocket APIs, paving the way for **Web, PC, iOS, and Android** clients. The current release delivers a complete **mobile-first, responsive Web experience**.
-- **Extensible Rule Architecture**: Core domain models and rule evaluation are cleanly decoupled. The inaugural release implements authentic **Chaoshan Mahjong**, while preserving clean extension points for additional regional variants.
+- **Extensible Rule Architecture**: Core domain models and rule evaluation are cleanly decoupled. The inaugural release implements a full-featured **Private Mahjong** ruleset, while preserving clean extension points for additional custom rule modes.
 - **Zero-Friction Onboarding**: No account registration is required. Enter a nickname to create or join a private table via a **6-digit join code**, or start an instant **Solo Mode** session in one click.
 
 ---
@@ -22,7 +24,7 @@
 
 | Scenario | Audience | Key Needs | Product Capabilities |
 | --- | --- | --- | --- |
-| **Private Friend Matches** | Chaoshan Mahjong players, social groups | Instant mobile play, flexible headcount, transparent scoring | 6-digit room code, 2–4 active players, 4/8/16-round matches, itemized per-round ledger |
+| **Private Friend Matches** | Private Mahjong players, social groups | Instant mobile play, flexible headcount, transparent scoring | 6-digit room code, 2–4 active players, 4/8/16-round matches, itemized per-round ledger |
 | **Solo Practice & Testing** | New players, rule explorers, QA | Practice drawing/discarding/winning without waiting for 4 players | One-click Solo Mode scored against a full 4-seat table ratio |
 | **Unstable Mobile Networks** | Commuters & mobile browsers | Survive refreshes, tab switches, or server restarts without losing matches | Persistent session tokens, reconnect overlay, MySQL runtime & timer recovery |
 | **Post-Game Review & Settlement** | Room hosts & players | Clear score breakdown and auditability | 4-seat open-hand settlement modal, full match leaderboard, per-round action log API |
@@ -115,7 +117,7 @@ Static showcase routes are bundled for design review and UI inspection without r
 
 ---
 
-## 5. Chaoshan Mahjong Rules & Scoring Specification
+## 5. Private Mahjong Rules & Scoring Specification
 
 ### 5.1 Tile Set & Dealing
 
@@ -127,7 +129,7 @@ Static showcase routes are bundled for design review and UI inspection without r
 
 ### 5.2 Legal Actions & Reaction Arbitration
 
-- **No Chi**: Authentic Chaoshan rules allow only **Pong, Ming Kong, An Kong, Bu Kong, Hu, and Pass**.
+- **No Chi**: This Private Mahjong ruleset allows only **Pong, Ming Kong, An Kong, Bu Kong, Hu, and Pass**.
 - **Win Off Any Opponent**: Once in Tenpai, a player may claim Hu on a matching discard from any other active player.
 - **Priority Resolution**:
   - Action priority: `Hu (3)` > `Ming Kong (2)` > `Pong (1)` > `Pass (0)`.
@@ -205,6 +207,6 @@ Let $\text{HuUnit} = \text{BaseScore} \times \text{AppliedMultiplier}$:
 
 | Phase | Milestone | Planned Scope |
 | --- | --- | --- |
-| **Phase 1 (Done)** | Complete Chaoshan Web Experience | Lobby/Waiting/Table/Settlement/Summary, 2–4 player & Solo modes, full Chaoshan rules, Tenpai hints, MySQL recovery, action logs, Docker/Nginx deployment |
-| **Phase 2 (Planned)** | Experience & Replay Polish | Interactive round replay UI powered by `/rounds/:roundIndex/log`, selectable tile themes (`default` / `majsoul` / `svg` / `transparent` assets bundled), sound effects & dialect voiceovers |
-| **Phase 3 (Planned)** | Multi-Variant & Multi-Platform | Pluggable rule strategy interface (Guangdong, Sichuan, MCR) and Desktop PC, iOS, and Android clients sharing the same backend protocol |
+| **Phase 1 (Done)** | Complete Private Mahjong Web Experience | Lobby/Waiting/Table/Settlement/Summary, 2–4 player & Solo modes, full Private Mahjong rules, Tenpai hints, MySQL recovery, action logs, Docker/Nginx deployment |
+| **Phase 2 (Planned)** | Experience & Replay Polish | Interactive round replay UI powered by `/rounds/:roundIndex/log`, selectable tile themes (`default` / `majsoul` / `svg` / `transparent` assets bundled), sound effects & voice callouts |
+| **Phase 3 (Planned)** | Multi-Variant & Multi-Platform | Pluggable rule strategy interface for custom gameplay modes and Desktop PC, iOS, and Android clients sharing the same backend protocol |

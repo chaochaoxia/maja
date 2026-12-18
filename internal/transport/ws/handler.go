@@ -2,8 +2,11 @@ package ws
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -159,19 +162,21 @@ func (h *Handler) handleIncoming(roomCode string, playerID string, client *Clien
 		if err := client.Read(&event); err != nil {
 			return
 		}
-		if event.Type != EventPlayerAction {
-			continue
-		}
-		if err := h.handlePlayerAction(roomCode, playerID, client, event.Data); err != nil {
-			rejected := ActionRejected{
-				Reason:  "illegal_action",
-				Message: "当前动作不合法",
+		switch event.Type {
+		case EventPlayerChat:
+			_ = h.handlePlayerChat(roomCode, playerID, event.Data)
+		case EventPlayerAction:
+			if err := h.handlePlayerAction(roomCode, playerID, client, event.Data); err != nil {
+				rejected := ActionRejected{
+					Reason:  "illegal_action",
+					Message: "当前动作不合法",
+				}
+				if reject, ok := err.(actionRejectError); ok {
+					rejected.Reason = reject.Reason
+					rejected.Message = reject.Message
+				}
+				_ = client.Send(Event{Type: EventActionRejected, Data: rejected})
 			}
-			if reject, ok := err.(actionRejectError); ok {
-				rejected.Reason = reject.Reason
-				rejected.Message = reject.Message
-			}
-			_ = client.Send(Event{Type: EventActionRejected, Data: rejected})
 		}
 	}
 }
@@ -334,6 +339,55 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 	default:
 		return actionRejectError{Reason: "illegal_action", Message: "当前动作不合法"}
 	}
+}
+
+const maxChatRunes = 60
+
+func (h *Handler) handlePlayerChat(roomCode string, playerID string, data any) error {
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	var input PlayerChat
+	if err := json.Unmarshal(payload, &input); err != nil {
+		return err
+	}
+	text := strings.TrimSpace(input.Text)
+	if text == "" {
+		return nil
+	}
+	if utf8.RuneCountInString(text) > maxChatRunes {
+		runes := []rune(text)
+		text = string(runes[:maxChatRunes])
+	}
+
+	room, err := h.rooms.GetRoom(roomCode)
+	if err != nil {
+		return err
+	}
+	seatIndex := -1
+	nickname := ""
+	for _, seat := range room.Seats {
+		if seat.PlayerID == playerID {
+			seatIndex = seat.SeatIndex
+			nickname = seat.Nickname
+			break
+		}
+	}
+	if seatIndex == -1 {
+		return nil
+	}
+	now := time.Now().UTC()
+	h.hub.PublishChat(roomCode, TableChatMessage{
+		ID:        fmt.Sprintf("chat-%d-%d", seatIndex, now.UnixNano()),
+		RoomCode:  roomCode,
+		SeatIndex: seatIndex,
+		Nickname:  nickname,
+		Text:      text,
+		Quick:     input.Quick,
+		SentAt:    now.Format(time.RFC3339),
+	})
+	return nil
 }
 
 func formatTimeoutDeadline(deadline time.Time) string {

@@ -1,5 +1,10 @@
 import { Outlet } from 'react-router-dom'
+import { ThemeProvider } from './app/theme-context'
 
 export function App() {
-  return <Outlet />
+  return (
+    <ThemeProvider>
+      <Outlet />
+    </ThemeProvider>
+  )
 }

@@ -16,6 +16,8 @@ type createRoomRequest struct {
 	Nickname string `json:"nickname"`
 	// TotalRounds 表示新房间整场预设的总局数。
 	TotalRounds int `json:"totalRounds"`
+	// Avatar 表示玩家选择的抽象头像标识（留空时由服务端随机分配）。
+	Avatar string `json:"avatar,omitempty"`
 }
 
 // joinRoomRequest 表示入房接口的请求体。
@@ -24,4 +26,16 @@ type joinRoomRequest struct {
 	RoomCode string `json:"roomCode"`
 	// Nickname 表示入房玩家的展示昵称。
 	Nickname string `json:"nickname"`
+	// Avatar 表示入房玩家选择的抽象头像标识（留空时由服务端随机分配）。
+	Avatar string `json:"avatar,omitempty"`
+}
+
+// selectSeatRequest 表示候场阶段切换座位的请求体。
+type selectSeatRequest struct {
+	SeatIndex int `json:"seatIndex"`
+}
+
+// selectAvatarRequest 表示候场阶段切换头像的请求体。
+type selectAvatarRequest struct {
+	Avatar string `json:"avatar"`
 }

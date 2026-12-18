@@ -23,6 +23,8 @@ const mockedGetRoom = vi.fn()
 const mockedStartMatch = vi.fn()
 const mockedLeaveRoom = vi.fn()
 const mockedDismissRoom = vi.fn()
+const mockedSelectSeat = vi.fn()
+const mockedSelectAvatar = vi.fn()
 const mockedConnectRoomSocket = vi.fn()
 
 vi.mock('react-router-dom', async () => {
@@ -38,6 +40,8 @@ vi.mock('../lib/api', () => ({
   startMatch: (...args: unknown[]) => mockedStartMatch(...args),
   leaveRoom: (...args: unknown[]) => mockedLeaveRoom(...args),
   dismissRoom: (...args: unknown[]) => mockedDismissRoom(...args),
+  selectSeat: (...args: unknown[]) => mockedSelectSeat(...args),
+  selectAvatar: (...args: unknown[]) => mockedSelectAvatar(...args),
 }))
 
 vi.mock('../lib/ws', () => ({
@@ -51,6 +55,8 @@ describe('WaitingRoomPage', () => {
     mockedStartMatch.mockReset()
     mockedLeaveRoom.mockReset()
     mockedDismissRoom.mockReset()
+    mockedSelectSeat.mockReset()
+    mockedSelectAvatar.mockReset()
     mockedConnectRoomSocket.mockReset()
     localStorage.clear()
   })
@@ -413,6 +419,84 @@ describe('WaitingRoomPage', () => {
 
     await waitFor(() => {
       expect(mockedNavigate).toHaveBeenCalledWith('/room/824613/table')
+    })
+  })
+
+  it('allows selecting an empty seat and locks avatars already taken by other players', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, seatIndex: 0, playerId: 'p1', nickname: '阿杰', avatar: 'avatar-1', online: true, owner: true },
+        { index: 1, seatIndex: 1, playerId: 'p2', nickname: '林叔', avatar: 'avatar-3', online: true },
+        { index: 2, seatIndex: 2, online: false },
+        { index: 3, seatIndex: 3, online: false },
+      ],
+    })
+    mockedSelectSeat.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, seatIndex: 0, playerId: 'p1', nickname: '阿杰', avatar: 'avatar-1', online: true, owner: true },
+        { index: 1, seatIndex: 1, online: false },
+        { index: 2, seatIndex: 2, online: false },
+        { index: 3, seatIndex: 3, playerId: 'p2', nickname: '林叔', avatar: 'avatar-3', online: true },
+      ],
+    })
+    mockedSelectAvatar.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        { index: 0, seatIndex: 0, playerId: 'p1', nickname: '阿杰', avatar: 'avatar-1', online: true, owner: true },
+        { index: 1, seatIndex: 1, online: false },
+        { index: 2, seatIndex: 2, online: false },
+        { index: 3, seatIndex: 3, playerId: 'p2', nickname: '林叔', avatar: 'avatar-5', online: true },
+      ],
+    })
+    localStorage.setItem('maja.playerId', 'p2')
+    localStorage.setItem('maja.playerToken', 'token-p2')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('房主：阿杰')
+
+    // Avatar-1 is taken by 阿杰, so 林叔 cannot click it
+    expect(screen.getByRole('button', { name: '呆头鸭（已被选择）' })).toBeDisabled()
+
+    // Click empty seat 4 ("坐到座位 4")
+    fireEvent.click(screen.getByRole('button', { name: '坐到座位 4' }))
+    await waitFor(() => {
+      expect(mockedSelectSeat).toHaveBeenCalledWith('824613', 'token-p2', 3)
+    })
+
+    // Pick unused avatar-5 (熬夜熊)
+    fireEvent.click(screen.getByRole('button', { name: '熬夜熊' }))
+    await waitFor(() => {
+      expect(mockedSelectAvatar).toHaveBeenCalledWith('824613', 'token-p2', 'avatar-5')
     })
   })
 })

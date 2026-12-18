@@ -186,6 +186,22 @@ func (h *Hub) PublishRoomDismissed(roomCode string) {
 	h.publish(roomCode, Event{Type: EventRoomDismissed, Data: map[string]string{"roomCode": roomCode}})
 }
 
+// PublishChat 向房间内所有在线玩家实时广播一条牌桌文字聊天消息（不写入快照重放缓存）。
+func (h *Hub) PublishChat(roomCode string, msg TableChatMessage) {
+	h.mu.Lock()
+	roomClients := h.clientsByRoom[roomCode]
+	clients := make([]*Client, 0, len(roomClients))
+	for client := range roomClients {
+		clients = append(clients, client)
+	}
+	h.mu.Unlock()
+
+	event := Event{Type: EventTableChat, Data: msg}
+	for _, client := range clients {
+		_ = client.Send(event)
+	}
+}
+
 // SnapshotEvents 返回当前已缓存的事件快照。
 func (h *Hub) SnapshotEvents() []Event {
 	h.mu.Lock()

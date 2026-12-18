@@ -4,10 +4,16 @@ export type HandCard = {
   lack?: boolean
 }
 
+export type SeatDirection = 'self' | 'right' | 'top' | 'left'
+
 export type SeatSide = {
   name: string
   score: string
+  avatar?: string
   badge?: string
+  wind?: string
+  online?: boolean
+  isDealer?: boolean
   melds: string[][]
   discards: string[]
   concealed: number
@@ -21,6 +27,11 @@ export type DongfengTableModel = {
   caption: string
   captionDetail: string
   selfScore: string
+  selfAvatar?: string
+  selfWind?: string
+  selfIsDealer?: boolean
+  activeDirection?: SeatDirection
+  latestDiscardSeat?: SeatDirection
   walls: {
     top: number
     left: number

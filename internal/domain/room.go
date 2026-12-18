@@ -11,6 +11,26 @@ const (
 	RoomStatusClosed   RoomStatus = "closed"
 )
 
+var ValidAvatarIDs = []string{
+	"avatar-1",
+	"avatar-2",
+	"avatar-3",
+	"avatar-4",
+	"avatar-5",
+	"avatar-6",
+	"avatar-7",
+	"avatar-8",
+}
+
+func IsValidAvatarID(avatar string) bool {
+	for _, id := range ValidAvatarIDs {
+		if id == avatar {
+			return true
+		}
+	}
+	return false
+}
+
 // Seat 表示房间中的一个座位状态。
 type Seat struct {
 	// SeatIndex 表示该座位在房间内的固定位置索引。
@@ -19,6 +39,8 @@ type Seat struct {
 	PlayerID string `json:"playerId"`
 	// Nickname 表示当前座位玩家的展示昵称。
 	Nickname string `json:"nickname"`
+	// Avatar 表示当前座位玩家选择的抽象头像标识。
+	Avatar string `json:"avatar,omitempty"`
 	// Online 表示当前座位玩家是否在线。
 	Online bool `json:"online"`
 	// Owner 表示当前座位玩家是否为房主。

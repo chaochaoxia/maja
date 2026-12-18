@@ -1,15 +1,52 @@
-import type { ReactNode, RefObject } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { Compass } from './Compass'
 import { DiscardArea } from './DiscardArea'
 import { MeldGroups } from './MeldGroups'
 import { PlayerAvatar } from './PlayerAvatar'
-import type { DongfengTableModel } from './types'
+import type { DongfengTableModel, SeatDirection } from './types'
+
+export type SeatChatBubble = {
+  id: string
+  text: string
+  nickname: string
+}
+
+export type ChatBubbleMap = Partial<Record<SeatDirection, SeatChatBubble>>
+
+const COMPACT_LANDSCAPE_QUERY = '(orientation: landscape) and (max-height: 560px)'
+
+function useCompactLandscape(): boolean {
+  const [matches, setMatches] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false
+    }
+    return window.matchMedia(COMPACT_LANDSCAPE_QUERY).matches
+  })
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return
+    }
+    const media = window.matchMedia(COMPACT_LANDSCAPE_QUERY)
+    const update = () => setMatches(media.matches)
+    update()
+    media.addEventListener?.('change', update)
+    window.addEventListener('resize', update)
+    return () => {
+      media.removeEventListener?.('change', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [])
+
+  return matches
+}
 
 type Props = {
   model: DongfengTableModel
   discardSlotRef?: RefObject<HTMLDivElement>
   showNames?: boolean
   holdLastDiscard?: boolean
+  chatBubbles?: ChatBubbleMap
   children?: ReactNode
 }
 
@@ -26,70 +63,156 @@ function ConcealedHand({ count, label, className }: { count: number; label: stri
   )
 }
 
-export function TableCloth({ model, discardSlotRef, showNames = false, holdLastDiscard = false, children }: Props) {
+export function TableCloth({ model, discardSlotRef, showNames = false, holdLastDiscard = false, chatBubbles, children }: Props) {
+  const compactLandscape = useCompactLandscape()
+  const horizCols = compactLandscape ? 12 : 10
+  const horizRows = compactLandscape ? 3 : 4
+  const sideCols = 4
+  const sideRows = compactLandscape ? 6 : 10
+
   return (
     <section className="df-felt" aria-label={model.caption}>
       <p className="df-wind">{model.windLabel}</p>
+
       {model.top.name ? (
         <div className="df-seat df-seat-top">
           <PlayerAvatar
             name={model.top.name}
             score={model.top.score}
+            avatar={model.top.avatar}
             badge={showNames ? undefined : model.top.badge}
+            wind={model.top.wind}
+            online={model.top.online}
+            isDealer={model.top.isDealer}
             badgeFirst={!showNames}
             showName={showNames}
             currentTurn={model.top.currentTurn}
+            toneIndex={2}
           />
+          {chatBubbles?.top ? (
+            <div key={chatBubbles.top.id} className="df-chat-bubble df-chat-bubble-top" role="status">
+              {chatBubbles.top.text}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
-      <div className="df-board">
-        <div className="df-cloth">
-          <div className="df-above">
-            <ConcealedHand count={model.top.concealed} label="对家手牌" className="df-opp-hand df-opp-hand-across" />
-            <div className="df-opp df-opp-top">
-              <MeldGroups groups={model.top.melds} />
-            </div>
-          </div>
-          {model.left.name ? (
-            <div className="df-corner df-corner-nw">
-              <PlayerAvatar name={model.left.name} score={model.left.score} badge={showNames ? undefined : model.left.badge} showName={showNames} currentTurn={model.left.currentTurn} />
+      {model.left.name ? (
+        <div className="df-corner df-corner-nw">
+          <PlayerAvatar
+            name={model.left.name}
+            score={model.left.score}
+            avatar={model.left.avatar}
+            badge={showNames ? undefined : model.left.badge}
+            wind={model.left.wind}
+            online={model.left.online}
+            isDealer={model.left.isDealer}
+            showName={showNames}
+            currentTurn={model.left.currentTurn}
+            toneIndex={3}
+          />
+          {chatBubbles?.left ? (
+            <div key={chatBubbles.left.id} className="df-chat-bubble df-chat-bubble-left" role="status">
+              {chatBubbles.left.text}
             </div>
           ) : null}
-          {model.right.name ? (
-            <div className="df-corner df-corner-se">
-              <PlayerAvatar name={model.right.name} score={model.right.score} showName={showNames} currentTurn={model.right.currentTurn} />
+        </div>
+      ) : null}
+
+      {model.right.name ? (
+        <div className="df-corner df-corner-se">
+          <PlayerAvatar
+            name={model.right.name}
+            score={model.right.score}
+            avatar={model.right.avatar}
+            wind={model.right.wind}
+            online={model.right.online}
+            isDealer={model.right.isDealer}
+            showName={showNames}
+            currentTurn={model.right.currentTurn}
+            toneIndex={1}
+          />
+          {chatBubbles?.right ? (
+            <div key={chatBubbles.right.id} className="df-chat-bubble df-chat-bubble-right" role="status">
+              {chatBubbles.right.text}
             </div>
           ) : null}
-          <ConcealedHand count={model.left.concealed} label="上家手牌" className="df-opp-hand df-opp-hand-side df-opp-hand-left" />
-          <ConcealedHand count={model.right.concealed} label="下家手牌" className="df-opp-hand df-opp-hand-side df-opp-hand-right" />
-          <div className="df-opp df-opp-left">
-            <MeldGroups groups={model.left.melds} flat />
-          </div>
-          <div className="df-opp df-opp-right">
-            <MeldGroups groups={model.right.melds} flat />
-          </div>
-          <div className="df-river-frame" data-testid="center-desk">
-            <DiscardArea className="df-discards df-discards-top" tiles={model.top.discards} columns={10} rows={4} flow="up-left" />
-            <DiscardArea className="df-discards df-discards-left" tiles={model.left.discards} columns={4} rows={10} flow="turn-left" />
-            <Compass
-              countdown={model.countdown}
-              centerValue={model.centerValue}
-              caption={model.caption}
-              captionDetail={model.captionDetail}
-            />
-            <DiscardArea className="df-discards df-discards-right" tiles={model.right.discards} columns={4} rows={10} flow="turn-right" />
-            <DiscardArea
-              className="df-discards df-discards-bottom"
-              tiles={model.self.discards}
-              columns={10}
-              rows={4}
-              slotRef={discardSlotRef}
-              holdLast={holdLastDiscard}
-            />
+        </div>
+      ) : null}
+
+      <div className="df-table-perspective">
+        <div className="df-board">
+          <div className="df-table-rim" aria-hidden="true" />
+          <div className="df-cloth">
+            <div className="df-above">
+              <ConcealedHand count={model.top.concealed} label="对家手牌" className="df-opp-hand df-opp-hand-across" />
+              <div className="df-opp df-opp-top">
+                <MeldGroups groups={model.top.melds} />
+              </div>
+            </div>
+
+            <ConcealedHand count={model.left.concealed} label="上家手牌" className="df-opp-hand df-opp-hand-side df-opp-hand-left" />
+            <ConcealedHand count={model.right.concealed} label="下家手牌" className="df-opp-hand df-opp-hand-side df-opp-hand-right" />
+
+            <div className="df-opp df-opp-left">
+              <MeldGroups groups={model.left.melds} flat />
+            </div>
+            <div className="df-opp df-opp-right">
+              <MeldGroups groups={model.right.melds} flat />
+            </div>
+
+            <div className="df-river-frame" data-testid="center-desk">
+              <DiscardArea
+                className="df-discards df-discards-top"
+                tiles={model.top.discards}
+                columns={horizCols}
+                rows={horizRows}
+                flow="up-left"
+                highlightLast={model.latestDiscardSeat === 'top'}
+              />
+              <DiscardArea
+                className="df-discards df-discards-left"
+                tiles={model.left.discards}
+                columns={sideCols}
+                rows={sideRows}
+                flow="turn-left"
+                highlightLast={model.latestDiscardSeat === 'left'}
+              />
+              <Compass
+                countdown={model.countdown}
+                centerValue={model.centerValue}
+                caption={model.caption}
+                captionDetail={model.captionDetail}
+                activeDirection={model.activeDirection}
+                winds={{
+                  top: model.top.wind,
+                  left: model.left.wind,
+                  right: model.right.wind,
+                  self: model.selfWind,
+                }}
+              />
+              <DiscardArea
+                className="df-discards df-discards-right"
+                tiles={model.right.discards}
+                columns={sideCols}
+                rows={sideRows}
+                flow="turn-right"
+                highlightLast={model.latestDiscardSeat === 'right'}
+              />
+              <DiscardArea
+                className="df-discards df-discards-bottom"
+                tiles={model.self.discards}
+                columns={horizCols}
+                rows={horizRows}
+                slotRef={discardSlotRef}
+                holdLast={holdLastDiscard}
+                highlightLast={model.latestDiscardSeat === 'self'}
+              />
+            </div>
           </div>
         </div>
       </div>
+
       {children}
     </section>
   )
