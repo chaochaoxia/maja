@@ -122,7 +122,10 @@ export function RoundResultModal({ result, open = false, footer }: Props) {
   const gangScores = result.gangScores ?? []
   const huScores = result.huScores ?? []
   const roundScores = result.roundScores ?? result.deltas
-  const hasMeta = Boolean(result.bonusTile || result.patternLabel || result.multiplierLabel)
+  const bonusTiles = result.bonusTiles ?? []
+  const bonusHitSet = new Set(result.bonusHitTiles ?? [])
+  const bonusHitCount = result.bonusHitTiles?.length ?? 0
+  const hasMeta = Boolean(bonusTiles.length > 0 || result.bonusTile || result.patternLabel || result.multiplierLabel)
 
   return (
     <section className="overlay-card result-modal">
@@ -139,7 +142,25 @@ export function RoundResultModal({ result, open = false, footer }: Props) {
 
         {hasMeta ? (
           <div className="df-result-meta-bar">
-            {result.bonusTile ? (
+            {bonusTiles.length > 0 ? (
+              <div className="df-bonus df-bonus-birds">
+                <span>
+                  扎鸟 {bonusTiles.length} 码 · 中 {bonusHitCount} 码
+                  {result.bonusTileSource === 'fresh_deck' ? '（新牌）' : ''}
+                </span>
+                <div className="df-bonus-bird-list">
+                  {bonusTiles.map((tile, index) => {
+                    const hit = bonusHitSet.has(tile)
+                    return (
+                      <span key={`${tile}-${index}`} className={hit ? 'df-bird-tile is-hit' : 'df-bird-tile is-miss'}>
+                        <Face tile={tile} variant="mini" />
+                        {hit ? <i aria-hidden="true">中</i> : null}
+                      </span>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : result.bonusTile ? (
               <div className="df-bonus">
                 <span>翻码</span>
                 <Face tile={result.bonusTile} variant="mini" />

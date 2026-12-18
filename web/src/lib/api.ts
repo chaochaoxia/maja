@@ -1,4 +1,4 @@
-import type { Room } from '../types/protocol'
+import type { Room, RuleSet } from '../types/protocol'
 
 type RoomEnvelope = {
   room: Room
@@ -25,7 +25,7 @@ async function postRoomAction(roomCode: string, path: string, playerToken: strin
   return readJSONOrThrow<Room>(response)
 }
 
-export async function createSoloMatch(payload: { nickname: string; totalRounds: number; avatar?: string }) {
+export async function createSoloMatch(payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet }) {
   const response = await fetch('/api/rooms/solo', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -34,7 +34,7 @@ export async function createSoloMatch(payload: { nickname: string; totalRounds: 
   return readJSONOrThrow<RoomEnvelope>(response)
 }
 
-export async function createRoom(payload: { nickname: string; totalRounds: number; avatar?: string }) {
+export async function createRoom(payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet }) {
   const response = await fetch('/api/rooms', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

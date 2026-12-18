@@ -11,6 +11,34 @@ const (
 	RoomStatusClosed   RoomStatus = "closed"
 )
 
+// RuleSet 表示房间的麻将玩法模式。
+type RuleSet string
+
+const (
+	// RuleSetClassic 表示默认 136 张私人麻将玩法。
+	RuleSetClassic RuleSet = "classic"
+	// RuleSetHongzhong 表示 112 张红中百变牌（仅自摸、扎8码）玩法。
+	RuleSetHongzhong RuleSet = "hongzhong"
+)
+
+// NormalizeRuleSet 将空玩法值规整为默认经典玩法。
+func NormalizeRuleSet(ruleSet RuleSet) RuleSet {
+	if ruleSet == "" {
+		return RuleSetClassic
+	}
+	return ruleSet
+}
+
+// IsValidRuleSet 校验玩法编码是否受支持（空值表示默认经典玩法）。
+func IsValidRuleSet(ruleSet RuleSet) bool {
+	switch ruleSet {
+	case "", RuleSetClassic, RuleSetHongzhong:
+		return true
+	default:
+		return false
+	}
+}
+
 var ValidAvatarIDs = []string{
 	"avatar-1",
 	"avatar-2",
@@ -57,6 +85,8 @@ type Room struct {
 	JoinCode string `json:"joinCode,omitempty"`
 	// Solo 表示这间房按单人满座计分。
 	Solo bool `json:"solo,omitempty"`
+	// RuleSet 表示这间房采用的玩法类型（classic 或 hongzhong）。
+	RuleSet RuleSet `json:"ruleSet,omitempty"`
 	// OwnerPlayerID 表示当前房主的玩家标识。
 	OwnerPlayerID string `json:"ownerPlayerId"`
 	// TotalRounds 表示整场预定要进行的总局数。

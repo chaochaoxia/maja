@@ -16,6 +16,10 @@ type RoundResult struct {
 	PaymentType string
 	// BonusTile 表示本局实际采用的码牌。
 	BonusTile Tile
+	// BonusTiles 表示红中玩法抓到的全部码牌列表（8张）。
+	BonusTiles []Tile
+	// BonusHitTiles 表示抓到的码牌中命中中码规则（1/5/9/红中）的牌列表。
+	BonusHitTiles []Tile
 	// BonusTileSource 表示本局码牌的来源类型。
 	BonusTileSource string
 	// BaseScore 表示底分加码分后的单份基础分。

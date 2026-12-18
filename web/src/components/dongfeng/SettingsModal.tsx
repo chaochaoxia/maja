@@ -82,15 +82,11 @@ export function SettingsModal({ open, onClose }: Props) {
         ) : (
           <div className="df-settings-body df-rules-body">
             <div className="df-rule-row">
-              <strong>基础规则</strong>
-              <p>136 张标准牌，只碰杠不吃；听牌后三家点炮均可胡，支持一炮多响与抢补杠胡。</p>
+              <strong>经典东风（136 张）</strong>
+              <p>标准 136 张牌，只碰杠不吃；听牌后三家点炮均可胡，支持一炮多响与抢补杠胡。翻码底分 = 1 + 码分（1牌 +10、2–5及字牌 +5、6–9按点数）。</p>
             </div>
             <div className="df-rule-row">
-              <strong>翻码底分</strong>
-              <p>单份基础分 = 1 + 码分：1 牌 +10 分；2–5 及字牌 +5 分；6–9 按点数 +6~9 分。</p>
-            </div>
-            <div className="df-rule-row">
-              <strong>番型倍数（取最高不叠加）</strong>
+              <strong>经典东风 · 番型倍数（取最高不叠加）</strong>
               <div className="df-rule-tags">
                 <span>十三幺 13×</span>
                 <span>天胡/地胡 10×</span>
@@ -102,8 +98,16 @@ export function SettingsModal({ open, onClose }: Props) {
               </div>
             </div>
             <div className="df-rule-row">
-              <strong>杠分与跟张</strong>
-              <p>暗杠每家 2 分 · 补杠每家 1 分 · 明杠放杠者 3 分；首轮全员跟张庄家赔每家 1 分。</p>
+              <strong>红中百变（112 张 · 仅自摸）</strong>
+              <p>去除东南西北发白，保留万/条/筒 + 4 张红中。红中为万能百变牌且完全禁止打出/碰杠；轮到出牌时手握 4 张红中可直接胡牌；关闭首轮跟张。</p>
+            </div>
+            <div className="df-rule-row">
+              <strong>红中百变 · 扎鸟 8 码与倍数</strong>
+              <p>自摸胡牌固定抓 8 张码牌（牌墙不足 8 张重开新牌随机抓 8 张），命中 1 / 5 / 9 或红中即中码。每家基础 1 分 + 每中 1 码 +1 分；所有大牌均为 1 倍，有红中自摸 1×，无红中自摸翻倍 2×。</p>
+            </div>
+            <div className="df-rule-row">
+              <strong>通用杠分</strong>
+              <p>暗杠每家 2 分 · 补杠每家 1 分 · 明杠放杠者 3 分（经典模式另含首轮全员跟张庄家赔每家 1 分）。</p>
             </div>
           </div>
         )}

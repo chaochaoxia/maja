@@ -6,9 +6,14 @@ import { AvatarPicker } from '../components/dongfeng/AvatarPicker'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import { Face } from '../components/dongfeng/tiles'
 import * as api from '../lib/api'
+import type { RuleSet } from '../types/protocol'
 import '../styles/dongfeng.css'
 
 const rounds = [4, 8, 16]
+const ruleSets: Array<{ id: RuleSet; title: string; desc: string }> = [
+  { id: 'classic', title: '经典东风', desc: '136 张 · 碰杠点炮 · 翻码大番' },
+  { id: 'hongzhong', title: '红中百变', desc: '112 张 · 红中万能 · 仅自摸扎8码' },
+]
 const HERO_TILES = ['1万', '中', '东', '发', '1筒']
 
 export function JoinRoomPage() {
@@ -16,6 +21,7 @@ export function JoinRoomPage() {
   const [roomCode, setRoomCode] = useState('')
   const [nickname, setNickname] = useState('')
   const [totalRounds, setTotalRounds] = useState(8)
+  const [ruleSet, setRuleSet] = useState<RuleSet>('classic')
   const [selectedAvatar, setSelectedAvatar] = useState('')
   const [takenAvatars, setTakenAvatars] = useState<string[]>([])
   const [joinOpen, setJoinOpen] = useState(false)
@@ -97,9 +103,16 @@ export function JoinRoomPage() {
     setError('')
     setSubmitting(true)
     try {
-      const payload = selectedAvatar
-        ? { nickname: normalizedNickname, totalRounds, avatar: selectedAvatar }
-        : { nickname: normalizedNickname, totalRounds }
+      const payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet } = {
+        nickname: normalizedNickname,
+        totalRounds,
+      }
+      if (selectedAvatar) {
+        payload.avatar = selectedAvatar
+      }
+      if (ruleSet !== 'classic') {
+        payload.ruleSet = ruleSet
+      }
       const result = await api.createSoloMatch(payload)
       writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
       navigate(`/room/${result.room.roomCode}/table`)
@@ -118,9 +131,16 @@ export function JoinRoomPage() {
     setError('')
     setSubmitting(true)
     try {
-      const payload = selectedAvatar
-        ? { nickname: normalizedNickname, totalRounds, avatar: selectedAvatar }
-        : { nickname: normalizedNickname, totalRounds }
+      const payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet } = {
+        nickname: normalizedNickname,
+        totalRounds,
+      }
+      if (selectedAvatar) {
+        payload.avatar = selectedAvatar
+      }
+      if (ruleSet !== 'classic') {
+        payload.ruleSet = ruleSet
+      }
       const result = await api.createRoom(payload)
       writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
       navigate(`/room/${result.room.roomCode}/waiting`, {
@@ -214,6 +234,24 @@ export function JoinRoomPage() {
           </label>
 
           <AvatarPicker value={selectedAvatar} allowRandom compact disabled={submitting} onChange={setSelectedAvatar} />
+
+          <fieldset className="df-rule-selector">
+            <legend>玩法模式</legend>
+            <div className="df-rule-pills">
+              {ruleSets.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={ruleSet === item.id ? 'is-selected' : undefined}
+                  aria-pressed={ruleSet === item.id}
+                  onClick={() => setRuleSet(item.id)}
+                >
+                  <strong>{item.title}</strong>
+                  <small>{item.desc}</small>
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
           <fieldset className="df-round-selector">
             <legend>总局数</legend>

@@ -208,6 +208,14 @@ func chooseHigherMultiplier(currentMultiplier int, currentReason string, candida
 
 // CanHu 只根据手里剩下的牌判断能不能胡。碰和杠各算已经完成的一组，不看具体是哪张牌。
 func CanHu(hand domain.HandState, winningTile domain.Tile, selfDraw bool) bool {
+	return CanHuWithRuleSet(domain.RuleSetClassic, hand, winningTile, selfDraw)
+}
+
+// CanHuWithRuleSet 按指定玩法规则集判断当前手牌是否满足胡牌条件。
+func CanHuWithRuleSet(ruleSet domain.RuleSet, hand domain.HandState, winningTile domain.Tile, selfDraw bool) bool {
+	if domain.NormalizeRuleSet(ruleSet) == domain.RuleSetHongzhong {
+		return canHuHongzhong(hand, winningTile, selfDraw)
+	}
 	concealedTiles := collectWinningConcealedTiles(hand, winningTile, selfDraw)
 	if len(hand.Melds) == 0 {
 		allTiles := collectWinningTiles(hand, winningTile, selfDraw)
@@ -231,6 +239,9 @@ type Wait struct {
 func ListWaits(round *domain.RoundState, seatIndex int) []Wait {
 	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
 		return nil
+	}
+	if round.IsHongzhong() {
+		return listWaitsHongzhong(round, seatIndex)
 	}
 	hand := round.Hands[seatIndex]
 	if !isTenpaiShape(hand) {

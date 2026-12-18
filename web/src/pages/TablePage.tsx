@@ -147,10 +147,10 @@ function actionTone(type: ActionType): LiveAction['tone'] {
   return 'gang'
 }
 
-function shownHand(handTiles: string[], latestDraw: string | undefined, phase: string, actions: TableAction[]) {
+function shownHand(handTiles: string[], latestDraw: string | undefined, phase: string, actions: TableAction[], wildcardTile?: string) {
   const draw = latestDraw ?? ''
   const acting = phase === 'acting' && actions.some((action) => action.type === 'discard')
-  return sortDisplayTiles(handTiles, draw, acting && draw !== '' && handTiles.includes(draw))
+  return sortDisplayTiles(handTiles, draw, acting && draw !== '' && handTiles.includes(draw), wildcardTile)
 }
 
 function findDiscardSource(phone: HTMLElement, tile: string | null, clicked: HTMLElement | null) {
@@ -280,10 +280,11 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
             const actions = payload.data.selfActions ?? []
             const acting = payload.data.phase === 'acting' && actions.some((action) => action.type === 'discard')
             const nextLatestDraw = payload.data.latestDraw ?? ''
+            const nextWildcard = payload.data.wildcardTile || (payload.data.ruleSet === 'hongzhong' ? '中' : undefined)
             const plan = planTableMotion({
               previousHand: [...phone.querySelectorAll<HTMLElement>('.df-hand .df-tile')].map((button) => button.getAttribute('aria-label') ?? ''),
               previousDiscards: [...phone.querySelectorAll<HTMLImageElement>('.df-discards-bottom img')].map((img) => img.alt),
-              nextHand: shownHand(payload.data.handTiles, nextLatestDraw, payload.data.phase, actions),
+              nextHand: shownHand(payload.data.handTiles, nextLatestDraw, payload.data.phase, actions, nextWildcard),
               nextDiscards: payload.data.centerDiscards?.bottom ?? [],
               nextLatestDraw,
               acting,
@@ -419,10 +420,11 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
     () => (currentState.selfActions ?? []).filter((action) => action.type === 'discard'),
     [currentState.selfActions],
   )
+  const wildcardTile = currentState.wildcardTile || (currentState.ruleSet === 'hongzhong' ? '中' : undefined)
   const isPlayerActingTurn = currentState.phase === 'acting' && discardActionList.length > 0
   const displayHandTiles = useMemo(
-    () => sortDisplayTiles(currentState.handTiles, currentState.latestDraw, isPlayerActingTurn),
-    [currentState.handTiles, currentState.latestDraw, isPlayerActingTurn],
+    () => sortDisplayTiles(currentState.handTiles, currentState.latestDraw, isPlayerActingTurn, wildcardTile),
+    [currentState.handTiles, currentState.latestDraw, isPlayerActingTurn, wildcardTile],
   )
   const latestDraw = currentState.latestDraw ?? ''
   const separateDraw = isPlayerActingTurn && latestDraw !== '' && currentState.handTiles.includes(latestDraw)
@@ -547,6 +549,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         }}
         banner={{
           roomLabel: `房号 ${currentState.joinCode || currentState.roomCode}`,
+          ruleLabel: currentState.ruleSet === 'hongzhong' ? '红中百变' : undefined,
           roundLabel: `${currentState.roundIndex}/${currentState.totalRounds}局`,
           phaseText: currentState.phaseText,
           remainingLabel: `剩余牌 ${currentState.remainingTiles}`,
@@ -554,6 +557,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           countdownLabel: isPlayerActingTurn ? `倒计时 ${visibleCountdown.toString().padStart(2, '0')}` : undefined,
           eventText: currentState.currentEvent,
         }}
+        wildcardTile={wildcardTile}
         actions={sheet ? [] : reactionActions.map((action) => ({ label: action.label, tone: actionTone(action.type) }))}
         onAction={(index) => {
           const action = reactionActions[index]

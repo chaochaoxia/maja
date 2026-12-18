@@ -262,6 +262,9 @@ export function WaitingRoomPage() {
             </div>
 
             <div className="df-wait-meta-pills">
+              <span className={room.ruleSet === 'hongzhong' ? 'is-rule-hongzhong' : undefined}>
+                {room.ruleSet === 'hongzhong' ? '红中百变 · 仅自摸扎8码' : '经典东风 · 136 张'}
+              </span>
               <span>总局数 {room.totalRounds} 局</span>
               <span>
                 <Users size={13} aria-hidden="true" />

@@ -24,6 +24,8 @@ type RoomModel struct {
 	Status string `gorm:"type:varchar(32);comment:房间状态：waiting、playing、finished、closed"`
 	// Solo 表示这间房按单人满座计分。
 	Solo bool `gorm:"comment:是否按单人满座计分"`
+	// RuleSet 表示这间房采用的玩法类型（classic、hongzhong）。
+	RuleSet string `gorm:"type:varchar(32);comment:玩法类型：classic、hongzhong"`
 	// SeatsJSON 表示房间座位快照的序列化内容。
 	SeatsJSON []byte `gorm:"comment:座位快照"`
 	// CreatedAt 表示该房间记录的创建时间。

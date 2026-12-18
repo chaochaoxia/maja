@@ -18,6 +18,7 @@ export type LiveAction = {
 export type LiveBanner = {
   roomLabel: string
   roundLabel: string
+  ruleLabel?: string
   phaseText: string
   remainingLabel: string
   networkStatus: string
@@ -51,6 +52,7 @@ type Props = {
   actions?: LiveAction[]
   onAction?: (index: number) => void
   selfName?: string
+  wildcardTile?: string
   extras?: ReactNode
   overlay?: ReactNode
   holdLastDiscard?: boolean
@@ -100,6 +102,7 @@ export function DongfengTable({
   actions,
   onAction,
   selfName,
+  wildcardTile,
   extras,
   overlay,
   holdLastDiscard = false,
@@ -179,6 +182,7 @@ export function DongfengTable({
           <header className="df-top df-live-head">
             <div className="df-hud-left">
               <span className="df-hud-pill df-hud-room">{banner.roomLabel}</span>
+              {banner.ruleLabel ? <span className="df-hud-pill df-hud-rule">{banner.ruleLabel}</span> : null}
               <span className="df-hud-pill">{banner.roundLabel}</span>
               <span className={`df-hud-pill df-hud-net${isOffline ? ' is-offline' : ''}`}>
                 {isOffline ? <WifiOff size={12} aria-hidden="true" /> : <Wifi size={12} aria-hidden="true" />}
@@ -217,6 +221,7 @@ export function DongfengTable({
             draw={model.self.draw}
             dealing={dealing}
             acting={model.self.currentTurn}
+            wildcardTile={wildcardTile}
             onTile={onSelfTile}
           />
           {shownActions.length > 0 ? (
@@ -268,18 +273,24 @@ export function DongfengTable({
               <p>听牌</p>
             </div>
             <ul>
-              {waiting.map((wait) => (
-                <li key={wait.tile}>
-                  <Face tile={wait.tile} variant="mini" />
-                  <span>
-                    <b>
-                      {wait.reason && wait.reason !== '平胡' ? `${wait.reason} ` : ''}
-                      {wait.multiplier}倍
-                    </b>
-                    <em>剩{wait.remaining}张</em>
-                  </span>
-                </li>
-              ))}
+              {waiting.map((wait) =>
+                wait.tile === '任意' ? (
+                  <li key="any" className="is-any-wait">
+                    <span className="df-wait-any-chip">任意</span>
+                  </li>
+                ) : (
+                  <li key={wait.tile}>
+                    <Face tile={wait.tile} variant="mini" />
+                    <span>
+                      <b>
+                        {wait.reason && wait.reason !== '平胡' ? `${wait.reason} ` : ''}
+                        {wait.multiplier}倍
+                      </b>
+                      <em>剩{wait.remaining}张</em>
+                    </span>
+                  </li>
+                ),
+              )}
             </ul>
           </section>
         ) : null}

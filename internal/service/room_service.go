@@ -138,22 +138,32 @@ func (s *RoomService) SetRoomCodeGenerator(next func() string) {
 
 // CreateRoom 创建房间、占用房主座位并返回身份与 token。
 func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room, string, string, error) {
-	return s.createRoom(nickname, totalRounds, false, "")
+	return s.createRoom(nickname, totalRounds, false, "", domain.RuleSetClassic)
 }
 
 // CreateRoomWithAvatar 创建房间并指定或随机分配房主头像。
 func (s *RoomService) CreateRoomWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error) {
-	return s.createRoom(nickname, totalRounds, false, avatar)
+	return s.createRoom(nickname, totalRounds, false, avatar, domain.RuleSetClassic)
+}
+
+// CreateRoomWithOptions 创建房间并指定房主头像与玩法规则集。
+func (s *RoomService) CreateRoomWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
+	return s.createRoom(nickname, totalRounds, false, avatar, ruleSet)
 }
 
 // CreateSoloMatch 创建单人房并立刻开局。
 func (s *RoomService) CreateSoloMatch(nickname string, totalRounds int) (*domain.Room, string, string, error) {
-	return s.CreateSoloMatchWithAvatar(nickname, totalRounds, "")
+	return s.CreateSoloMatchWithOptions(nickname, totalRounds, "", domain.RuleSetClassic)
 }
 
 // CreateSoloMatchWithAvatar 创建单人房、指定或随机分配头像并立刻开局。
 func (s *RoomService) CreateSoloMatchWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error) {
-	room, playerID, token, err := s.createRoom(nickname, totalRounds, true, avatar)
+	return s.CreateSoloMatchWithOptions(nickname, totalRounds, avatar, domain.RuleSetClassic)
+}
+
+// CreateSoloMatchWithOptions 创建单人房、指定头像与玩法规则集并立刻开局。
+func (s *RoomService) CreateSoloMatchWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
+	room, playerID, token, err := s.createRoom(nickname, totalRounds, true, avatar, ruleSet)
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -163,9 +173,13 @@ func (s *RoomService) CreateSoloMatchWithAvatar(nickname string, totalRounds int
 	return s.rooms[room.RoomCode], playerID, token, nil
 }
 
-func (s *RoomService) createRoom(nickname string, totalRounds int, solo bool, avatar string) (*domain.Room, string, string, error) {
+func (s *RoomService) createRoom(nickname string, totalRounds int, solo bool, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
+	if !domain.IsValidRuleSet(ruleSet) {
+		return nil, "", "", fmt.Errorf("invalid ruleSet")
+	}
 	room := &domain.Room{
 		Solo:        solo,
+		RuleSet:     domain.NormalizeRuleSet(ruleSet),
 		TotalRounds: totalRounds,
 		Status:      domain.RoomStatusWaiting,
 		CreatedAt:   time.Now(),
@@ -803,6 +817,7 @@ func (s *RoomService) startMatch(roomCode string, ownerPlayerID string) (*domain
 
 	dealerSeatIndex := activeSeatIndices[0]
 	round := domain.NewRound(1, dealerSeatIndex)
+	round.RuleSet = domain.NormalizeRuleSet(room.RuleSet)
 	round.SetActiveSeatIndices(activeSeatIndices)
 	if err := s.engine.StartRound(round); err != nil {
 		return nil, err
@@ -892,6 +907,7 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 	}
 
 	nextRound := domain.NewRound(nextRoundIndex, dealerSeatIndex)
+	nextRound.RuleSet = domain.NormalizeRuleSet(room.RuleSet)
 	nextRound.SetActiveSeatIndices(currentRound.GetActiveSeatIndices())
 	if err := s.engine.StartRound(nextRound); err != nil {
 		return nil, err
@@ -946,6 +962,7 @@ func (s *RoomService) saveRoom(room *domain.Room) error {
 		CurrentRound:  room.CurrentRound,
 		Status:        string(room.Status),
 		Solo:          room.Solo,
+		RuleSet:       string(domain.NormalizeRuleSet(room.RuleSet)),
 		SeatsJSON:     payload,
 	})
 }
@@ -1012,6 +1029,7 @@ func decodeRoomModel(model store.RoomModel) (*domain.Room, error) {
 		CurrentRound:  model.CurrentRound,
 		Status:        domain.RoomStatus(model.Status),
 		Solo:          model.Solo,
+		RuleSet:       domain.NormalizeRuleSet(domain.RuleSet(model.RuleSet)),
 		CreatedAt:     model.CreatedAt,
 	}
 	if model.JoinCode != nil {
@@ -1225,10 +1243,25 @@ func (s *RoomService) applyTimeoutAction(round *domain.RoundState) error {
 	switch round.Phase {
 	case domain.RoundPhaseActing:
 		seatIndex := round.CurrentTurnSeatIndex
-		if len(round.Hands[seatIndex].ConcealedTiles) == 0 {
+		concealed := round.Hands[seatIndex].ConcealedTiles
+		if len(concealed) == 0 {
 			return fmt.Errorf("illegal action")
 		}
-		return s.engine.ApplyDiscard(round, seatIndex, round.Hands[seatIndex].ConcealedTiles[0])
+		discardTile := concealed[0]
+		if round.IsHongzhong() {
+			found := false
+			for _, candidate := range concealed {
+				if candidate != engine.HongzhongTile {
+					discardTile = candidate
+					found = true
+					break
+				}
+			}
+			if !found {
+				return fmt.Errorf("illegal action")
+			}
+		}
+		return s.engine.ApplyDiscard(round, seatIndex, discardTile)
 	case domain.RoundPhaseResponding:
 		if round.ReactionWindow == nil {
 			return fmt.Errorf("stale action")

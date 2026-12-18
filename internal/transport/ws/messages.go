@@ -130,6 +130,12 @@ type TableRoundResult struct {
 	WinnerLine string `json:"winnerLine"`
 	// BonusTile 表示本局翻码展示牌。
 	BonusTile string `json:"bonusTile,omitempty"`
+	// BonusTiles 表示红中玩法抓到的全部 8 张码牌。
+	BonusTiles []string `json:"bonusTiles,omitempty"`
+	// BonusHitTiles 表示抓到的码牌中命中中码规则的牌。
+	BonusHitTiles []string `json:"bonusHitTiles,omitempty"`
+	// BonusTileSource 表示码牌来源（wall、fresh_deck 等）。
+	BonusTileSource string `json:"bonusTileSource,omitempty"`
 	// PatternLabel 表示本局采用的主牌型文案。
 	PatternLabel string `json:"patternLabel,omitempty"`
 	// MultiplierLabel 表示本局采用的最终倍数文案。
@@ -166,6 +172,10 @@ type TableSnapshot struct {
 	RoomCode string `json:"roomCode"`
 	// JoinCode 表示玩家看到和输入的 6 位房号。
 	JoinCode string `json:"joinCode,omitempty"`
+	// RuleSet 表示当前房间的玩法模式（classic 或 hongzhong）。
+	RuleSet domain.RuleSet `json:"ruleSet,omitempty"`
+	// WildcardTile 表示当前玩法的百变牌文案（红中模式为 "中"）。
+	WildcardTile string `json:"wildcardTile,omitempty"`
 	// RoundIndex 表示当前快照对应的小局序号。
 	RoundIndex int `json:"roundIndex"`
 	// TotalRounds 表示整场预设的总局数。

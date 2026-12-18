@@ -46,9 +46,17 @@ func BuildTableSnapshotWithScores(room *domain.Room, round *domain.RoundState, p
 		return relativeDistance(selfSeatIndex, opponents[i].SeatIndex) < relativeDistance(selfSeatIndex, opponents[j].SeatIndex)
 	})
 
+	ruleSet := round.EffectiveRuleSet()
+	wildcardTile := ""
+	if ruleSet == domain.RuleSetHongzhong {
+		wildcardTile = toTileLabel(appengine.HongzhongTile)
+	}
+
 	snapshot := TableSnapshot{
 		RoomCode:       room.RoomCode,
 		JoinCode:       room.JoinCode,
+		RuleSet:        ruleSet,
+		WildcardTile:   wildcardTile,
 		RoundIndex:     round.RoundIndex,
 		TotalRounds:    room.TotalRounds,
 		RemainingTiles: round.RemainingTileCount,
@@ -139,7 +147,7 @@ func buildSelfActions(round *domain.RoundState, seatIndex int) []TableAction {
 	actions := make([]TableAction, 0)
 	if round.Phase == domain.RoundPhaseResponding && round.ReactionWindow != nil {
 		for _, candidate := range round.ReactionWindow.CandidateActionsBySeat[seatIndex] {
-			if candidate == domain.ActionHu && !appengine.CanHu(round.Hands[seatIndex], round.ReactionWindow.Tile, false) {
+			if candidate == domain.ActionHu && !appengine.CanHuWithRuleSet(round.EffectiveRuleSet(), round.Hands[seatIndex], round.ReactionWindow.Tile, false) {
 				continue
 			}
 			actions = append(actions, TableAction{
@@ -156,12 +164,19 @@ func buildSelfActions(round *domain.RoundState, seatIndex int) []TableAction {
 	if round.Phase != domain.RoundPhaseActing || round.CurrentTurnSeatIndex != seatIndex {
 		return []TableAction{}
 	}
-	if round.LatestDraw != "" && appengine.CanHu(round.Hands[seatIndex], round.LatestDraw, true) {
+	winningTile := round.LatestDraw
+	if winningTile == "" {
+		winningTile = round.Hands[seatIndex].LatestDraw
+	}
+	if (winningTile != "" || round.IsHongzhong()) && appengine.CanHuWithRuleSet(round.EffectiveRuleSet(), round.Hands[seatIndex], winningTile, true) {
 		actions = append(actions, TableAction{Type: string(domain.ActionHu), Label: actionLabel(domain.ActionHu)})
 	}
 	seenKongTiles := map[domain.Tile]struct{}{}
 	for _, tile := range round.Hands[seatIndex].ConcealedTiles {
 		tileCode := domain.Tile(tile)
+		if round.IsHongzhong() && tileCode == appengine.HongzhongTile {
+			continue
+		}
 		if _, ok := seenKongTiles[tileCode]; !ok {
 			if rules.CanAnKong(round.Hands[seatIndex], tileCode) {
 				actions = append(actions, TableAction{Type: string(domain.ActionAnKong), Label: actionLabel(domain.ActionAnKong), Tile: string(tileCode)})
@@ -284,6 +299,9 @@ func buildRoundResult(room *domain.Room, round *domain.RoundState, selfSeatIndex
 		Title:           "本局结算",
 		WinnerLine:      buildWinnerLine(room, result),
 		BonusTile:       toOptionalTileLabel(result.BonusTile),
+		BonusTiles:      toTileLabels(result.BonusTiles),
+		BonusHitTiles:   toTileLabels(result.BonusHitTiles),
+		BonusTileSource: result.BonusTileSource,
 		PatternLabel:    multiplierReasonLabel(result.AppliedMultiplierReason),
 		MultiplierLabel: fmt.Sprintf("%d倍", result.AppliedMultiplier),
 		Deltas:          deltas,
@@ -424,6 +442,14 @@ func multiplierReasonLabel(reason string) string {
 		return "杠后点炮"
 	case "qiang_bugang":
 		return "抢补杠胡"
+	case "no_hongzhong":
+		return "无红中自摸"
+	case "hongzhong_zimo":
+		return "红中自摸"
+	case "four_hongzhong":
+		return "四红中自摸"
+	case "any_wait":
+		return "任意"
 	default:
 		return "平胡"
 	}

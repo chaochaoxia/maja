@@ -14,6 +14,9 @@ func (e *Engine) ApplyDiscard(round *domain.RoundState, seatIndex int, tile doma
 	if round.CurrentTurnSeatIndex != seatIndex {
 		return fmt.Errorf("not your turn")
 	}
+	if round.IsHongzhong() && tile == HongzhongTile {
+		return fmt.Errorf("illegal action")
+	}
 
 	concealed := round.Hands[seatIndex].ConcealedTiles
 	remaining := make([]domain.Tile, 0, len(concealed))
@@ -39,7 +42,9 @@ func (e *Engine) ApplyDiscard(round *domain.RoundState, seatIndex int, tile doma
 
 	// 记录当前最新弃牌，供后续响应和界面同步使用。
 	round.LatestDiscard = tile
-	recordFollowDealerDiscard(round, seatIndex, tile)
+	if !round.IsHongzhong() {
+		recordFollowDealerDiscard(round, seatIndex, tile)
+	}
 
 	window := &domain.ReactionWindow{
 		WindowID:               "rw-1",
@@ -50,8 +55,11 @@ func (e *Engine) ApplyDiscard(round *domain.RoundState, seatIndex int, tile doma
 	}
 
 	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
-		if CanHu(round.Hands[otherSeat], tile, false) {
+		if !round.IsHongzhong() && CanHu(round.Hands[otherSeat], tile, false) {
 			window.CandidateActionsBySeat[otherSeat] = append(window.CandidateActionsBySeat[otherSeat], domain.ActionHu)
+		}
+		if round.IsHongzhong() && tile == HongzhongTile {
+			continue
 		}
 		if rules.CanPong(round.Hands[otherSeat], tile) {
 			window.CandidateActionsBySeat[otherSeat] = append(window.CandidateActionsBySeat[otherSeat], domain.ActionPong)
@@ -95,6 +103,9 @@ func (e *Engine) ApplyAnKong(round *domain.RoundState, seatIndex int, tile domai
 	if round.CurrentTurnSeatIndex != seatIndex {
 		return fmt.Errorf("not your turn")
 	}
+	if round.IsHongzhong() && tile == HongzhongTile {
+		return fmt.Errorf("illegal action")
+	}
 	if !rules.CanAnKong(round.Hands[seatIndex], tile) {
 		return fmt.Errorf("illegal action")
 	}
@@ -127,6 +138,9 @@ func (e *Engine) ApplyBuKong(round *domain.RoundState, seatIndex int, tile domai
 	}
 	if round.CurrentTurnSeatIndex != seatIndex {
 		return fmt.Errorf("not your turn")
+	}
+	if round.IsHongzhong() && tile == HongzhongTile {
+		return fmt.Errorf("illegal action")
 	}
 	if !rules.CanBuKong(round.Hands[seatIndex], round.Hands[seatIndex].Melds, tile) {
 		return fmt.Errorf("illegal action")
@@ -163,22 +177,24 @@ func (e *Engine) ApplyBuKong(round *domain.RoundState, seatIndex int, tile domai
 	round.Hands[seatIndex].Melds = melds
 	awardKongScore(round, seatIndex, 1)
 
-	candidates := map[int][]domain.ActionType{}
-	for _, otherSeat := range otherActiveSeats(round, seatIndex) {
-		if canQiangBuGangHu(round.Hands[otherSeat], tile) {
-			candidates[otherSeat] = append(candidates[otherSeat], domain.ActionHu)
+	if !round.IsHongzhong() {
+		candidates := map[int][]domain.ActionType{}
+		for _, otherSeat := range otherActiveSeats(round, seatIndex) {
+			if canQiangBuGangHu(round.Hands[otherSeat], tile) {
+				candidates[otherSeat] = append(candidates[otherSeat], domain.ActionHu)
+			}
 		}
-	}
-	if len(candidates) > 0 {
-		round.ReactionWindow = &domain.ReactionWindow{
-			WindowID:               "rw-bu-kong",
-			SourceSeatIndex:        seatIndex,
-			Tile:                   tile,
-			CandidateActionsBySeat: candidates,
-			ResponsesBySeat:        map[int]domain.ActionType{},
+		if len(candidates) > 0 {
+			round.ReactionWindow = &domain.ReactionWindow{
+				WindowID:               "rw-bu-kong",
+				SourceSeatIndex:        seatIndex,
+				Tile:                   tile,
+				CandidateActionsBySeat: candidates,
+				ResponsesBySeat:        map[int]domain.ActionType{},
+			}
+			round.Phase = domain.RoundPhaseResponding
+			return nil
 		}
-		round.Phase = domain.RoundPhaseResponding
-		return nil
 	}
 
 	drawSupplementTile(round, seatIndex)
@@ -194,30 +210,42 @@ func (e *Engine) ApplySelfDrawHu(round *domain.RoundState, seatIndex int) error 
 	if round.CurrentTurnSeatIndex != seatIndex {
 		return fmt.Errorf("not your turn")
 	}
-	if !CanHu(round.Hands[seatIndex], round.LatestDraw, true) {
+	winningTile := round.LatestDraw
+	if winningTile == "" {
+		winningTile = round.Hands[seatIndex].LatestDraw
+	}
+	if winningTile == "" && len(round.Hands[seatIndex].ConcealedTiles) > 0 {
+		winningTile = round.Hands[seatIndex].ConcealedTiles[len(round.Hands[seatIndex].ConcealedTiles)-1]
+	}
+	if !CanHuWithRuleSet(round.EffectiveRuleSet(), round.Hands[seatIndex], winningTile, true) {
 		return fmt.Errorf("illegal action")
 	}
 
-	multiplier := 1
-	multiplierReason := "normal"
-	if isGangShangHua(round, seatIndex) {
-		multiplier = 2
-		multiplierReason = "gang_shang_hua"
-	}
-	multiplier, multiplierReason = resolveAppliedMultiplier(round, []int{seatIndex}, round.LatestDraw, true, multiplier, multiplierReason)
+	var result *domain.RoundResult
+	if round.IsHongzhong() {
+		result = buildHongzhongHuResult(round, seatIndex, winningTile)
+	} else {
+		multiplier := 1
+		multiplierReason := "normal"
+		if isGangShangHua(round, seatIndex) {
+			multiplier = 2
+			multiplierReason = "gang_shang_hua"
+		}
+		multiplier, multiplierReason = resolveAppliedMultiplier(round, []int{seatIndex}, winningTile, true, multiplier, multiplierReason)
 
-	result := buildHuResult(huSettlementInput{
-		winners:          []int{seatIndex},
-		sourceSeat:       seatIndex,
-		activeSeats:      round.GetActiveSeatIndices(),
-		winType:          "self_draw_hu",
-		paymentType:      "zimo",
-		winningTile:      round.LatestDraw,
-		bonusTile:        round.LatestDraw,
-		bonusFromWall:    true,
-		multiplier:       multiplier,
-		multiplierReason: multiplierReason,
-	})
+		result = buildHuResult(huSettlementInput{
+			winners:          []int{seatIndex},
+			sourceSeat:       seatIndex,
+			activeSeats:      round.GetActiveSeatIndices(),
+			winType:          "self_draw_hu",
+			paymentType:      "zimo",
+			winningTile:      winningTile,
+			bonusTile:        winningTile,
+			bonusFromWall:    true,
+			multiplier:       multiplier,
+			multiplierReason: multiplierReason,
+		})
+	}
 	result.GangScoreDeltas = cloneDeltas(round.PendingGangScoreDeltas)
 	result.FollowDealerScoreDeltas = cloneDeltas(round.PendingFollowDealerScoreDeltas)
 	result.ScoreDeltas = mergeDeltas(result.HuScoreDeltas, result.GangScoreDeltas, result.FollowDealerScoreDeltas)
