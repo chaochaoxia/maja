@@ -179,10 +179,7 @@ func buildSelfActions(round *domain.RoundState, seatIndex int) []TableAction {
 	seenKongTiles := map[domain.Tile]struct{}{}
 	for _, tile := range round.Hands[seatIndex].ConcealedTiles {
 		tileCode := domain.Tile(tile)
-		if round.IsHongzhong() && tileCode == appengine.HongzhongTile {
-			continue
-		}
-		if !round.ActingPromptPassed {
+		if !round.ActingPromptPassed && !(round.IsHongzhong() && tileCode == appengine.HongzhongTile) {
 			if _, ok := seenKongTiles[tileCode]; !ok {
 				if rules.CanAnKong(round.Hands[seatIndex], tileCode) {
 					actions = append(actions, TableAction{Type: string(domain.ActionAnKong), Label: actionLabel(domain.ActionAnKong), Tile: string(tileCode)})

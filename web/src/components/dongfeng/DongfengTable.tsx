@@ -120,6 +120,12 @@ export function DongfengTable({
   const hasAnyTenpai = waiting.length > 0 || discardWaitEntries.length > 0
   const [hintOpen, setHintOpen] = useState(hintInitiallyOpen && waiting.length > 0)
   const [raisedTile, setRaisedTile] = useState<string | null>(null)
+  const [pendingWildDiscard, setPendingWildDiscard] = useState<{
+    source: 'hand' | 'draw'
+    index: number
+    tile: string
+    element: HTMLElement
+  } | null>(null)
   const prevWaitingLenRef = useRef(waiting.length)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
@@ -151,6 +157,21 @@ export function DongfengTable({
       setRaisedTile(null)
     }
   }, [discardWaits, raisedTile])
+
+  useEffect(() => {
+    if (!model.self.currentTurn) {
+      setPendingWildDiscard(null)
+    }
+  }, [model.self.currentTurn])
+
+  const handleSelfTile = (source: 'hand' | 'draw', index: number, element: HTMLElement) => {
+    const clickedTile = source === 'draw' ? model.self.draw?.tile : model.self.hand[index]?.tile
+    if (wildcardTile && clickedTile === wildcardTile) {
+      setPendingWildDiscard({ source, index, tile: clickedTile, element })
+      return
+    }
+    onSelfTile?.(source, index, element)
+  }
 
   useEffect(() => {
     const nextEvent = banner?.eventText
@@ -225,7 +246,7 @@ export function DongfengTable({
             wildcardTile={wildcardTile}
             tenpaiTiles={tenpaiTiles}
             onRaiseTile={setRaisedTile}
-            onTile={onSelfTile}
+            onTile={handleSelfTile}
           />
           {shownActions.length > 0 ? (
             <div className="df-actions">
@@ -409,6 +430,41 @@ export function DongfengTable({
           onSend={(text, quick) => onSendChat?.(text, quick)}
         />
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        {pendingWildDiscard ? (
+          <div
+            className="df-modal-backdrop"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="确认打出红中"
+            onClick={() => setPendingWildDiscard(null)}
+          >
+            <div className="df-modal-panel df-wild-confirm-panel" onClick={(event) => event.stopPropagation()}>
+              <div className="df-wild-confirm-head">
+                <Face tile={pendingWildDiscard.tile} variant="mini" />
+                <div>
+                  <h3>确认打出百变牌「红中」？</h3>
+                  <p>红中为万能百变牌，打出后不可撤销（他家不可碰杠）。确认要打出红中冲击无红中翻倍吗？</p>
+                </div>
+              </div>
+              <div className="df-modal-actions">
+                <button
+                  type="button"
+                  className="df-btn df-btn-danger"
+                  onClick={() => {
+                    const target = pendingWildDiscard
+                    setPendingWildDiscard(null)
+                    onSelfTile?.(target.source, target.index, target.element)
+                  }}
+                >
+                  确认打出红中
+                </button>
+                <button type="button" className="df-btn df-btn-ghost" onClick={() => setPendingWildDiscard(null)}>
+                  取消保留
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </main>
   )

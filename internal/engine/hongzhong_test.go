@@ -107,25 +107,37 @@ func TestHongzhongCanHuWildcardCases(t *testing.T) {
 	}
 }
 
-func TestHongzhongForbidsDiscardAndKongOfHongzhong(t *testing.T) {
+func TestHongzhongAllowsDiscardWithoutPongOrKongAndForbidsSelfKong(t *testing.T) {
 	eng := New()
 	round := domain.NewRound(1, 0)
 	round.RuleSet = domain.RuleSetHongzhong
 	round.Phase = domain.RoundPhaseActing
 	round.CurrentTurnSeatIndex = 0
+	round.Wall = []domain.Tile{"9T", "8T"}
+	round.RemainingTileCount = len(round.Wall)
 	round.Hands[0] = domain.HandState{
 		ConcealedTiles: []domain.Tile{"中", "中", "中", "中", "1W", "2W", "3W", "4T", "5T", "6T", "7B", "8B", "9B", "2B"},
 		Melds:          [][]domain.Tile{{"中", "中", "中"}},
 	}
-
-	if err := eng.ApplyDiscard(round, 0, HongzhongTile); err == nil {
-		t.Fatal("expected error when discarding hongzhong")
+	// Opponent holds 3 hongzhong — still must NOT be able to Pong or MingKong a discarded hongzhong.
+	round.Hands[1] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"中", "中", "中", "1W", "2W", "3W", "4T", "5T", "6T", "7B", "8B", "9B", "5B"},
 	}
+
 	if err := eng.ApplyAnKong(round, 0, HongzhongTile); err == nil {
 		t.Fatal("expected error when an-konging hongzhong")
 	}
 	if err := eng.ApplyBuKong(round, 0, HongzhongTile); err == nil {
 		t.Fatal("expected error when bu-konging hongzhong")
+	}
+	if err := eng.ApplyDiscard(round, 0, HongzhongTile); err != nil {
+		t.Fatalf("expected discarding hongzhong to succeed, got %v", err)
+	}
+	if round.ReactionWindow != nil {
+		t.Fatalf("expected no pong/ming_kong reaction window for discarded hongzhong, got %+v", round.ReactionWindow)
+	}
+	if round.LatestDiscard != HongzhongTile {
+		t.Fatalf("expected latest discard to be hongzhong, got %q", round.LatestDiscard)
 	}
 }
 
@@ -325,11 +337,13 @@ func TestHongzhongListDiscardWaitsOnActingTurn(t *testing.T) {
 	if len(discardWaits) == 0 {
 		t.Fatal("expected non-empty discardWaits on 14-tile acting turn")
 	}
-	if _, hasWild := discardWaits[HongzhongTile]; hasWild {
-		t.Fatalf("expected hongzhong never to appear as a discardable tenpai tile, got %+v", discardWaits)
-	}
 	waitsAfter9T := discardWaits["9T"]
 	if len(waitsAfter9T) != 1 || waitsAfter9T[0].Tile != AnyWaitTile {
 		t.Fatalf("expected discarding 9T to wait on 任意, got %+v", waitsAfter9T)
+	}
+	// Discarding hongzhong leaves 9T single wait (2x hard zimo).
+	waitsAfterWild := discardWaits[HongzhongTile]
+	if len(waitsAfterWild) != 2 {
+		t.Fatalf("expected discarding hongzhong to wait on 9T (2x) and 中 (1x), got %+v", waitsAfterWild)
 	}
 }

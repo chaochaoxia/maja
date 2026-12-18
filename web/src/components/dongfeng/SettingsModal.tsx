@@ -99,7 +99,7 @@ export function SettingsModal({ open, onClose }: Props) {
             </div>
             <div className="df-rule-row">
               <strong>红中百变（112 张 · 仅自摸）</strong>
-              <p>去除东南西北发白，保留万/条/筒 + 4 张红中。红中为万能百变牌且完全禁止打出/碰杠；轮到出牌时手握 4 张红中可直接胡牌；关闭首轮跟张。</p>
+              <p>去除东南西北发白，保留万/条/筒 + 4 张红中。红中为万能百变牌，不可被碰/杠，打出红中时需二次确认；轮到出牌时手握 4 张红中可直接胡牌；关闭首轮跟张。</p>
             </div>
             <div className="df-rule-row">
               <strong>红中百变 · 扎鸟 8 码与倍数</strong>

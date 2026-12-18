@@ -14,9 +14,6 @@ func (e *Engine) ApplyDiscard(round *domain.RoundState, seatIndex int, tile doma
 	if round.CurrentTurnSeatIndex != seatIndex {
 		return fmt.Errorf("not your turn")
 	}
-	if round.IsHongzhong() && tile == HongzhongTile {
-		return fmt.Errorf("illegal action")
-	}
 
 	concealed := round.Hands[seatIndex].ConcealedTiles
 	remaining := make([]domain.Tile, 0, len(concealed))

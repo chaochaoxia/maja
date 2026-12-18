@@ -264,9 +264,6 @@ func ListDiscardWaits(round *domain.RoundState, seatIndex int) map[domain.Tile][
 			continue
 		}
 		seen[tile] = struct{}{}
-		if round.IsHongzhong() && tile == HongzhongTile {
-			continue
-		}
 
 		nextConcealed := make([]domain.Tile, 0, len(hand.ConcealedTiles)-1)
 		nextConcealed = append(nextConcealed, hand.ConcealedTiles[:idx]...)

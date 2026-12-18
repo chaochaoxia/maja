@@ -39,6 +39,7 @@ func TestBuildTableSnapshotHongzhongWildcardActionsAndBirds(t *testing.T) {
 
 	hasHu := false
 	hasPass := false
+	hasWildDiscard := false
 	for _, act := range snap.SelfActions {
 		if act.Type == string(domain.ActionHu) {
 			hasHu = true
@@ -46,12 +47,15 @@ func TestBuildTableSnapshotHongzhongWildcardActionsAndBirds(t *testing.T) {
 		if act.Type == string(domain.ActionPass) {
 			hasPass = true
 		}
-		if (act.Type == string(domain.ActionDiscard) || act.Type == string(domain.ActionAnKong)) && act.Tile == "中" {
-			t.Fatalf("expected hongzhong to be excluded from discard/an_kong actions, got %+v", act)
+		if act.Type == string(domain.ActionDiscard) && act.Tile == "中" {
+			hasWildDiscard = true
+		}
+		if (act.Type == string(domain.ActionAnKong) || act.Type == string(domain.ActionBuKong)) && act.Tile == "中" {
+			t.Fatalf("expected hongzhong to be excluded from an_kong/bu_kong actions, got %+v", act)
 		}
 	}
-	if !hasHu || !hasPass {
-		t.Fatalf("expected both Hu and Pass actions when holding 4 hongzhong, got %+v", snap.SelfActions)
+	if !hasHu || !hasPass || !hasWildDiscard {
+		t.Fatalf("expected Hu, Pass, and Discard(中) actions when holding 4 hongzhong, got %+v", snap.SelfActions)
 	}
 
 	// After player clicks 过 during acting phase, Hu and Pass disappear while Discard stays available.

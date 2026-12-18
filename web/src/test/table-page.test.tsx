@@ -1504,7 +1504,7 @@ describe('TablePage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('碰什么碰！')
   })
 
-  it('locks hongzhong wildcard tile, displays 任意 wait, and renders 8 bird tiles in settlement', () => {
+  it('requires secondary confirmation before discarding hongzhong, displays 任意 wait, and renders 8 bird tiles in settlement', () => {
     render(
       <MemoryRouter initialEntries={['/room/888666/table']}>
         <TablePage
@@ -1529,7 +1529,10 @@ describe('TablePage', () => {
             selfMelds: [],
             handTiles: ['1万', '2万', '3万', '中', '4条', '5条', '6条', '7筒', '8筒', '9筒', '2筒', '2筒', '2筒', '5万'],
             latestDraw: '5万',
-            selfActions: [{ type: 'discard', label: '出牌', tile: '5W' }],
+            selfActions: [
+              { type: 'discard', label: '出牌', tile: '中' },
+              { type: 'discard', label: '出牌', tile: '5W' },
+            ],
             waits: [{ tile: '任意', multiplier: 1, reason: '任意', remaining: 40 }],
             centerDiscards: { top: [], left: [], right: [], bottom: [] },
             countdown: 20,
@@ -1552,8 +1555,16 @@ describe('TablePage', () => {
 
     expect(screen.getAllByText('红中百变').length).toBeGreaterThan(0)
     const wildButton = screen.getByRole('button', { name: '中' })
-    expect(wildButton).toHaveAttribute('aria-disabled', 'true')
+    expect(wildButton).not.toHaveAttribute('aria-disabled')
     expect(wildButton).toHaveTextContent('赖')
+
+    // First tap raises, second tap opens secondary confirmation dialog instead of discarding directly.
+    fireEvent.click(wildButton)
+    expect(screen.queryByRole('alertdialog', { name: '确认打出红中' })).not.toBeInTheDocument()
+    fireEvent.click(wildButton)
+    expect(screen.getByRole('alertdialog', { name: '确认打出红中' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '取消保留' }))
+    expect(screen.queryByRole('alertdialog', { name: '确认打出红中' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '听牌提示' }))
     expect(screen.getByText('任意')).toBeInTheDocument()

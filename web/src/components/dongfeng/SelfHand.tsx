@@ -34,12 +34,9 @@ export function SelfHand({
     }
   }, [acting, onRaiseTile])
 
-  const isLockedWildcard = (tile: string) => Boolean(wildcardTile && tile === wildcardTile)
+  const isWildcard = (tile: string) => Boolean(wildcardTile && tile === wildcardTile)
 
   const press = (source: 'hand' | 'draw', index: number, id: string, tile: string, element: HTMLElement) => {
-    if (isLockedWildcard(tile)) {
-      return
-    }
     if (raisedId === id) {
       onRaiseTile?.(null)
       onTile?.(source, index, element)
@@ -68,8 +65,8 @@ export function SelfHand({
 
         <div className="df-hand">
           {hand.map((card, index) => {
-            const wild = isLockedWildcard(card.tile)
-            const canTenpai = acting && !wild && Boolean(tenpaiTiles?.has(card.tile))
+            const wild = isWildcard(card.tile)
+            const canTenpai = acting && Boolean(tenpaiTiles?.has(card.tile))
             return (
               <button
                 key={card.id}
@@ -77,14 +74,13 @@ export function SelfHand({
                 className={[
                   'df-tile',
                   raisedId === card.id ? 'is-raised' : '',
-                  wild ? 'is-wildcard is-locked' : '',
+                  wild ? 'is-wildcard' : '',
                   canTenpai ? 'is-tenpai-discard' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
                 aria-label={card.tile}
-                aria-disabled={wild || undefined}
-                title={wild ? '红中为百变牌，不可打出' : undefined}
+                title={wild ? '红中为百变牌，打出需二次确认' : undefined}
                 onClick={(event) => press('hand', index, card.id, card.tile, event.currentTarget)}
               >
                 <Face tile={card.tile} variant="stand" />
@@ -99,7 +95,7 @@ export function SelfHand({
                   </span>
                 ) : null}
                 {card.lack ? <span className="df-lack">条</span> : null}
-                {acting && !wild && raisedId === card.id ? (
+                {acting && raisedId === card.id ? (
                   <span className="df-tile-confirm" aria-hidden="true">
                     打出
                   </span>
@@ -109,8 +105,8 @@ export function SelfHand({
           })}
           {draw ? (
             (() => {
-              const wild = isLockedWildcard(draw.tile)
-              const canTenpai = acting && !wild && Boolean(tenpaiTiles?.has(draw.tile))
+              const wild = isWildcard(draw.tile)
+              const canTenpai = acting && Boolean(tenpaiTiles?.has(draw.tile))
               return (
                 <button
                   type="button"
@@ -120,14 +116,13 @@ export function SelfHand({
                     'latest-draw',
                     dealing ? 'is-dealing' : '',
                     raisedId === draw.id ? 'is-raised' : '',
-                    wild ? 'is-wildcard is-locked' : '',
+                    wild ? 'is-wildcard' : '',
                     canTenpai ? 'is-tenpai-discard' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
                   aria-label={draw.tile}
-                  aria-disabled={wild || undefined}
-                  title={wild ? '红中为百变牌，不可打出' : undefined}
+                  title={wild ? '红中为百变牌，打出需二次确认' : undefined}
                   onClick={(event) => press('draw', 0, draw.id, draw.tile, event.currentTarget)}
                 >
                   <Face tile={draw.tile} variant="stand" />
@@ -141,7 +136,7 @@ export function SelfHand({
                       听
                     </span>
                   ) : null}
-                  {acting && !wild && raisedId === draw.id ? (
+                  {acting && raisedId === draw.id ? (
                     <span className="df-tile-confirm" aria-hidden="true">
                       打出
                     </span>
