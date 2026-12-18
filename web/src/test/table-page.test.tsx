@@ -414,7 +414,7 @@ describe('TablePage', () => {
       socket.onmessage?.(new MessageEvent('message', { data: JSON.stringify(snapshot(['1万', '3万'], '3万', ['2万'])) }))
     })
 
-    expect(document.querySelector('.df-flyer')).toHaveAttribute('src', '/mahjong-default/2m.png')
+    expect(document.querySelector('.df-flyer')).toHaveAttribute('src', '/mahjong-svg/2m.svg')
     expect(document.querySelector('.df-draw')).toHaveClass('is-dealing')
     expect(document.querySelector('.df-discards-bottom img')).not.toBeInTheDocument()
   })
@@ -624,7 +624,7 @@ describe('TablePage', () => {
 
   it('maps red dragon to the red dragon asset', () => {
     render(<MahjongTile tile="中" />)
-    expect(screen.getByAltText('中')).toHaveAttribute('src', '/mahjong-default/7z.png')
+    expect(screen.getByAltText('中')).toHaveAttribute('src', '/mahjong-svg/7z.svg')
   })
 
   it('counts down locally from deadlineAt between websocket snapshots', async () => {
