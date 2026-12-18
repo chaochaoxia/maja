@@ -11,13 +11,24 @@ type Props = {
   slotRef?: RefObject<HTMLDivElement>
   flow?: DiscardFlow
   holdLast?: boolean
+  highlightLast?: boolean
 }
 
-export function DiscardArea({ tiles, columns, rows, className, slotRef, flow = 'down', holdLast = false }: Props) {
+export function DiscardArea({
+  tiles,
+  columns,
+  rows,
+  className,
+  slotRef,
+  flow = 'down',
+  holdLast = false,
+  highlightLast = false,
+}: Props) {
   const count = columns * rows
   const sideways = flow === 'turn-left' || flow === 'turn-right'
   const tileWidth = sideways ? 'var(--df-dh)' : 'var(--df-dw)'
   const tileHeight = sideways ? 'var(--df-dw)' : 'var(--df-dh)'
+
   const placeFor = (index: number) => {
     if (flow === 'up-left') {
       return {
@@ -36,6 +47,8 @@ export function DiscardArea({ tiles, columns, rows, className, slotRef, flow = '
     return undefined
   }
 
+  const lastIndex = holdLast ? tiles.length - 2 : tiles.length - 1
+
   return (
     <div
       className={className}
@@ -48,9 +61,15 @@ export function DiscardArea({ tiles, columns, rows, className, slotRef, flow = '
         const tile = holdLast && index === tiles.length - 1 ? undefined : tiles[index]
         const place = placeFor(index)
         if (tile) {
+          const isLatest = highlightLast && index === lastIndex
           return (
-            <span key={`${className}-${tile}-${index}`} className="df-discard-tile" style={place}>
-              <Face tile={tile} />
+            <span
+              key={`${className}-${tile}-${index}`}
+              className={isLatest ? 'df-discard-tile is-latest-discard' : 'df-discard-tile'}
+              style={place}
+            >
+              <Face tile={tile} variant="flat" />
+              {isLatest ? <i className="df-discard-beacon" aria-hidden="true" /> : null}
             </span>
           )
         }

@@ -1,9 +1,13 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Check, Copy, MessageSquareText, Palette, RotateCcw, Sparkles, Wifi, WifiOff } from 'lucide-react'
 import '../../styles/dongfeng.css'
+import { avatarImageSrc } from './avatars'
+import { ChatPanel } from './ChatPanel'
 import { SelfHand } from './SelfHand'
-import { TableCloth } from './TableCloth'
+import { SettingsModal } from './SettingsModal'
+import { TableCloth, type ChatBubbleMap } from './TableCloth'
 import { Face, tileImage } from './tiles'
-import type { TileWait } from '../../types/protocol'
+import type { TableChatMessage, TileWait } from '../../types/protocol'
 import type { DongfengTableModel } from './types'
 
 export type LiveAction = {
@@ -52,6 +56,9 @@ type Props = {
   holdLastDiscard?: boolean
   waits?: TileWait[]
   hintInitiallyOpen?: boolean
+  chatBubbles?: ChatBubbleMap
+  chatMessages?: TableChatMessage[]
+  onSendChat?: (text: string, quick?: boolean) => void
 }
 
 const previewActions: LiveAction[] = [
@@ -60,6 +67,25 @@ const previewActions: LiveAction[] = [
   { label: '胡', tone: 'hu' },
   { label: '过', tone: 'pass' },
 ]
+
+function detectCallStamp(eventText?: string): { text: string; tone: 'hu' | 'gang' | 'peng' } | null {
+  if (!eventText) {
+    return null
+  }
+  if (eventText.includes('自摸')) {
+    return { text: '自摸', tone: 'hu' }
+  }
+  if (eventText.includes('点炮') || eventText.includes('胡')) {
+    return { text: '胡', tone: 'hu' }
+  }
+  if (eventText.includes('杠')) {
+    return { text: '杠', tone: 'gang' }
+  }
+  if (eventText.includes('碰')) {
+    return { text: '碰', tone: 'peng' }
+  }
+  return null
+}
 
 export function DongfengTable({
   model,
@@ -79,50 +105,141 @@ export function DongfengTable({
   holdLastDiscard = false,
   waits,
   hintInitiallyOpen = false,
+  chatBubbles,
+  chatMessages = [],
+  onSendChat,
 }: Props) {
   const waiting = waits ?? []
   const [hintOpen, setHintOpen] = useState(hintInitiallyOpen && waiting.length > 0)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const seenChatCountRef = useRef(chatMessages.length)
+  const [copiedRoom, setCopiedRoom] = useState(false)
+  const [stamp, setStamp] = useState<{ text: string; tone: 'hu' | 'gang' | 'peng'; key: number } | null>(null)
+  const lastEventRef = useRef<string | undefined>(banner?.eventText)
+
+  useEffect(() => {
+    if (chatOpen) {
+      seenChatCountRef.current = chatMessages.length
+      setUnreadCount(0)
+    } else if (chatMessages.length > seenChatCountRef.current) {
+      setUnreadCount(chatMessages.length - seenChatCountRef.current)
+    }
+  }, [chatMessages.length, chatOpen])
+
   useEffect(() => {
     if (waiting.length === 0) {
       setHintOpen(false)
     }
   }, [waiting.length])
+
+  useEffect(() => {
+    const nextEvent = banner?.eventText
+    if (nextEvent && nextEvent !== lastEventRef.current) {
+      const detected = detectCallStamp(nextEvent)
+      if (detected) {
+        const key = Date.now()
+        setStamp({ ...detected, key })
+        const timer = window.setTimeout(() => {
+          setStamp((current) => (current?.key === key ? null : current))
+        }, 950)
+        lastEventRef.current = nextEvent
+        return () => window.clearTimeout(timer)
+      }
+    }
+    lastEventRef.current = nextEvent
+  }, [banner?.eventText])
+
   const shownActions = actions ?? previewActions
+  const selfInitial = (selfName ?? '你').trim().charAt(0).toUpperCase()
+  const selfAvatarSrc = avatarImageSrc(model.selfAvatar)
+  const numericSelfScore = Number(model.selfScore)
+  const selfNegative = !Number.isNaN(numericSelfScore) && numericSelfScore < 0
+  const isOffline = banner?.networkStatus.includes('中断') ?? false
+  const rawRoomCode = useMemo(() => banner?.roomLabel.replace(/\D/g, '') ?? '', [banner?.roomLabel])
+
+  const handleCopyRoom = async () => {
+    if (!rawRoomCode) {
+      return
+    }
+    try {
+      await navigator.clipboard?.writeText(rawRoomCode)
+      setCopiedRoom(true)
+      window.setTimeout(() => setCopiedRoom(false), 1600)
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
   return (
-    <main className="df-stage">
+    <main className="df-stage df-stage-table">
       <div className="df-phone" ref={phoneRef}>
         {banner ? (
           <header className="df-top df-live-head">
-            <span>{banner.roomLabel}</span>
-            <span>{banner.roundLabel}</span>
-            <span>{banner.networkStatus}</span>
-            <span>{banner.phaseText}</span>
-            <span>{banner.remainingLabel}</span>
-            {banner.countdownLabel ? <span>{banner.countdownLabel}</span> : null}
-            {banner.eventText ? <span className="df-live-event">{banner.eventText}</span> : null}
+            <div className="df-hud-left">
+              <span className="df-hud-pill df-hud-room">{banner.roomLabel}</span>
+              <span className="df-hud-pill">{banner.roundLabel}</span>
+              <span className={`df-hud-pill df-hud-net${isOffline ? ' is-offline' : ''}`}>
+                {isOffline ? <WifiOff size={12} aria-hidden="true" /> : <Wifi size={12} aria-hidden="true" />}
+                {banner.networkStatus}
+              </span>
+            </div>
+
+            <div className="df-hud-center">
+              <span className="df-hud-phase">{banner.phaseText}</span>
+              <span className="df-hud-dot" aria-hidden="true">·</span>
+              <span className="df-hud-remaining">{banner.remainingLabel}</span>
+              {banner.countdownLabel ? <span className="df-hud-countdown">{banner.countdownLabel}</span> : null}
+              {banner.eventText ? <span className="df-live-event">{banner.eventText}</span> : null}
+            </div>
           </header>
         ) : (
-          <header className="df-top">
-            <span className="df-menu" aria-hidden="true" />
-            <time>14:12</time>
-            <button type="button" className="df-skip" onClick={onReset}>
-              跳过<span>&gt;&gt;</span>
-            </button>
+          <header className="df-top df-demo-head">
+            <div className="df-hud-left">
+              <span className="df-brand-seal df-brand-seal-sm">東</span>
+              <span className="df-hud-pill">东风厅 · 3D 牌桌演示</span>
+              <time className="df-hud-time">14:12</time>
+            </div>
           </header>
         )}
 
-        <TableCloth model={model} discardSlotRef={discardSlotRef} showNames={Boolean(banner)} holdLastDiscard={holdLastDiscard}>
-          <SelfHand melds={model.self.melds} hand={model.self.hand} draw={model.self.draw} dealing={dealing} acting={model.self.currentTurn} onTile={onSelfTile} />
+        <TableCloth
+          model={model}
+          discardSlotRef={discardSlotRef}
+          showNames={Boolean(banner)}
+          holdLastDiscard={holdLastDiscard}
+          chatBubbles={chatBubbles}
+        >
+          <SelfHand
+            melds={model.self.melds}
+            hand={model.self.hand}
+            draw={model.self.draw}
+            dealing={dealing}
+            acting={model.self.currentTurn}
+            onTile={onSelfTile}
+          />
           {shownActions.length > 0 ? (
             <div className="df-actions">
               {shownActions.map((action, index) => (
-                <button key={`${action.tone}-${action.label}-${index}`} type="button" className={`df-act ${action.tone}`} onClick={() => onAction?.(index)}>
-                  {action.label}
+                <button
+                  key={`${action.tone}-${action.label}-${index}`}
+                  type="button"
+                  className={`df-act ${action.tone}`}
+                  onClick={() => onAction?.(index)}
+                >
+                  <span>{action.label}</span>
                 </button>
               ))}
             </div>
           ) : null}
         </TableCloth>
+
+        {stamp ? (
+          <div className={`df-event-stamp tone-${stamp.tone}`} aria-hidden="true">
+            <span>{stamp.text}</span>
+          </div>
+        ) : null}
 
         {flyer ? (
           <img
@@ -134,7 +251,7 @@ export function DongfengTable({
               top: flyer.y,
               width: flyer.phase === 'go' ? flyer.tw : flyer.w,
               height: flyer.phase === 'go' ? flyer.th : flyer.h,
-              transform: flyer.phase === 'go' ? `translate(${flyer.tx - flyer.x}px, ${flyer.ty - flyer.y}px)` : 'translate(0, 0)',
+              transform: flyer.phase === 'go' ? `translate(${flyer.tx - flyer.x}px, ${flyer.ty - flyer.y}px) scale(0.92)` : 'translate(0, 0)',
             }}
             onTransitionEnd={(event) => {
               if (event.propertyName === 'transform' && flyer.phase === 'go') {
@@ -144,13 +261,68 @@ export function DongfengTable({
           />
         ) : null}
 
+        {hintOpen && waiting.length > 0 ? (
+          <section className="df-wait-hint" aria-label="听牌">
+            <div className="df-wait-hint-title">
+              <Sparkles size={13} aria-hidden="true" />
+              <p>听牌</p>
+            </div>
+            <ul>
+              {waiting.map((wait) => (
+                <li key={wait.tile}>
+                  <Face tile={wait.tile} variant="mini" />
+                  <span>
+                    <b>
+                      {wait.reason && wait.reason !== '平胡' ? `${wait.reason} ` : ''}
+                      {wait.multiplier}倍
+                    </b>
+                    <em>剩{wait.remaining}张</em>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         <footer className="df-dock">
-          <span className="df-avatar-slot">
-            <span className={model.self.currentTurn ? 'df-avatar df-avatar-self is-turn' : 'df-avatar df-avatar-self'} role="img" aria-label={selfName ?? '自己'} />
-            {model.self.currentTurn ? <em className="df-turn-flag">出牌</em> : null}
-          </span>
-          {selfName ? <span className="df-self-name">{selfName}</span> : null}
-          <span className="df-coins">{model.selfScore}</span>
+          <div className="df-dock-player">
+            {chatBubbles?.self ? (
+              <div key={chatBubbles.self.id} className="df-chat-bubble df-chat-bubble-self" role="status">
+                {chatBubbles.self.text}
+              </div>
+            ) : null}
+            <span className="df-avatar-slot">
+              <span
+                className={`${model.self.currentTurn ? 'df-avatar df-avatar-self df-avatar-tone-0 is-turn' : 'df-avatar df-avatar-self df-avatar-tone-0'}${selfAvatarSrc ? ' has-photo' : ''}`}
+                role="img"
+                aria-label={selfName ?? '自己'}
+              >
+                {selfAvatarSrc ? (
+                  <img className="df-avatar-img" src={selfAvatarSrc} alt="" draggable={false} />
+                ) : (
+                  <span className="df-avatar-glyph" aria-hidden="true">
+                    {selfInitial}
+                  </span>
+                )}
+              </span>
+              {model.selfIsDealer ? (
+                <span className="df-dealer-seal" aria-hidden="true">
+                  庄
+                </span>
+              ) : null}
+              {model.selfWind ? (
+                <span className="df-wind-pip" aria-hidden="true">
+                  {model.selfWind}
+                </span>
+              ) : null}
+              {model.self.currentTurn ? <em className="df-turn-flag">出牌</em> : null}
+            </span>
+            <div className="df-dock-meta">
+              {selfName ? <span className="df-self-name">{selfName}</span> : <span className="df-self-name">本家</span>}
+              <span className={selfNegative ? 'df-coins is-down' : 'df-coins'}>{model.selfScore}</span>
+            </div>
+          </div>
+
           <div className="df-tools">
             <button
               type="button"
@@ -160,31 +332,56 @@ export function DongfengTable({
               aria-label={waiting.length > 0 ? '听牌提示' : '未听牌'}
               onClick={() => setHintOpen((open) => !open)}
             >
-              {waiting.length > 0 ? '听' : null}
+              <Sparkles size={14} aria-hidden="true" />
+              {waiting.length > 0 ? <span>听</span> : null}
             </button>
-            <i className="chart" aria-hidden="true" />
-            <i className="check" aria-hidden="true" />
-            <i className="more" aria-hidden="true" />
+            <button
+              type="button"
+              className="df-tool-pill df-chat-trigger"
+              aria-label="打开聊天"
+              aria-expanded={chatOpen}
+              onClick={() => setChatOpen((open) => !open)}
+            >
+              <MessageSquareText size={15} aria-hidden="true" />
+              <span>聊天</span>
+              {unreadCount > 0 ? <em className="df-unread-dot" aria-hidden="true" /> : null}
+            </button>
+            <button type="button" className="df-tool-pill" aria-label="牌桌风格与规则" onClick={() => setSettingsOpen(true)}>
+              <Palette size={15} aria-hidden="true" />
+              <span>风格</span>
+            </button>
           </div>
         </footer>
-        {hintOpen && waiting.length > 0 ? (
-          <section className="df-wait-hint" aria-label="听牌">
-            <p>听牌</p>
-            <ul>
-              {waiting.map((wait) => (
-                <li key={wait.tile}>
-                  <Face tile={wait.tile} />
-                  <span>
-                    <b>{wait.reason && wait.reason !== '平胡' ? `${wait.reason} ` : ''}{wait.multiplier}倍</b>
-                    <em>剩{wait.remaining}张</em>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+
+        {/* Placed after TableCloth in DOM so hand tile button indices stay deterministic */}
+        <div className="df-top-controls">
+          {banner && rawRoomCode ? (
+            <button type="button" className="df-top-btn" onClick={() => void handleCopyRoom()} aria-label="复制房号">
+              {copiedRoom ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+              <span>{copiedRoom ? '已复制' : '复制'}</span>
+            </button>
+          ) : null}
+          {!banner && onReset ? (
+            <button type="button" className="df-top-btn df-skip" onClick={onReset}>
+              <RotateCcw size={13} aria-hidden="true" />
+              <span>重置牌局</span>
+            </button>
+          ) : null}
+          <button type="button" className="df-top-btn" onClick={() => setSettingsOpen(true)} aria-label="打开设置">
+            <Palette size={13} aria-hidden="true" />
+            <span>主题</span>
+          </button>
+        </div>
+
         {extras ? <div className="df-live-extra">{extras}</div> : null}
         {overlay}
+        <ChatPanel
+          open={chatOpen}
+          messages={chatMessages}
+          onClose={() => setChatOpen(false)}
+          onSend={(text, quick) => onSendChat?.(text, quick)}
+        />
+        <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </div>
     </main>
   )

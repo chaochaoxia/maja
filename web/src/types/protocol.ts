@@ -1,9 +1,11 @@
 export type RoomStatus = 'waiting' | 'playing' | 'finished'
 
 export type Seat = {
-  index: number
+  index?: number
+  seatIndex?: number
   playerId?: string
   nickname?: string
+  avatar?: string
   online: boolean
   owner?: boolean
 }
@@ -22,6 +24,8 @@ export type Room = {
 export type PlayerSummary = {
   seatIndex: number
   nickname: string
+  avatar?: string
+  owner?: boolean
   score: number
   online: boolean
   melds: string[][]
@@ -109,7 +113,22 @@ export type RoomDismissedEvent = {
   }
 }
 
-export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejectedEvent | RoomDismissedEvent
+export type TableChatMessage = {
+  id: string
+  roomCode: string
+  seatIndex: number
+  nickname: string
+  text: string
+  quick?: boolean
+  sentAt: string
+}
+
+export type TableChatEvent = {
+  type: 'table.chat'
+  data: TableChatMessage
+}
+
+export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejectedEvent | RoomDismissedEvent | TableChatEvent
 
 export type TableStatePayload = {
   roomCode: string

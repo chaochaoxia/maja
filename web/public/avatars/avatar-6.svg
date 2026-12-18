@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- 偷牌鼠: Absurdly chubby cheek-stuffed golden hamster on mint green -->
+  <rect width="256" height="256" fill="#5fd9a6"/>
+  <!-- Sparkles -->
+  <path d="M36 52 L42 64 L54 70 L42 76 L36 88 L30 76 L18 70 L30 64 Z" fill="#fff8c9" stroke="#1b1410" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M218 46 L222 55 L231 59 L222 63 L218 72 L214 63 L205 59 L214 55 Z" fill="#fff8c9" stroke="#1b1410" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Round ears -->
+  <circle cx="72" cy="64" r="24" fill="#e59a45" stroke="#1b1410" stroke-width="7"/>
+  <circle cx="72" cy="66" r="12" fill="#ffa8b4"/>
+  <circle cx="184" cy="64" r="24" fill="#e59a45" stroke="#1b1410" stroke-width="7"/>
+  <circle cx="184" cy="66" r="12" fill="#ffa8b4"/>
+  <!-- Absurdly inflated chubby face & mega cheeks -->
+  <path d="M46 130 C32 82 72 52 128 52 C184 52 224 82 210 130 C238 156 232 216 184 224 C162 228 148 224 128 224 C108 224 94 228 72 224 C24 216 18 156 46 130 Z" fill="#f3b25a" stroke="#1b1410" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Cream belly/lower face -->
+  <path d="M44 158 C34 198 62 220 128 220 C194 220 222 198 212 158 C184 150 156 146 128 146 C100 146 72 150 44 158 Z" fill="#fff4de"/>
+  <!-- Giant rosy stuffed cheek blushes -->
+  <ellipse cx="66" cy="176" rx="28" ry="20" fill="#ff8e99" opacity="0.65"/>
+  <ellipse cx="190" cy="176" rx="28" ry="20" fill="#ff8e99" opacity="0.65"/>
+  <!-- Innocent shiny dot eyes -->
+  <circle cx="96" cy="122" r="15" fill="#1b1410"/>
+  <circle cx="91" cy="116" r="5" fill="#fff"/>
+  <circle cx="101" cy="127" r="2.5" fill="#fff"/>
+  <circle cx="160" cy="122" r="15" fill="#1b1410"/>
+  <circle cx="155" cy="116" r="5" fill="#fff"/>
+  <circle cx="165" cy="127" r="2.5" fill="#fff"/>
+  <!-- Tiny pink nose & mischievous ":3" mouth -->
+  <ellipse cx="128" cy="144" rx="9" ry="6.5" fill="#ff6b81" stroke="#1b1410" stroke-width="4"/>
+  <path d="M110 160 Q119 170 128 160 Q137 170 146 160" fill="none" stroke="#1b1410" stroke-width="5.5" stroke-linecap="round"/>
+  <!-- Little sneaky paws pressed together -->
+  <ellipse cx="106" cy="222" rx="18" ry="14" fill="#ffc4c4" stroke="#1b1410" stroke-width="6"/>
+  <ellipse cx="150" cy="222" rx="18" ry="14" fill="#ffc4c4" stroke="#1b1410" stroke-width="6"/>
+</svg>

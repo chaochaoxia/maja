@@ -13,8 +13,13 @@ import (
 // roomService 约束 HTTP 层依赖的最小房间能力。
 type roomService interface {
 	CreateRoom(nickname string, totalRounds int) (*domain.Room, string, string, error)
+	CreateRoomWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error)
 	CreateSoloMatch(nickname string, totalRounds int) (*domain.Room, string, string, error)
+	CreateSoloMatchWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error)
 	JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error)
+	JoinRoomWithAvatar(roomCode string, nickname string, avatar string) (*domain.Room, string, string, error)
+	SelectSeatByToken(roomCode string, token string, targetSeatIndex int) (*domain.Room, error)
+	SelectAvatarByToken(roomCode string, token string, avatar string) (*domain.Room, error)
 	GetRoom(roomCode string) (*domain.Room, error)
 	GetMatchSummary(roomCode string) (domain.MatchSummary, error)
 	GetRoundLog(roomCode string, roundIndex int) (service.RoundLog, error)
@@ -33,9 +38,13 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 
-		room, playerID, token, err := deps.RoomService.CreateRoom(req.Nickname, req.TotalRounds)
+		room, playerID, token, err := deps.RoomService.CreateRoomWithAvatar(req.Nickname, req.TotalRounds, req.Avatar)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			status := http.StatusInternalServerError
+			if err.Error() == "invalid avatar" || err.Error() == "avatar already taken" {
+				status = http.StatusBadRequest
+			}
+			c.JSON(status, gin.H{"error": err.Error()})
 			return
 		}
 
@@ -53,9 +62,13 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 
-		room, playerID, token, err := deps.RoomService.CreateSoloMatch(req.Nickname, req.TotalRounds)
+		room, playerID, token, err := deps.RoomService.CreateSoloMatchWithAvatar(req.Nickname, req.TotalRounds, req.Avatar)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			status := http.StatusInternalServerError
+			if err.Error() == "invalid avatar" || err.Error() == "avatar already taken" {
+				status = http.StatusBadRequest
+			}
+			c.JSON(status, gin.H{"error": err.Error()})
 			return
 		}
 
@@ -73,7 +86,7 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 
-		room, playerID, token, err := deps.RoomService.JoinRoom(req.RoomCode, req.Nickname)
+		room, playerID, token, err := deps.RoomService.JoinRoomWithAvatar(req.RoomCode, req.Nickname, req.Avatar)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
@@ -116,6 +129,44 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 		c.JSON(http.StatusOK, log)
+	})
+
+	router.POST("/api/rooms/:roomCode/seat", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		var req selectSeatRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		room, err := deps.RoomService.SelectSeatByToken(c.Param("roomCode"), token, req.SeatIndex)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, room)
+	})
+
+	router.POST("/api/rooms/:roomCode/avatar", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		var req selectAvatarRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		room, err := deps.RoomService.SelectAvatarByToken(c.Param("roomCode"), token, req.Avatar)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, room)
 	})
 
 	router.POST("/api/rooms/:roomCode/start", func(c *gin.Context) {

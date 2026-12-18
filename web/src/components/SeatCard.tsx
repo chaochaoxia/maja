@@ -1,16 +1,90 @@
+import { Crown, UserPlus } from 'lucide-react'
+import { avatarImageSrc, avatarName } from './dongfeng/avatars'
 import type { Seat } from '../types/protocol'
 
 type Props = {
   seat: Seat
+  seatIndex?: number
+  isSelf?: boolean
+  selectable?: boolean
+  onSelect?: (seatIndex: number) => void
 }
 
-export function SeatCard({ seat }: Props) {
+const WIND_LABELS = ['东', '南', '西', '北']
+
+export function SeatCard({ seat, seatIndex, isSelf = false, selectable = false, onSelect }: Props) {
+  const index = seatIndex ?? seat.seatIndex ?? seat.index ?? 0
+  const wind = WIND_LABELS[index] ?? String(index + 1)
+  const initial = seat.nickname ? seat.nickname.trim().charAt(0).toUpperCase() : ''
+  const avatarSrc = avatarImageSrc(seat.avatar)
+  const canPickSeat = selectable && !seat.playerId && Boolean(onSelect)
+
   return (
-    <article className={`seat-card${seat.playerId ? ' occupied' : ''}${seat.owner ? ' owner' : ''}`}>
-      <span className="seat-index">座位 {seat.index + 1}</span>
-      <strong>{seat.nickname ?? '空座位'}</strong>
-      <span>{seat.online ? '在线' : seat.playerId ? '离线' : '待加入'}</span>
-      {seat.owner ? <em>房主</em> : null}
+    <article
+      className={[
+        'seat-card',
+        'df-wait-seat',
+        `df-wait-seat-${index}`,
+        seat.playerId ? 'occupied' : '',
+        seat.owner ? 'owner' : '',
+        isSelf ? 'is-self' : '',
+        canPickSeat ? 'is-selectable' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <div className="df-wait-seat-top">
+        <span className="seat-index">座位 {index + 1}</span>
+        <span className="df-wait-wind">{wind}</span>
+      </div>
+
+      <div className="df-wait-seat-body">
+        <div
+          className={
+            seat.playerId
+              ? `df-monogram df-monogram-${index}${avatarSrc ? ' has-photo' : ''}`
+              : 'df-monogram is-empty'
+          }
+          aria-hidden="true"
+        >
+          {seat.playerId ? (
+            avatarSrc ? (
+              <img src={avatarSrc} alt={avatarName(seat.avatar) ?? seat.nickname ?? ''} draggable={false} />
+            ) : (
+              initial
+            )
+          ) : (
+            <UserPlus size={18} />
+          )}
+        </div>
+        <div className="df-wait-seat-info">
+          <strong>{seat.nickname ?? '空座位'}</strong>
+          <span className={`df-seat-status ${seat.online ? 'is-online' : seat.playerId ? 'is-offline' : 'is-empty'}`}>
+            <i aria-hidden="true" />
+            {seat.online ? '在线' : seat.playerId ? '离线' : '待加入'}
+          </span>
+        </div>
+      </div>
+
+      <div className="df-wait-seat-badges">
+        {isSelf ? <span className="df-self-seat-badge">我</span> : null}
+        {seat.owner ? (
+          <em className="df-owner-badge">
+            <Crown size={11} aria-hidden="true" />
+            房主
+          </em>
+        ) : null}
+        {canPickSeat ? (
+          <button
+            type="button"
+            className="df-sit-btn"
+            aria-label={`坐到座位 ${index + 1}`}
+            onClick={() => onSelect?.(index)}
+          >
+            换到这里
+          </button>
+        ) : null}
+      </div>
     </article>
   )
 }

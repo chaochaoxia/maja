@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- 熬夜熊: Sleep-deprived panda with dizzy spiral eyes & coffee on lavender -->
+  <rect width="256" height="256" fill="#9b7ce8"/>
+  <!-- Floating Zzz -->
+  <path d="M202 44 L224 44 L204 66 L226 66" fill="none" stroke="#fff7d6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Panda ears -->
+  <circle cx="62" cy="68" r="30" fill="#1e1b24" stroke="#120f17" stroke-width="7"/>
+  <circle cx="194" cy="68" r="30" fill="#1e1b24" stroke="#120f17" stroke-width="7"/>
+  <!-- Body -->
+  <path d="M48 256 C52 204 78 190 128 190 C178 190 204 204 208 256 Z" fill="#1e1b24" stroke="#120f17" stroke-width="7"/>
+  <!-- Head -->
+  <ellipse cx="128" cy="134" rx="84" ry="74" fill="#fbfaf7" stroke="#120f17" stroke-width="8"/>
+  <!-- Massive dark panda eye patches + extra baggy under-eye circles -->
+  <ellipse cx="90" cy="128" rx="30" ry="26" transform="rotate(-14 90 128)" fill="#221e2b"/>
+  <ellipse cx="166" cy="128" rx="30" ry="26" transform="rotate(14 166 128)" fill="#221e2b"/>
+  <!-- Heavy tired eye bags -->
+  <path d="M68 156 Q90 166 112 154" fill="none" stroke="#7c6c94" stroke-width="5" stroke-linecap="round"/>
+  <path d="M144 154 Q166 166 188 156" fill="none" stroke="#7c6c94" stroke-width="5" stroke-linecap="round"/>
+  <!-- Dizzy spiral eyes -->
+  <circle cx="92" cy="126" r="15" fill="#fff"/>
+  <circle cx="164" cy="126" r="15" fill="#fff"/>
+  <path d="M92 126 m-2,0 a2,2 0 1,0 4,0 a5,5 0 1,0 -10,0 a8,8 0 1,0 16,0" fill="none" stroke="#120f17" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M164 126 m-2,0 a2,2 0 1,0 4,0 a5,5 0 1,0 -10,0 a8,8 0 1,0 16,0" fill="none" stroke="#120f17" stroke-width="3.6" stroke-linecap="round"/>
+  <!-- Nose & crooked exhausted mouth -->
+  <ellipse cx="128" cy="154" rx="12" ry="8" fill="#1e1b24"/>
+  <path d="M108 174 Q120 168 128 175 Q138 182 150 172" fill="none" stroke="#120f17" stroke-width="6" stroke-linecap="round"/>
+  <!-- Steaming coffee mug held up at bottom right -->
+  <g transform="translate(152 178)">
+    <path d="M12 -22 Q6 -32 14 -40 M28 -20 Q22 -30 30 -38" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" opacity="0.85"/>
+    <rect x="0" y="0" width="54" height="52" rx="10" fill="#ffd447" stroke="#120f17" stroke-width="6.5"/>
+    <path d="M54 12 C68 12 68 38 54 38" fill="none" stroke="#120f17" stroke-width="6.5"/>
+    <ellipse cx="27" cy="4" rx="22" ry="5" fill="#592e14"/>
+  </g>
+  <!-- Paw holding mug -->
+  <ellipse cx="148" cy="212" rx="18" ry="15" fill="#1e1b24" stroke="#120f17" stroke-width="6"/>
+</svg>

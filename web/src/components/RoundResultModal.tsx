@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Sparkles, Trophy } from 'lucide-react'
 import { sortTiles } from './dongfeng/tileOrder'
 import { Face } from './dongfeng/tiles'
 import type { RoundResult, SettlementHand } from '../types/protocol'
@@ -11,6 +12,16 @@ type Props = {
 
 function scoreText(value: number) {
   return value > 0 ? `+${value}` : String(value)
+}
+
+function scoreTone(value: number) {
+  if (value > 0) {
+    return 'is-up'
+  }
+  if (value < 0) {
+    return 'is-down'
+  }
+  return 'is-flat'
 }
 
 function scoreOf(items: Array<{ nickname: string; delta: number }> | undefined, nickname: string) {
@@ -37,7 +48,7 @@ function ScoreLedger({
   return (
     <div className="df-score-ledger">
       <div className="df-score-ledger-head">
-        <span />
+        <span>玩家</span>
         <span>杠分</span>
         <span>胡牌分</span>
         <span>本局总得分</span>
@@ -50,11 +61,11 @@ function ScoreLedger({
         const total = totalScores.find((item) => item.nickname === nickname)?.score ?? 0
         return (
           <div key={nickname} className="df-score-ledger-row">
-            <span>{nickname}</span>
-            <b className={gang < 0 ? 'is-down' : undefined}>{scoreText(gang)}</b>
-            <b className={hu < 0 ? 'is-down' : undefined}>{scoreText(hu)}</b>
-            <b className={round < 0 ? 'is-down' : undefined}>{scoreText(round)}</b>
-            <b className={total < 0 ? 'is-down' : undefined}>{scoreText(total)}</b>
+            <span className="df-ledger-name">{nickname}</span>
+            <b className={scoreTone(gang)}>{scoreText(gang)}</b>
+            <b className={scoreTone(hu)}>{scoreText(hu)}</b>
+            <b className={`df-ledger-round ${scoreTone(round)}`}>{scoreText(round)}</b>
+            <b className={scoreTone(total)}>{scoreText(total)}</b>
           </div>
         )
       })}
@@ -68,11 +79,11 @@ function SettlementHands({ hands }: { hands: SettlementHand[] }) {
       {hands.map((hand) => (
         <li key={`${hand.seatLabel}-${hand.nickname}`} className={hand.winner ? 'is-winner' : undefined}>
           <header className="df-settle-head">
-            <span>
+            <span className="df-settle-seat">
               {hand.seatLabel} {hand.nickname}
             </span>
             {hand.winner ? <em>胡</em> : null}
-            <strong>{scoreText(hand.delta)}</strong>
+            <strong className={scoreTone(hand.delta)}>{scoreText(hand.delta)}</strong>
           </header>
           <div className="df-settle-tiles">
             {hand.melds.map((group, groupIndex) => {
@@ -80,19 +91,19 @@ function SettlementHands({ hands }: { hands: SettlementHand[] }) {
               return (
                 <span key={`${groupIndex}-${tiles.join('-')}`} className="df-settle-meld">
                   {tiles.map((tile, index) => (
-                    <Face key={`${tile}-${index}`} tile={tile} />
+                    <Face key={`${tile}-${index}`} tile={tile} variant="mini" />
                   ))}
                 </span>
               )
             })}
             <span className="df-settle-concealed">
               {sortTiles(hand.concealed).map((tile, index) => (
-                <Face key={`${tile}-${index}`} tile={tile} />
+                <Face key={`${tile}-${index}`} tile={tile} variant="mini" />
               ))}
             </span>
             {hand.winningTile ? (
               <span className="df-settle-win">
-                <Face tile={hand.winningTile} />
+                <Face tile={hand.winningTile} variant="mini" />
                 <i>胡</i>
               </span>
             ) : null}
@@ -111,22 +122,47 @@ export function RoundResultModal({ result, open = false, footer }: Props) {
   const gangScores = result.gangScores ?? []
   const huScores = result.huScores ?? []
   const roundScores = result.roundScores ?? result.deltas
+  const hasMeta = Boolean(result.bonusTile || result.patternLabel || result.multiplierLabel)
 
   return (
     <section className="overlay-card result-modal">
-      <h2>本局结算</h2>
-      <p className="result-title">{result.winnerLine}</p>
-      {hands.length > 0 ? <SettlementHands hands={hands} /> : null}
-      {result.bonusTile ? (
-        <div className="df-bonus">
-          <span>翻码</span>
-          <Face tile={result.bonusTile} />
+      <div className="df-result-top">
+        <div className="df-result-banner">
+          <span className="df-result-icon" aria-hidden="true">
+            <Trophy size={18} />
+          </span>
+          <div className="df-result-titles">
+            <h2>本局结算</h2>
+            <p className="result-title">{result.winnerLine}</p>
+          </div>
         </div>
-      ) : null}
-      {result.patternLabel ? <p>牌型：{result.patternLabel}</p> : null}
-      {result.multiplierLabel ? <p>倍数：{result.multiplierLabel}</p> : null}
-      <ScoreLedger gangScores={gangScores} huScores={huScores} roundScores={roundScores} totalScores={result.totalScores} />
-      {footer}
+
+        {hasMeta ? (
+          <div className="df-result-meta-bar">
+            {result.bonusTile ? (
+              <div className="df-bonus">
+                <span>翻码</span>
+                <Face tile={result.bonusTile} variant="mini" />
+              </div>
+            ) : null}
+            {result.patternLabel ? (
+              <p className="df-meta-chip">
+                <Sparkles size={12} aria-hidden="true" />
+                牌型：{result.patternLabel}
+              </p>
+            ) : null}
+            {result.multiplierLabel ? <p className="df-meta-chip is-gold">倍数：{result.multiplierLabel}</p> : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="df-settle-grid">
+        {hands.length > 0 ? <SettlementHands hands={hands} /> : null}
+        <div className="df-settle-side">
+          <ScoreLedger gangScores={gangScores} huScores={huScores} roundScores={roundScores} totalScores={result.totalScores} />
+          {footer ? <div className="df-sheet-footer">{footer}</div> : null}
+        </div>
+      </div>
     </section>
   )
 }

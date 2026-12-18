@@ -2,15 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { clearSession, readSession } from '../app/session-context'
 import { DongfengTable, type LiveAction, type TileFlyer } from '../components/dongfeng/DongfengTable'
+import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
 import { toDongfengTable } from '../components/dongfeng/fromTableState'
 import { planTableMotion } from '../components/dongfeng/tableMotion'
 import { sortDisplayTiles } from '../components/dongfeng/tileOrder'
+import type { SeatDirection } from '../components/dongfeng/types'
 import { MatchSummaryPage } from '../components/MatchSummaryPage'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
 import { startNextRound } from '../lib/api'
 import { connectRoomSocket } from '../lib/ws'
-import type { ActionType, TableAction, TableEvent, TableState, TableStatePayload } from '../types/protocol'
+import type { ActionType, TableAction, TableChatMessage, TableEvent, TableState, TableStatePayload } from '../types/protocol'
 
 function resolveCountdown(state: TableState | null): number {
   if (!state?.deadlineAt) {
@@ -185,8 +187,12 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const riverSlotRef = useRef<HTMLDivElement>(null)
   const clickedTileRef = useRef<HTMLElement | null>(null)
   const motionTimerRef = useRef<number | null>(null)
+  const bubbleTimersRef = useRef<Partial<Record<SeatDirection, number>>>({})
+  const selfSeatRef = useRef(state?.selfPlayer.seatIndex ?? 0)
   const mountedRef = useRef(true)
   const [tableState, setTableState] = useState<TableState | null>(state ?? null)
+  const [chatMessages, setChatMessages] = useState<TableChatMessage[]>([])
+  const [chatBubbles, setChatBubbles] = useState<ChatBubbleMap>({})
   const [flyer, setFlyer] = useState<TileFlyer | null>(null)
   const [dealing, setDealing] = useState(false)
   const [holdLastDiscard, setHoldLastDiscard] = useState(false)
@@ -202,8 +208,40 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       if (motionTimerRef.current !== null) {
         window.clearTimeout(motionTimerRef.current)
       }
+      for (const timer of Object.values(bubbleTimersRef.current)) {
+        if (timer !== undefined) {
+          window.clearTimeout(timer)
+        }
+      }
     }
   }, [])
+
+  const pushChatMessage = (msg: TableChatMessage) => {
+    setChatMessages((prev) => [...prev.slice(-29), msg])
+    const distance = (msg.seatIndex - selfSeatRef.current + 4) % 4
+    const direction: SeatDirection = distance === 0 ? 'self' : distance === 1 ? 'right' : distance === 2 ? 'top' : 'left'
+    setChatBubbles((prev) => ({
+      ...prev,
+      [direction]: { id: msg.id, text: msg.text, nickname: msg.nickname },
+    }))
+    const existingTimer = bubbleTimersRef.current[direction]
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer)
+    }
+    bubbleTimersRef.current[direction] = window.setTimeout(() => {
+      if (!mountedRef.current) {
+        return
+      }
+      setChatBubbles((prev) => {
+        if (prev[direction]?.id !== msg.id) {
+          return prev
+        }
+        const next = { ...prev }
+        delete next[direction]
+        return next
+      })
+    }, 4500)
+  }
 
   useEffect(() => {
     if (state) {
@@ -316,6 +354,10 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           setActionError(payload.data.message)
           return
         }
+        if (payload.type === 'table.chat') {
+          pushChatMessage(payload.data)
+          return
+        }
         if (payload.type === 'room.dismissed') {
           navigate('/')
         }
@@ -372,6 +414,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   }, [navigate, roomCode, state, tableState?.matchSummary])
 
   const currentState = state ?? tableState ?? mockTableState
+  selfSeatRef.current = currentState.selfPlayer.seatIndex
   const discardActionList = useMemo(
     () => (currentState.selfActions ?? []).filter((action) => action.type === 'discard'),
     [currentState.selfActions],
@@ -395,15 +438,35 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
     () => resolveIndexedDiscardActions(displayHandTiles, discardActionList),
     [displayHandTiles, discardActionList],
   )
-  const isOwner = currentState.selfPlayer.seatIndex === 0
+  const isOwner = currentState.selfPlayer.owner ?? currentState.selfPlayer.seatIndex === 0
   const canStartNextRound = Boolean(currentState.roundResult) && !currentState.matchSummary && isOwner && !startingNextRound
 
   const handleAction = (action: TableAction, tile?: string) => {
-        if (!sessionPlayerToken || sessionRoomCode !== roomCode || !socketRef.current || socketDisconnected) {
+    if (!sessionPlayerToken || sessionRoomCode !== roomCode || !socketRef.current || socketDisconnected) {
       return
     }
     setActionError('')
     socketRef.current.send(JSON.stringify({ type: 'player.action', data: toPlayerAction(action, tile) }))
+  }
+
+  const handleSendChat = (text: string, quick = false) => {
+    const cleaned = text.trim()
+    if (!cleaned) {
+      return
+    }
+    if (sessionPlayerToken && sessionRoomCode === roomCode && socketRef.current && !socketDisconnected) {
+      socketRef.current.send(JSON.stringify({ type: 'player.chat', data: { text: cleaned, quick } }))
+      return
+    }
+    pushChatMessage({
+      id: `local-${Date.now()}`,
+      roomCode,
+      seatIndex: currentState.selfPlayer.seatIndex,
+      nickname: currentState.selfPlayer.nickname,
+      text: cleaned,
+      quick,
+      sentAt: new Date().toISOString(),
+    })
   }
 
   const handleStartNextRound = async () => {
@@ -508,6 +571,9 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         }}
         selfName={currentState.selfPlayer.nickname}
         waits={currentState.waits}
+        chatBubbles={chatBubbles}
+        chatMessages={chatMessages}
+        onSendChat={handleSendChat}
         extras={liveExtras}
         overlay={socketDisconnected ? <ReconnectOverlay open /> : null}
       />

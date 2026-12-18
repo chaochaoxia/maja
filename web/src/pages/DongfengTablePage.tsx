@@ -1,7 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DongfengTable, type TileFlyer } from '../components/dongfeng/DongfengTable'
+import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
 import { createSampleTable, sampleDeck, sampleDraw, sampleHand, sampleSelfDiscards } from '../components/dongfeng/sampleTable'
 import type { HandCard } from '../components/dongfeng/types'
+import type { TableChatMessage } from '../types/protocol'
 
 type Flight = TileFlyer & {
   source: 'hand' | 'draw'
@@ -19,6 +21,48 @@ export function DongfengTablePage() {
   const [rightWall, setRightWall] = useState(14)
   const [flyer, setFlyer] = useState<Flight | null>(null)
   const [justDrawn, setJustDrawn] = useState(false)
+  const [chatMessages, setChatMessages] = useState<TableChatMessage[]>([])
+  const [chatBubbles, setChatBubbles] = useState<ChatBubbleMap>({})
+  const bubbleTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (bubbleTimerRef.current !== null) {
+        window.clearTimeout(bubbleTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleDemoChat = (text: string, quick = false) => {
+    const cleaned = text.trim()
+    if (!cleaned) {
+      return
+    }
+    const msg: TableChatMessage = {
+      id: `demo-${Date.now()}`,
+      roomCode: 'hall',
+      seatIndex: 0,
+      nickname: '本家',
+      text: cleaned,
+      quick,
+      sentAt: new Date().toISOString(),
+    }
+    setChatMessages((prev) => [...prev.slice(-29), msg])
+    setChatBubbles((prev) => ({ ...prev, self: { id: msg.id, text: msg.text, nickname: msg.nickname } }))
+    if (bubbleTimerRef.current !== null) {
+      window.clearTimeout(bubbleTimerRef.current)
+    }
+    bubbleTimerRef.current = window.setTimeout(() => {
+      setChatBubbles((prev) => {
+        if (prev.self?.id !== msg.id) {
+          return prev
+        }
+        const next = { ...prev }
+        delete next.self
+        return next
+      })
+    }, 4500)
+  }
 
   const model = useMemo(
     () => createSampleTable({ hand, draw, selfDiscards: river, rightWall }),
@@ -108,6 +152,9 @@ export function DongfengTablePage() {
         { tile: '5万', multiplier: 2, reason: '碰碰胡', remaining: 1 },
       ]}
       hintInitiallyOpen
+      chatBubbles={chatBubbles}
+      chatMessages={chatMessages}
+      onSendChat={handleDemoChat}
     />
   )
 }

@@ -25,7 +25,7 @@ async function postRoomAction(roomCode: string, path: string, playerToken: strin
   return readJSONOrThrow<Room>(response)
 }
 
-export async function createSoloMatch(payload: { nickname: string; totalRounds: number }) {
+export async function createSoloMatch(payload: { nickname: string; totalRounds: number; avatar?: string }) {
   const response = await fetch('/api/rooms/solo', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -34,7 +34,7 @@ export async function createSoloMatch(payload: { nickname: string; totalRounds: 
   return readJSONOrThrow<RoomEnvelope>(response)
 }
 
-export async function createRoom(payload: { nickname: string; totalRounds: number }) {
+export async function createRoom(payload: { nickname: string; totalRounds: number; avatar?: string }) {
   const response = await fetch('/api/rooms', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -43,13 +43,37 @@ export async function createRoom(payload: { nickname: string; totalRounds: numbe
   return readJSONOrThrow<RoomEnvelope>(response)
 }
 
-export async function joinRoom(payload: { roomCode: string; nickname: string }) {
+export async function joinRoom(payload: { roomCode: string; nickname: string; avatar?: string }) {
   const response = await fetch('/api/rooms/join', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
   return readJSONOrThrow<RoomEnvelope>(response)
+}
+
+export async function selectSeat(roomCode: string, playerToken: string, seatIndex: number): Promise<Room> {
+  const response = await fetch(`/api/rooms/${roomCode}/seat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    },
+    body: JSON.stringify({ seatIndex }),
+  })
+  return readJSONOrThrow<Room>(response)
+}
+
+export async function selectAvatar(roomCode: string, playerToken: string, avatar: string): Promise<Room> {
+  const response = await fetch(`/api/rooms/${roomCode}/avatar`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    },
+    body: JSON.stringify({ avatar }),
+  })
+  return readJSONOrThrow<Room>(response)
 }
 
 export async function getRoom(roomCode: string): Promise<Room> {

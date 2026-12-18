@@ -116,4 +116,26 @@ describe('JoinRoomPage', () => {
       },
     })
   })
+
+  it('sends selected avatar when user picks one before creating room', async () => {
+    mockedCreateRoom.mockResolvedValue({
+      room: { roomCode: '900003' },
+      playerToken: 'token-p_003',
+      playerId: 'p_003',
+    })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '阿杰' } })
+    fireEvent.click(screen.getByRole('button', { name: '发财蛙' }))
+    fireEvent.click(screen.getByRole('button', { name: '创建房间' }))
+
+    await waitFor(() => {
+      expect(mockedCreateRoom).toHaveBeenCalledWith({ nickname: '阿杰', totalRounds: 8, avatar: 'avatar-3' })
+    })
+  })
 })
