@@ -52,6 +52,8 @@ func (noopRoomBroadcaster) PublishRoomDismissed(_ string) {}
 type RoomService struct {
 	// sessions 表示用于签发和恢复玩家身份的会话服务。
 	sessions *SessionService
+	// auth 表示可选的注册登录与等级经验服务。
+	auth *AuthService
 	// runtimes 表示按房间维护当前活跃小局运行时的注册表。
 	runtimes *runtime.Registry
 	// engine 表示负责推进小局状态流转的规则引擎。
@@ -136,34 +138,49 @@ func (s *RoomService) SetRoomCodeGenerator(next func() string) {
 	s.roomCodeGenerator = roomCodeGeneratorFunc(next)
 }
 
+// SetAuthService 注入用户认证与等级成长服务。
+func (s *RoomService) SetAuthService(auth *AuthService) {
+	s.auth = auth
+}
+
 // CreateRoom 创建房间、占用房主座位并返回身份与 token。
 func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room, string, string, error) {
-	return s.createRoom(nickname, totalRounds, false, "", domain.RuleSetClassic)
+	return s.createRoom(nil, nickname, totalRounds, false, "", domain.RuleSetClassic)
 }
 
 // CreateRoomWithAvatar 创建房间并指定或随机分配房主头像。
 func (s *RoomService) CreateRoomWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error) {
-	return s.createRoom(nickname, totalRounds, false, avatar, domain.RuleSetClassic)
+	return s.createRoom(nil, nickname, totalRounds, false, avatar, domain.RuleSetClassic)
 }
 
 // CreateRoomWithOptions 创建房间并指定房主头像与玩法规则集。
 func (s *RoomService) CreateRoomWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
-	return s.createRoom(nickname, totalRounds, false, avatar, ruleSet)
+	return s.createRoom(nil, nickname, totalRounds, false, avatar, ruleSet)
+}
+
+// CreateRoomForUser 为登录用户或游客创建房间；登录用户自动使用账号昵称、头像与等级。
+func (s *RoomService) CreateRoomForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
+	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet)
 }
 
 // CreateSoloMatch 创建单人房并立刻开局。
 func (s *RoomService) CreateSoloMatch(nickname string, totalRounds int) (*domain.Room, string, string, error) {
-	return s.CreateSoloMatchWithOptions(nickname, totalRounds, "", domain.RuleSetClassic)
+	return s.CreateSoloMatchForUser(nil, nickname, totalRounds, "", domain.RuleSetClassic)
 }
 
 // CreateSoloMatchWithAvatar 创建单人房、指定或随机分配头像并立刻开局。
 func (s *RoomService) CreateSoloMatchWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error) {
-	return s.CreateSoloMatchWithOptions(nickname, totalRounds, avatar, domain.RuleSetClassic)
+	return s.CreateSoloMatchForUser(nil, nickname, totalRounds, avatar, domain.RuleSetClassic)
 }
 
 // CreateSoloMatchWithOptions 创建单人房、指定头像与玩法规则集并立刻开局。
 func (s *RoomService) CreateSoloMatchWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
-	room, playerID, token, err := s.createRoom(nickname, totalRounds, true, avatar, ruleSet)
+	return s.CreateSoloMatchForUser(nil, nickname, totalRounds, avatar, ruleSet)
+}
+
+// CreateSoloMatchForUser 为登录用户或游客创建单人房并立刻开局。
+func (s *RoomService) CreateSoloMatchForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
+	room, playerID, token, err := s.createRoom(user, nickname, totalRounds, true, avatar, ruleSet)
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -173,7 +190,7 @@ func (s *RoomService) CreateSoloMatchWithOptions(nickname string, totalRounds in
 	return s.rooms[room.RoomCode], playerID, token, nil
 }
 
-func (s *RoomService) createRoom(nickname string, totalRounds int, solo bool, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
+func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds int, solo bool, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
 	if !domain.IsValidRuleSet(ruleSet) {
 		return nil, "", "", fmt.Errorf("invalid ruleSet")
 	}
@@ -187,7 +204,20 @@ func (s *RoomService) createRoom(nickname string, totalRounds int, solo bool, av
 	for i := range room.Seats {
 		room.Seats[i].SeatIndex = i
 	}
-	resolvedAvatar, err := resolveRoomAvatar(room, "", avatar)
+
+	seatNickname := strings.TrimSpace(nickname)
+	seatAvatar := avatar
+	userID := ""
+	level := 0
+	title := ""
+	if user != nil {
+		seatNickname = user.Nickname
+		seatAvatar = user.Avatar
+		userID = user.UserID
+		level = user.Level
+		title = user.Title
+	}
+	resolvedAvatar, err := resolveRoomAvatar(seatAvatar)
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -207,8 +237,11 @@ func (s *RoomService) createRoom(nickname string, totalRounds int, solo bool, av
 	room.Seats[0] = domain.Seat{
 		SeatIndex: 0,
 		PlayerID:  playerID,
-		Nickname:  nickname,
+		UserID:    userID,
+		Nickname:  seatNickname,
 		Avatar:    resolvedAvatar,
+		Level:     level,
+		Title:     title,
 		Online:    true,
 		Owner:     true,
 	}
@@ -224,11 +257,16 @@ func (s *RoomService) createRoom(nickname string, totalRounds int, solo bool, av
 
 // JoinRoom 将玩家加入指定房间的下一个空座位，并返回身份与 token。
 func (s *RoomService) JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error) {
-	return s.JoinRoomWithAvatar(roomCode, nickname, "")
+	return s.JoinRoomForUser(nil, roomCode, nickname, "")
 }
 
-// JoinRoomWithAvatar 将玩家加入指定房间，并校验或随机分配唯一头像。
+// JoinRoomWithAvatar 将玩家加入指定房间，并校验或随机分配头像。
 func (s *RoomService) JoinRoomWithAvatar(roomCode string, nickname string, avatar string) (*domain.Room, string, string, error) {
+	return s.JoinRoomForUser(nil, roomCode, nickname, avatar)
+}
+
+// JoinRoomForUser 为登录用户或游客加入指定房间；登录用户自动带入账号昵称、头像与等级。
+func (s *RoomService) JoinRoomForUser(user *domain.User, roomCode string, nickname string, avatar string) (*domain.Room, string, string, error) {
 	room, ok := s.resolveRoom(roomCode)
 	if !ok {
 		return nil, "", "", fmt.Errorf("room not found")
@@ -251,7 +289,19 @@ func (s *RoomService) JoinRoomWithAvatar(roomCode string, nickname string, avata
 		return nil, "", "", fmt.Errorf("room is full")
 	}
 
-	resolvedAvatar, err := resolveRoomAvatar(room, "", avatar)
+	seatNickname := strings.TrimSpace(nickname)
+	seatAvatar := avatar
+	userID := ""
+	level := 0
+	title := ""
+	if user != nil {
+		seatNickname = user.Nickname
+		seatAvatar = user.Avatar
+		userID = user.UserID
+		level = user.Level
+		title = user.Title
+	}
+	resolvedAvatar, err := resolveRoomAvatar(seatAvatar)
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -261,8 +311,11 @@ func (s *RoomService) JoinRoomWithAvatar(roomCode string, nickname string, avata
 	room.Seats[seatIndex] = domain.Seat{
 		SeatIndex: seatIndex,
 		PlayerID:  playerID,
-		Nickname:  nickname,
+		UserID:    userID,
+		Nickname:  seatNickname,
 		Avatar:    resolvedAvatar,
+		Level:     level,
+		Title:     title,
 		Online:    true,
 	}
 
@@ -320,7 +373,7 @@ func (s *RoomService) SelectSeatByToken(roomCode string, token string, targetSea
 	return room, nil
 }
 
-// SelectAvatarByToken 允许候场阶段玩家切换未被同房其他玩家占用的头像。
+// SelectAvatarByToken 允许候场阶段玩家自由切换头像（不再限制同局唯一）。
 func (s *RoomService) SelectAvatarByToken(roomCode string, token string, avatar string) (*domain.Room, error) {
 	playerID, ok := s.sessions.RestorePlayerID(token)
 	if !ok {
@@ -334,8 +387,11 @@ func (s *RoomService) SelectAvatarByToken(roomCode string, token string, avatar 
 		return nil, fmt.Errorf("room not waiting")
 	}
 	avatar = strings.TrimSpace(avatar)
-	if !domain.IsValidAvatarID(avatar) {
+	if avatar == "" {
 		return nil, fmt.Errorf("invalid avatar")
+	}
+	if err := domain.ValidateAvatar(avatar); err != nil {
+		return nil, err
 	}
 
 	currentIndex := -1
@@ -348,14 +404,10 @@ func (s *RoomService) SelectAvatarByToken(roomCode string, token string, avatar 
 	if currentIndex == -1 {
 		return nil, fmt.Errorf("player not in room")
 	}
-	resolved, err := resolveRoomAvatar(room, playerID, avatar)
-	if err != nil {
-		return nil, err
-	}
-	if room.Seats[currentIndex].Avatar == resolved {
+	if room.Seats[currentIndex].Avatar == avatar {
 		return room, nil
 	}
-	room.Seats[currentIndex].Avatar = resolved
+	room.Seats[currentIndex].Avatar = avatar
 	if err := s.saveRoom(room); err != nil {
 		return nil, err
 	}
@@ -363,40 +415,23 @@ func (s *RoomService) SelectAvatarByToken(roomCode string, token string, avatar 
 	return room, nil
 }
 
-func resolveRoomAvatar(room *domain.Room, selfPlayerID string, requested string) (string, error) {
-	used := map[string]struct{}{}
-	for _, seat := range room.Seats {
-		if seat.PlayerID == "" || seat.PlayerID == selfPlayerID || seat.Avatar == "" {
-			continue
-		}
-		used[seat.Avatar] = struct{}{}
-	}
+func resolveRoomAvatar(requested string) (string, error) {
 	requested = strings.TrimSpace(requested)
 	if requested != "" {
-		if !domain.IsValidAvatarID(requested) {
-			return "", fmt.Errorf("invalid avatar")
-		}
-		if _, taken := used[requested]; taken {
-			return "", fmt.Errorf("avatar already taken")
+		if err := domain.ValidateAvatar(requested); err != nil {
+			return "", err
 		}
 		return requested, nil
 	}
-
-	available := make([]string, 0, len(domain.ValidAvatarIDs))
-	for _, id := range domain.ValidAvatarIDs {
-		if _, taken := used[id]; !taken {
-			available = append(available, id)
-		}
-	}
-	if len(available) == 0 {
-		return domain.ValidAvatarIDs[0], nil
+	if len(domain.ValidAvatarIDs) == 0 {
+		return "avatar-1", nil
 	}
 	var buf [8]byte
 	if _, err := rand.Read(buf[:]); err != nil {
-		return available[0], nil
+		return domain.ValidAvatarIDs[0], nil
 	}
-	idx := int(binary.BigEndian.Uint64(buf[:]) % uint64(len(available)))
-	return available[idx], nil
+	idx := int(binary.BigEndian.Uint64(buf[:]) % uint64(len(domain.ValidAvatarIDs)))
+	return domain.ValidAvatarIDs[idx], nil
 }
 
 // GetRoom 按房号或 6 位加入码读取房间当前基础信息。
@@ -631,6 +666,7 @@ func (s *RoomService) ProcessRoundTimeout(roomCode string, versions ...int64) er
 	if err := s.recordSystemFollowUps(room, before, round); err != nil {
 		return err
 	}
+	s.grantRoundExpIfSettled(room, round)
 	if err := s.saveRoomRuntime(roomCode, round, timeout); err != nil {
 		return err
 	}
@@ -696,11 +732,54 @@ func (s *RoomService) ApplyPlayerAction(roomCode string, playerID string, input 
 	if err := s.recordSystemFollowUps(room, before, updatedRound); err != nil {
 		return nil, runtime.TimeoutSnapshot{}, err
 	}
+	s.grantRoundExpIfSettled(room, updatedRound)
 	if err := s.saveRoomRuntime(roomCode, updatedRound, timeout); err != nil {
 		return nil, runtime.TimeoutSnapshot{}, err
 	}
 	s.publishTableSnapshotWithTimeout(room, updatedRound, timeout)
 	return updatedRound, timeout, nil
+}
+
+// grantRoundExpIfSettled 在小局首次进入结算阶段时为登录玩家发放经验（游玩 +1，胡牌额外 +1）。
+func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.RoundState) {
+	if s.auth == nil || room == nil || round == nil || round.Phase != domain.RoundPhaseSettling || round.Result == nil || round.ExpGranted {
+		return
+	}
+	round.ExpGranted = true
+
+	winnerSet := map[int]bool{}
+	for _, seatIdx := range round.Result.WinnerSeats {
+		winnerSet[seatIdx] = true
+	}
+
+	rewards := make([]domain.ExpReward, 0)
+	roomUpdated := false
+	for _, seatIdx := range round.GetActiveSeatIndices() {
+		if seatIdx < 0 || seatIdx >= len(room.Seats) {
+			continue
+		}
+		seat := room.Seats[seatIdx]
+		if seat.UserID == "" {
+			continue
+		}
+		reward, ok, err := s.auth.GrantRoundExp(seat.UserID, seatIdx, winnerSet[seatIdx])
+		if err != nil || !ok {
+			continue
+		}
+		rewards = append(rewards, reward)
+		if room.Seats[seatIdx].Level != reward.LevelAfter || room.Seats[seatIdx].Title != reward.TitleAfter {
+			room.Seats[seatIdx].Level = reward.LevelAfter
+			room.Seats[seatIdx].Title = reward.TitleAfter
+			roomUpdated = true
+		}
+	}
+	if len(rewards) > 0 {
+		round.Result.ExpRewards = rewards
+	}
+	if roomUpdated {
+		_ = s.saveRoom(room)
+		s.broadcaster.PublishRoomSnapshot(room)
+	}
 }
 
 // GetMatchSummary 读取房间整场结束后的汇总结果。

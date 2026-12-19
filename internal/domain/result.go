@@ -34,6 +34,8 @@ type RoundResult struct {
 	GangScoreDeltas map[int]int
 	// FollowDealerScoreDeltas 表示跟张部分对各座位造成的分数变化。
 	FollowDealerScoreDeltas map[int]int
+	// ExpRewards 表示本局结算后向已登录玩家发放的经验与升级记录。
+	ExpRewards []ExpReward `json:"expRewards,omitempty"`
 }
 
 // MatchSummary 表示整场结束后的汇总结果。

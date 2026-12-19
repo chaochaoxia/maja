@@ -20,6 +20,7 @@ func NewRouter(deps *Dependencies) *gin.Engine {
     if deps.RoomSocketHandler != nil {
         router.GET("/ws/rooms/:roomCode", deps.RoomSocketHandler)
     }
+    registerAuthRoutes(router, deps)
     registerRoomRoutes(router, deps)
     return router
 }
@@ -27,10 +28,23 @@ func NewRouter(deps *Dependencies) *gin.Engine {
 // newTestDeps 为 HTTP 测试构造最小可用依赖。
 func newTestDeps(repo store.Repository) *Dependencies {
 	sessions := service.NewSessionService(repo)
+	var userRepo store.UserRepository
+	if repo != nil {
+		if typed, ok := repo.(store.UserRepository); ok {
+			userRepo = typed
+		}
+	}
+	authService := service.NewAuthService(userRepo)
+	_ = authService.RestoreFromRepository()
 	roomHub := appws.NewHub()
 	roomService := service.NewRoomService(sessions, repo, roomHub)
+	roomService.SetAuthService(authService)
 	roomService.SetRoomCodeGenerator(func() string { return "824613" })
 	_ = roomService.RestoreFromRepository()
 	roomSocketHandler := appws.NewHandler(roomService, sessions, roomHub)
-	return &Dependencies{RoomService: roomService, RoomSocketHandler: roomSocketHandler.Handle}
+	return &Dependencies{
+		RoomService:       roomService,
+		AuthService:       authService,
+		RoomSocketHandler: roomSocketHandler.Handle,
+	}
 }

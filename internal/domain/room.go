@@ -65,10 +65,16 @@ type Seat struct {
 	SeatIndex int `json:"seatIndex"`
 	// PlayerID 表示当前占用该座位的玩家标识。
 	PlayerID string `json:"playerId"`
+	// UserID 表示已登录玩家对应的账号 ID（游客为空）。
+	UserID string `json:"userId,omitempty"`
 	// Nickname 表示当前座位玩家的展示昵称。
 	Nickname string `json:"nickname"`
-	// Avatar 表示当前座位玩家选择的抽象头像标识。
+	// Avatar 表示当前座位玩家选择的内置头像标识或自定义 Base64 头像。
 	Avatar string `json:"avatar,omitempty"`
+	// Level 表示已登录玩家的等级（LV.1–LV.10，游客为 0）。
+	Level int `json:"level,omitempty"`
+	// Title 表示已登录玩家的等级称号（游客为空）。
+	Title string `json:"title,omitempty"`
 	// Online 表示当前座位玩家是否在线。
 	Online bool `json:"online"`
 	// Owner 表示当前座位玩家是否为房主。
