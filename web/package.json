@@ -9,6 +9,7 @@
     "build:desktop": "tsc -b && vite build --mode desktop",
     "desktop:dev": "cd .. && tauri dev",
     "desktop:build": "cd .. && tauri build",
+    "desktop:build:win": "cd .. && tauri build --bundles nsis,msi",
     "preview": "vite preview",
     "test": "vitest"
   },
