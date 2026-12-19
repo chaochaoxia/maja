@@ -71,7 +71,7 @@ jobs:
   build-macos:
     name: Build macOS (.dmg)
     if: github.event_name == 'push' || github.event.inputs.platform == 'macos' || github.event.inputs.platform == 'all'
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
