@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:desktop": "tsc -b && vite build --mode desktop",
-    "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build",
+    "desktop:dev": "cd .. && tauri dev",
+    "desktop:build": "cd .. && tauri build",
     "preview": "vite preview",
     "test": "vitest"
   },

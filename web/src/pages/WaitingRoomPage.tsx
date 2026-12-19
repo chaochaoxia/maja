@@ -8,6 +8,7 @@ import { AvatarPicker } from '../components/dongfeng/AvatarPicker'
 import { PlayerCardModal, type PublicPlayerProfile } from '../components/dongfeng/PlayerCardModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
+import { createResilientRoomSocket } from '../lib/resilientSocket'
 import { connectRoomSocket } from '../lib/ws'
 import type { Room } from '../types/protocol'
 import '../styles/dongfeng.css'
@@ -81,40 +82,37 @@ export function WaitingRoomPage() {
       return
     }
 
-    let disposed = false
-    let socket: WebSocket | null = null
-    const connectTimer = window.setTimeout(() => {
-      if (disposed) {
-        return
-      }
-      socket = connectRoomSocket(roomCode, sessionPlayerToken)
-      socket.onmessage = (event) => {
+    const disconnectNotice = '房间连接已断开，正在自动重连…'
+    const controller = createResilientRoomSocket({
+      connect: () => connectRoomSocket(roomCode, sessionPlayerToken),
+      onOpen: () => {
+        setError((current) => (current === disconnectNotice ? '' : current))
+      },
+      onMessage: (event) => {
         const payload = JSON.parse(event.data) as WaitingRoomEvent
         if (payload.type === 'room.snapshot') {
+          setError((current) => (current === disconnectNotice ? '' : current))
           setRoom(payload.data)
           return
         }
         if (payload.type === 'room.match_started') {
+          controller.stop()
           setRoom(payload.data)
           navigate(`/room/${roomCode}/table`)
           return
         }
         if (payload.type === 'room.dismissed') {
+          controller.stop()
           navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
-      }
-      socket.onerror = () => {
-        if (disposed) {
-          return
-        }
-        setError((current) => current || '房间连接已断开')
-      }
-    }, 0)
+      },
+      onDisconnect: () => {
+        setError((current) => current || disconnectNotice)
+      },
+    })
 
     return () => {
-      disposed = true
-      window.clearTimeout(connectTimer)
-      socket?.close()
+      controller.dispose()
     }
   }, [navigate, roomCode, sessionPlayerToken, sessionRoomCode])
 

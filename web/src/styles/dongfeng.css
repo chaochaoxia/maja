@@ -3677,6 +3677,13 @@ body:has(.df-stage) {
   font-size: 12px;
 }
 
+.df-reconnect-btn {
+  margin-top: 6px;
+  height: 36px;
+  padding: 0 18px;
+  font-size: 13px;
+}
+
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS (PORTRAIT MOBILE + COMPACT MOBILE LANDSCAPE)
    ========================================================================== */

@@ -12,6 +12,7 @@ import { MatchSummaryPage } from '../components/MatchSummaryPage'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
 import { startNextRound } from '../lib/api'
+import { createResilientRoomSocket, type ResilientSocketController } from '../lib/resilientSocket'
 import { connectRoomSocket } from '../lib/ws'
 import type { ActionType, TableAction, TableChatMessage, TableEvent, TableState, TableStatePayload } from '../types/protocol'
 
@@ -184,6 +185,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const sessionRoomCode = session?.roomCode
   const sessionPlayerToken = session?.playerToken
   const socketRef = useRef<WebSocket | null>(null)
+  const socketControllerRef = useRef<ResilientSocketController | null>(null)
   const phoneRef = useRef<HTMLDivElement>(null)
   const riverSlotRef = useRef<HTMLDivElement>(null)
   const clickedTileRef = useRef<HTMLElement | null>(null)
@@ -254,26 +256,17 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       return
     }
 
-    let disposed = false
-    let socket: WebSocket | null = null
-    const connectTimer = window.setTimeout(() => {
-      if (disposed) {
-        return
-      }
-      socket = connectRoomSocket(roomCode, sessionPlayerToken)
-      socketRef.current = socket
-      socket.onopen = () => {
-        if (disposed) {
-          return
-        }
+    const controller = createResilientRoomSocket({
+      connect: () => connectRoomSocket(roomCode, sessionPlayerToken),
+      onSocketChange: (socket) => {
+        socketRef.current = socket
+      },
+      onOpen: () => {
         setSocketDisconnected(false)
         setActionError('')
         setTableState((current) => (current ? { ...current, networkStatus: '网络正常' } : current))
-      }
-      socket.onmessage = (event) => {
-        if (disposed) {
-          return
-        }
+      },
+      onMessage: (event) => {
         const payload = JSON.parse(event.data) as TableEvent
         if (payload.type === 'table.snapshot') {
           const phone = phoneRef.current
@@ -361,34 +354,22 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           return
         }
         if (payload.type === 'room.dismissed') {
+          controller.stop()
           navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
-      }
-      socket.onerror = () => {
-        if (disposed) {
-          return
-        }
-        socketRef.current = null
+      },
+      onDisconnect: () => {
         setSocketDisconnected(true)
-        setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
-      }
-      socket.onclose = () => {
-        if (disposed) {
-          return
-        }
-        socketRef.current = null
-        setSocketDisconnected(true)
-        setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
-      }
-    }, 0)
+        setTableState((current) => (current ? { ...current, networkStatus: '正在重连' } : current))
+      },
+    })
+    socketControllerRef.current = controller
 
     return () => {
-      disposed = true
-      window.clearTimeout(connectTimer)
-      if (socketRef.current === socket) {
-        socketRef.current = null
+      if (socketControllerRef.current === controller) {
+        socketControllerRef.current = null
       }
-      socket?.close()
+      controller.dispose()
     }
   }, [navigate, roomCode, sessionRoomCode, sessionPlayerToken, state])
 
@@ -581,7 +562,11 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         chatMessages={chatMessages}
         onSendChat={handleSendChat}
         extras={liveExtras}
-        overlay={socketDisconnected ? <ReconnectOverlay open /> : null}
+        overlay={
+          socketDisconnected ? (
+            <ReconnectOverlay open onRetry={() => socketControllerRef.current?.reconnectNow()} />
+          ) : null
+        }
       />
     </>
   )
