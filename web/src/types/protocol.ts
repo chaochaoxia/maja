@@ -2,12 +2,48 @@ export type RoomStatus = 'waiting' | 'playing' | 'finished'
 
 export type RuleSet = 'classic' | 'hongzhong'
 
+export type UserProfile = {
+  userId: string
+  username: string
+  nickname: string
+  avatar: string
+  exp: number
+  roundsPlayed: number
+  huWins: number
+  level: number
+  title: string
+  currentLevelExp: number
+  nextLevelExp: number
+  maxLevel: boolean
+}
+
+export type GuestIdentity = {
+  nickname: string
+  avatar: string
+}
+
+export type ExpReward = {
+  seatIndex: number
+  userId: string
+  nickname: string
+  gained: number
+  wonHu?: boolean
+  totalExp: number
+  levelBefore: number
+  levelAfter: number
+  titleAfter: string
+  leveledUp?: boolean
+}
+
 export type Seat = {
   index?: number
   seatIndex?: number
   playerId?: string
+  userId?: string
   nickname?: string
   avatar?: string
+  level?: number
+  title?: string
   online: boolean
   owner?: boolean
 }
@@ -28,6 +64,8 @@ export type PlayerSummary = {
   seatIndex: number
   nickname: string
   avatar?: string
+  level?: number
+  title?: string
   owner?: boolean
   score: number
   online: boolean
@@ -78,6 +116,7 @@ export type RoundResult = {
   roundScores?: Array<{ nickname: string; delta: number }>
   totalScores: Array<{ nickname: string; score: number }>
   hands?: SettlementHand[]
+  expRewards?: ExpReward[]
 }
 
 export type MatchSummary = {
