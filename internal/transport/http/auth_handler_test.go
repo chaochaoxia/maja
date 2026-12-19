@@ -91,3 +91,24 @@ func TestAuthRegisterLoginAndCreateRoomAutoFillsUserProfile(t *testing.T) {
 		t.Fatalf("expected 200 on change password, got %d body=%s", rec3.Code, rec3.Body.String())
 	}
 }
+
+func TestRouterAllowsTauriCORSPreflight(t *testing.T) {
+	router := NewRouter(newTestDeps(nil))
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodOptions, "/api/auth/login", nil)
+	req.Header.Set("Origin", "tauri://localhost")
+	req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	req.Header.Set("Access-Control-Request-Headers", "Content-Type, X-Auth-Token")
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 on CORS preflight, got %d", rec.Code)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "tauri://localhost" {
+		t.Fatalf("expected Access-Control-Allow-Origin tauri://localhost, got %q", got)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Headers"); got == "" {
+		t.Fatalf("expected Access-Control-Allow-Headers to be set")
+	}
+}

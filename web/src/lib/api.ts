@@ -1,4 +1,5 @@
 import { readAuthToken } from '../app/auth-context'
+import { resolveApiUrl } from './server'
 import type { Room, RuleSet, UserProfile } from '../types/protocol'
 
 type RoomEnvelope = {
@@ -44,7 +45,7 @@ async function readJSONOrThrow<T>(response: Response): Promise<T> {
 }
 
 async function postRoomAction(roomCode: string, path: string, playerToken: string): Promise<Room> {
-  const response = await fetch(`/api/rooms/${roomCode}${path}`, {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}${path}`), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${playerToken}`,
@@ -60,7 +61,7 @@ export async function registerAccount(payload: {
   nickname: string
   avatar?: string
 }): Promise<AuthEnvelope> {
-  const response = await fetch('/api/auth/register', {
+  const response = await fetch(resolveApiUrl('/api/auth/register'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -69,7 +70,7 @@ export async function registerAccount(payload: {
 }
 
 export async function loginAccount(payload: { username: string; password: string }): Promise<AuthEnvelope> {
-  const response = await fetch('/api/auth/login', {
+  const response = await fetch(resolveApiUrl('/api/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -82,14 +83,14 @@ export async function logoutAccount(): Promise<void> {
   if (!token) {
     return
   }
-  await fetch('/api/auth/logout', {
+  await fetch(resolveApiUrl('/api/auth/logout'), {
     method: 'POST',
     headers: { 'X-Auth-Token': token },
   })
 }
 
 export async function fetchCurrentUser(): Promise<UserProfile> {
-  const response = await fetch('/api/auth/me', {
+  const response = await fetch(resolveApiUrl('/api/auth/me'), {
     headers: authHeaders(),
   })
   const data = await readJSONOrThrow<{ user: UserProfile }>(response)
@@ -97,7 +98,7 @@ export async function fetchCurrentUser(): Promise<UserProfile> {
 }
 
 export async function updateAccountProfile(payload: { nickname?: string; avatar?: string }): Promise<UserProfile> {
-  const response = await fetch('/api/account/profile', {
+  const response = await fetch(resolveApiUrl('/api/account/profile'), {
     method: 'PUT',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -111,7 +112,7 @@ export async function changeAccountPassword(payload: {
   newPassword: string
   confirmPassword: string
 }): Promise<void> {
-  const response = await fetch('/api/account/password', {
+  const response = await fetch(resolveApiUrl('/api/account/password'), {
     method: 'PUT',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -120,7 +121,7 @@ export async function changeAccountPassword(payload: {
 }
 
 export async function createSoloMatch(payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet }) {
-  const response = await fetch('/api/rooms/solo', {
+  const response = await fetch(resolveApiUrl('/api/rooms/solo'), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -129,7 +130,7 @@ export async function createSoloMatch(payload: { nickname: string; totalRounds: 
 }
 
 export async function createRoom(payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet }) {
-  const response = await fetch('/api/rooms', {
+  const response = await fetch(resolveApiUrl('/api/rooms'), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -138,7 +139,7 @@ export async function createRoom(payload: { nickname: string; totalRounds: numbe
 }
 
 export async function joinRoom(payload: { roomCode: string; nickname: string; avatar?: string }) {
-  const response = await fetch('/api/rooms/join', {
+  const response = await fetch(resolveApiUrl('/api/rooms/join'), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -147,7 +148,7 @@ export async function joinRoom(payload: { roomCode: string; nickname: string; av
 }
 
 export async function selectSeat(roomCode: string, playerToken: string, seatIndex: number): Promise<Room> {
-  const response = await fetch(`/api/rooms/${roomCode}/seat`, {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/seat`), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -159,7 +160,7 @@ export async function selectSeat(roomCode: string, playerToken: string, seatInde
 }
 
 export async function selectAvatar(roomCode: string, playerToken: string, avatar: string): Promise<Room> {
-  const response = await fetch(`/api/rooms/${roomCode}/avatar`, {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/avatar`), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -171,7 +172,7 @@ export async function selectAvatar(roomCode: string, playerToken: string, avatar
 }
 
 export async function getRoom(roomCode: string): Promise<Room> {
-  const response = await fetch(`/api/rooms/${roomCode}`)
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}`))
   return readJSONOrThrow<Room>(response)
 }
 
@@ -188,7 +189,7 @@ export async function startNextRound(roomCode: string, playerToken: string): Pro
 }
 
 export async function dismissRoom(roomCode: string, playerToken: string): Promise<void> {
-  const response = await fetch(`/api/rooms/${roomCode}/dismiss`, {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/dismiss`), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${playerToken}`,
