@@ -1,4 +1,4 @@
-name: Desktop Build (Windows & macOS)
+name: App Build (Windows, macOS & Android)
 
 on:
   workflow_dispatch:
@@ -6,9 +6,10 @@ on:
       platform:
         description: '构建目标平台'
         required: true
-        default: 'windows'
+        default: 'android'
         type: choice
         options:
+          - android
           - windows
           - macos
           - all
@@ -113,4 +114,126 @@ jobs:
         with:
           name: maja-macos-arm64-dmg
           path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android (.apk)
+    if: github.event_name == 'push' || github.event.inputs.platform == 'android' || github.event.inputs.platform == 'all'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate DESKTOP_API_BASE_URL secret
+        shell: bash
+        env:
+          DESKTOP_API_BASE_URL: ${{ secrets.DESKTOP_API_BASE_URL }}
+        run: |
+          if [ -z "$DESKTOP_API_BASE_URL" ]; then
+            echo "Missing GitHub Actions Secret: DESKTOP_API_BASE_URL" >&2
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Rust stable with Android arm64 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Configure Android NDK environment
+        shell: bash
+        run: |
+          if [ -n "${ANDROID_NDK_LATEST_HOME:-}" ] && [ -d "$ANDROID_NDK_LATEST_HOME" ]; then
+            NDK_DIR="$ANDROID_NDK_LATEST_HOME"
+          elif [ -n "${ANDROID_NDK_HOME:-}" ] && [ -d "$ANDROID_NDK_HOME" ]; then
+            NDK_DIR="$ANDROID_NDK_HOME"
+          else
+            NDK_DIR="$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -n 1)"
+          fi
+          echo "Using ANDROID_HOME=$ANDROID_HOME"
+          echo "Using NDK_HOME=$NDK_DIR"
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm --prefix web ci
+
+      - name: Initialize Android project, icons & cleartext policy
+        run: |
+          ./web/node_modules/.bin/tauri android init --ci --skip-targets-install
+          node scripts/prepare-android.mjs
+          ./web/node_modules/.bin/tauri icon src-tauri/icons/icon.png
+
+      - name: Build Android arm64 APK
+        env:
+          VITE_API_BASE_URL: ${{ secrets.DESKTOP_API_BASE_URL }}
+        run: ./web/node_modules/.bin/tauri android build --apk --target aarch64 --ci
+
+      - name: Align & Sign Android APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          RAW_APK="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | head -n 1)"
+          if [ -z "$RAW_APK" ]; then
+            echo "No APK output found under src-tauri/gen/android/app/build/outputs/apk" >&2
+            exit 1
+          fi
+          mkdir -p dist-android
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$RAW_APK" dist-android/maja-aligned.apk
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > dist-android/release.jks
+            KS_PASS="${ANDROID_KEYSTORE_PASS}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-maja}"
+            KEY_PASS="${ANDROID_KEY_PASS:-$KS_PASS}"
+          else
+            KS_PASS="maja-release-2026"
+            KEY_ALIAS="maja"
+            KEY_PASS="$KS_PASS"
+            keytool -genkeypair -v \
+              -keystore dist-android/release.jks \
+              -storepass "$KS_PASS" \
+              -keypass "$KEY_PASS" \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Maja, OU=Game, O=Maja, L=Shanghai, S=Shanghai, C=CN"
+          fi
+
+          OUT_APK="dist-android/Maja-0.1.0-android-arm64.apk"
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks dist-android/release.jks \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KS_PASS" \
+            --key-pass "pass:$KEY_PASS" \
+            --out "$OUT_APK" \
+            dist-android/maja-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify "$OUT_APK"
+          ls -lh "$OUT_APK"
+
+      - name: Upload signed Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: maja-android-arm64-apk
+          path: dist-android/*.apk
           if-no-files-found: error
