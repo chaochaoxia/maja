@@ -149,3 +149,45 @@ type RoundActionLogModel struct {
 	// CreatedAt 表示该日志的写入时间。
 	CreatedAt time.Time `gorm:"comment:创建时间"`
 }
+
+// UserModel 表示注册登录用户的持久化模型。
+type UserModel struct {
+	// ID 表示用户记录的主键标识。
+	ID uint `gorm:"primaryKey;comment:主键"`
+	// UserID 表示对外使用的唯一用户标识。
+	UserID string `gorm:"type:varchar(64);uniqueIndex;comment:用户唯一标识"`
+	// Username 表示登录账号（唯一）。
+	Username string `gorm:"type:varchar(32);uniqueIndex;comment:登录账号"`
+	// PasswordHash 表示 bcrypt 加密后的密码哈希。
+	PasswordHash string `gorm:"type:varchar(128);comment:密码哈希"`
+	// Nickname 表示玩家自定义昵称。
+	Nickname string `gorm:"type:varchar(32);comment:玩家昵称"`
+	// Avatar 表示内置头像 ID 或自定义 Base64 Data URL。
+	Avatar string `gorm:"type:mediumtext;comment:头像（内置ID或Base64）"`
+	// Exp 表示累计经验值。
+	Exp int `gorm:"comment:累计经验值"`
+	// RoundsPlayed 表示累计完成的小局数。
+	RoundsPlayed int `gorm:"comment:累计完成小局数"`
+	// HuWins 表示累计胡牌次数。
+	HuWins int `gorm:"comment:累计胡牌次数"`
+	// CreatedAt 表示注册时间。
+	CreatedAt time.Time `gorm:"comment:创建时间"`
+	// UpdatedAt 表示更新时间。
+	UpdatedAt time.Time `gorm:"comment:更新时间"`
+}
+
+// AuthSessionModel 表示登录用户的长期认证会话模型。
+type AuthSessionModel struct {
+	// ID 表示主键标识。
+	ID uint `gorm:"primaryKey;comment:主键"`
+	// Token 表示认证 token。
+	Token string `gorm:"type:varchar(128);uniqueIndex;comment:登录凭证"`
+	// UserID 表示归属用户标识。
+	UserID string `gorm:"type:varchar(64);index;comment:用户唯一标识"`
+	// ExpiresAt 表示过期时间。
+	ExpiresAt time.Time `gorm:"comment:过期时间"`
+	// CreatedAt 表示创建时间。
+	CreatedAt time.Time `gorm:"comment:创建时间"`
+	// UpdatedAt 表示更新时间。
+	UpdatedAt time.Time `gorm:"comment:更新时间"`
+}

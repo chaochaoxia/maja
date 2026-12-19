@@ -95,3 +95,32 @@ CREATE TABLE `round_action_log_models` (
                                            UNIQUE KEY `idx_round_action` (`room_code`,`round_index`,`seq`),
                                            KEY `idx_round_action_lookup` (`room_code`,`round_index`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小局操作日志';
+
+CREATE TABLE `user_models` (
+                               `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
+                               `user_id` varchar(64) DEFAULT NULL COMMENT '用户唯一标识',
+                               `username` varchar(32) DEFAULT NULL COMMENT '登录账号',
+                               `password_hash` varchar(128) DEFAULT NULL COMMENT '密码哈希',
+                               `nickname` varchar(32) DEFAULT NULL COMMENT '玩家昵称',
+                               `avatar` mediumtext COMMENT '头像（内置ID或Base64）',
+                               `exp` bigint DEFAULT 0 COMMENT '累计经验值',
+                               `rounds_played` bigint DEFAULT 0 COMMENT '累计完成小局数',
+                               `hu_wins` bigint DEFAULT 0 COMMENT '累计胡牌次数',
+                               `created_at` datetime(3) DEFAULT NULL COMMENT '创建时间',
+                               `updated_at` datetime(3) DEFAULT NULL COMMENT '更新时间',
+                               PRIMARY KEY (`id`),
+                               UNIQUE KEY `uni_user_models_user_id` (`user_id`),
+                               UNIQUE KEY `uni_user_models_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='注册用户';
+
+CREATE TABLE `auth_session_models` (
+                                       `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
+                                       `token` varchar(128) DEFAULT NULL COMMENT '登录凭证',
+                                       `user_id` varchar(64) DEFAULT NULL COMMENT '用户唯一标识',
+                                       `expires_at` datetime(3) DEFAULT NULL COMMENT '过期时间',
+                                       `created_at` datetime(3) DEFAULT NULL COMMENT '创建时间',
+                                       `updated_at` datetime(3) DEFAULT NULL COMMENT '更新时间',
+                                       PRIMARY KEY (`id`),
+                                       UNIQUE KEY `uni_auth_session_models_token` (`token`),
+                                       KEY `idx_auth_session_models_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户认证会话';

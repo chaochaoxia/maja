@@ -20,3 +20,15 @@ type Repository interface {
 	ListRoundActions(roomCode string, roundIndex int) ([]RoundActionLogModel, error)
 	MaxRoundActionSeq(roomCode string, roundIndex int) (int, error)
 }
+
+// UserRepository 定义用户账号与登录会话的持久化能力。
+type UserRepository interface {
+	SaveUser(UserModel) error
+	GetUserByID(userID string) (UserModel, error)
+	GetUserByUsername(username string) (UserModel, error)
+	ListUsers() ([]UserModel, error)
+	SaveAuthSession(AuthSessionModel) error
+	GetAuthSession(token string) (AuthSessionModel, error)
+	DeleteAuthSession(token string) error
+	ListAuthSessions() ([]AuthSessionModel, error)
+}
