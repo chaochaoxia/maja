@@ -3661,6 +3661,17 @@ body:has(.df-stage) {
   animation: df-spin 1.15s linear infinite;
 }
 
+.df-reconnect-expired-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(235, 110, 92, 0.16);
+  border: 1px solid rgba(244, 138, 120, 0.5);
+  color: #ffb0a2;
+}
+
 @keyframes df-spin {
   to { transform: rotate(360deg); }
 }
@@ -3675,11 +3686,20 @@ body:has(.df-stage) {
 .df-reconnect-card small {
   color: var(--df-ink-muted);
   font-size: 12px;
+  line-height: 1.5;
+}
+
+.df-reconnect-actions {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
 }
 
 .df-reconnect-btn {
-  margin-top: 6px;
-  height: 36px;
+  height: 38px;
   padding: 0 18px;
   font-size: 13px;
 }

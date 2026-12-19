@@ -10,6 +10,7 @@ import { TablePage } from '../pages/TablePage'
 const mockedNavigate = vi.fn()
 const mockedConnectRoomSocket = vi.fn()
 const mockedStartNextRound = vi.fn()
+const mockedProbeRoomStatus = vi.fn()
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
@@ -25,6 +26,7 @@ vi.mock('../lib/ws', () => ({
 
 vi.mock('../lib/api', () => ({
   startNextRound: (...args: unknown[]) => mockedStartNextRound(...args),
+  probeRoomStatus: (...args: unknown[]) => mockedProbeRoomStatus(...args),
 }))
 
 function renderTablePage() {
@@ -1721,5 +1723,39 @@ describe('TablePage', () => {
     expect(dialog).not.toHaveTextContent('账号')
     expect(dialog).not.toHaveTextContent('EXP')
     expect(dialog).not.toHaveTextContent('-2')
+  })
+
+  it('shows room expired prompt with back-home button when reconnecting to a timed-out room', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+    mockedProbeRoomStatus.mockResolvedValue('expired')
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onclose?.()
+    })
+
+    expect(await screen.findByText('房间已超时')).toBeInTheDocument()
+    expect(localStorage.getItem('maja.roomCode')).toBeNull()
+    expect(screen.queryByRole('button', { name: '立即重连' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '返回主页' }))
+    expect(mockedNavigate).toHaveBeenCalledWith('/')
   })
 })

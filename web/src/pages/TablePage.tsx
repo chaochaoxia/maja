@@ -11,7 +11,7 @@ import type { SeatDirection } from '../components/dongfeng/types'
 import { MatchSummaryPage } from '../components/MatchSummaryPage'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
-import { startNextRound } from '../lib/api'
+import * as api from '../lib/api'
 import { createResilientRoomSocket, type ResilientSocketController } from '../lib/resilientSocket'
 import { connectRoomSocket } from '../lib/ws'
 import type { ActionType, TableAction, TableChatMessage, TableEvent, TableState, TableStatePayload } from '../types/protocol'
@@ -200,6 +200,8 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const [dealing, setDealing] = useState(false)
   const [holdLastDiscard, setHoldLastDiscard] = useState(false)
   const [socketDisconnected, setSocketDisconnected] = useState(false)
+  const [roomExpired, setRoomExpired] = useState(false)
+  const [reconnectAttempts, setReconnectAttempts] = useState(0)
   const [actionError, setActionError] = useState('')
   const [startingNextRound, setStartingNextRound] = useState(false)
   const [visibleCountdown, setVisibleCountdown] = useState(() => resolveCountdown(state ?? null))
@@ -256,6 +258,9 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       return
     }
 
+    let disposed = false
+    setRoomExpired(false)
+    setReconnectAttempts(0)
     const controller = createResilientRoomSocket({
       connect: () => connectRoomSocket(roomCode, sessionPlayerToken),
       onSocketChange: (socket) => {
@@ -263,6 +268,8 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       },
       onOpen: () => {
         setSocketDisconnected(false)
+        setRoomExpired(false)
+        setReconnectAttempts(0)
         setActionError('')
         setTableState((current) => (current ? { ...current, networkStatus: '网络正常' } : current))
       },
@@ -360,18 +367,31 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       },
       onDisconnect: () => {
         setSocketDisconnected(true)
+        setReconnectAttempts((count) => count + 1)
         setTableState((current) => (current ? { ...current, networkStatus: '正在重连' } : current))
+        if (typeof api.probeRoomStatus === 'function') {
+          void api.probeRoomStatus(roomCode, session?.playerId).then((status) => {
+            if (disposed || status !== 'expired') {
+              return
+            }
+            controller.stop()
+            clearSession()
+            setRoomExpired(true)
+            setTableState((current) => (current ? { ...current, networkStatus: '房间已超时' } : current))
+          })
+        }
       },
     })
     socketControllerRef.current = controller
 
     return () => {
+      disposed = true
       if (socketControllerRef.current === controller) {
         socketControllerRef.current = null
       }
       controller.dispose()
     }
-  }, [navigate, roomCode, sessionRoomCode, sessionPlayerToken, state])
+  }, [navigate, roomCode, session?.playerId, sessionRoomCode, sessionPlayerToken, state])
 
   useEffect(() => {
     setVisibleCountdown(resolveCountdown(tableState ?? state ?? null))
@@ -460,7 +480,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
     setStartingNextRound(true)
     setActionError('')
     try {
-      await startNextRound(roomCode, sessionPlayerToken)
+      await api.startNextRound(roomCode, sessionPlayerToken)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : '开始下一局失败')
       setStartingNextRound(false)
@@ -468,6 +488,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   }
 
   const handleBackHome = () => {
+    socketControllerRef.current?.stop()
     clearSession()
     navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
   }
@@ -563,8 +584,14 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         onSendChat={handleSendChat}
         extras={liveExtras}
         overlay={
-          socketDisconnected ? (
-            <ReconnectOverlay open onRetry={() => socketControllerRef.current?.reconnectNow()} />
+          roomExpired || socketDisconnected ? (
+            <ReconnectOverlay
+              open
+              expired={roomExpired}
+              failedAttempts={reconnectAttempts}
+              onRetry={roomExpired ? undefined : () => socketControllerRef.current?.reconnectNow()}
+              onBackHome={handleBackHome}
+            />
           ) : null
         }
       />

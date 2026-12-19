@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Check, Copy, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
 import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
+import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { SeatCard } from '../components/SeatCard'
 import { AvatarPicker } from '../components/dongfeng/AvatarPicker'
 import { PlayerCardModal, type PublicPlayerProfile } from '../components/dongfeng/PlayerCardModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
-import { createResilientRoomSocket } from '../lib/resilientSocket'
+import { createResilientRoomSocket, type ResilientSocketController } from '../lib/resilientSocket'
 import { connectRoomSocket } from '../lib/ws'
 import type { Room } from '../types/protocol'
 import '../styles/dongfeng.css'
@@ -55,6 +56,8 @@ export function WaitingRoomPage() {
   const [copied, setCopied] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [inspectedPlayer, setInspectedPlayer] = useState<PublicPlayerProfile | null>(null)
+  const [roomExpired, setRoomExpired] = useState(false)
+  const socketControllerRef = useRef<ResilientSocketController | null>(null)
 
   useEffect(() => {
     let disposed = false
@@ -64,11 +67,23 @@ export function WaitingRoomPage() {
       .then((nextRoom) => {
         if (!disposed) {
           setRoom(nextRoom)
+          if (nextRoom.status === 'finished') {
+            socketControllerRef.current?.stop()
+            clearSession()
+            setRoomExpired(true)
+          }
         }
       })
       .catch((err) => {
         if (!disposed) {
-          setError(err instanceof Error ? err.message : '加载房间失败')
+          const message = err instanceof Error ? err.message : '加载房间失败'
+          if (message.toLowerCase().includes('not found') || message.includes('不存在') || message.includes('超时')) {
+            socketControllerRef.current?.stop()
+            clearSession()
+            setRoomExpired(true)
+            return
+          }
+          setError(message)
         }
       })
 
@@ -82,6 +97,7 @@ export function WaitingRoomPage() {
       return
     }
 
+    let disposed = false
     const disconnectNotice = '房间连接已断开，正在自动重连…'
     const controller = createResilientRoomSocket({
       connect: () => connectRoomSocket(roomCode, sessionPlayerToken),
@@ -108,13 +124,28 @@ export function WaitingRoomPage() {
       },
       onDisconnect: () => {
         setError((current) => current || disconnectNotice)
+        if (typeof api.probeRoomStatus === 'function') {
+          void api.probeRoomStatus(roomCode, sessionPlayerId).then((status) => {
+            if (disposed || status !== 'expired') {
+              return
+            }
+            controller.stop()
+            clearSession()
+            setRoomExpired(true)
+          })
+        }
       },
     })
+    socketControllerRef.current = controller
 
     return () => {
+      disposed = true
+      if (socketControllerRef.current === controller) {
+        socketControllerRef.current = null
+      }
       controller.dispose()
     }
-  }, [navigate, roomCode, sessionPlayerToken, sessionRoomCode])
+  }, [navigate, roomCode, sessionPlayerId, sessionPlayerToken, sessionRoomCode])
 
   const occupiedSeats = room.seats.filter((seat) => seat.playerId).length
   const ownerSeat = room.seats.find((seat) => seat.owner)
@@ -343,6 +374,15 @@ export function WaitingRoomPage() {
 
       <PlayerCardModal player={inspectedPlayer} onClose={() => setInspectedPlayer(null)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ReconnectOverlay
+        open={roomExpired}
+        expired
+        onBackHome={() => {
+          socketControllerRef.current?.stop()
+          clearSession()
+          navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
+        }}
+      />
     </main>
   )
 }

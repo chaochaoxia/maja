@@ -176,6 +176,30 @@ export async function getRoom(roomCode: string): Promise<Room> {
   return readJSONOrThrow<Room>(response)
 }
 
+export type RoomProbeStatus = 'ok' | 'expired' | 'unreachable'
+
+export async function probeRoomStatus(roomCode: string, playerId?: string): Promise<RoomProbeStatus> {
+  try {
+    const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}`))
+    if (response.status === 404 || response.status === 410) {
+      return 'expired'
+    }
+    if (!response.ok) {
+      return 'unreachable'
+    }
+    const room = (await response.json()) as Room
+    if (room.status === 'finished') {
+      return 'expired'
+    }
+    if (playerId && Array.isArray(room.seats) && !room.seats.some((seat) => seat.playerId === playerId)) {
+      return 'expired'
+    }
+    return 'ok'
+  } catch {
+    return 'unreachable'
+  }
+}
+
 export async function startMatch(roomCode: string, playerToken: string): Promise<Room> {
   return postRoomAction(roomCode, '/start', playerToken)
 }

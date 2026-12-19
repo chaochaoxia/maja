@@ -568,4 +568,31 @@ describe('WaitingRoomPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭玩家信息' }))
     expect(screen.queryByRole('dialog', { name: '玩家信息' })).not.toBeInTheDocument()
   })
+
+  it('shows room expired modal with back-home button when reopening a timed-out waiting room', async () => {
+    mockedGetRoom.mockRejectedValue(new Error('room not found'))
+    localStorage.setItem('maja.playerId', 'p2')
+    localStorage.setItem('maja.playerToken', 'token-p2')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+      onclose: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('房间已超时')).toBeInTheDocument()
+    expect(localStorage.getItem('maja.roomCode')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '返回主页' }))
+    expect(mockedNavigate).toHaveBeenCalledWith('/')
+  })
 })
