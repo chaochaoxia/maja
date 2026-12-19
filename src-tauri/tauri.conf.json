@@ -46,6 +46,9 @@
         "languages": ["SimpChinese", "English"],
         "displayLanguageSelector": false
       }
+    },
+    "android": {
+      "minSdkVersion": 24
     }
   }
 }
