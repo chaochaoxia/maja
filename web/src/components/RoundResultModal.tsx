@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Sparkles, Trophy } from 'lucide-react'
+import { LevelBadge } from './dongfeng/LevelBadge'
 import { sortTiles } from './dongfeng/tileOrder'
 import { Face } from './dongfeng/tiles'
 import type { RoundResult, SettlementHand } from '../types/protocol'
@@ -125,6 +126,7 @@ export function RoundResultModal({ result, open = false, footer }: Props) {
   const bonusTiles = result.bonusTiles ?? []
   const bonusHitSet = new Set(result.bonusHitTiles ?? [])
   const bonusHitCount = result.bonusHitTiles?.length ?? 0
+  const expRewards = result.expRewards ?? []
   const hasMeta = Boolean(bonusTiles.length > 0 || result.bonusTile || result.patternLabel || result.multiplierLabel)
 
   return (
@@ -181,6 +183,22 @@ export function RoundResultModal({ result, open = false, footer }: Props) {
         {hands.length > 0 ? <SettlementHands hands={hands} /> : null}
         <div className="df-settle-side">
           <ScoreLedger gangScores={gangScores} huScores={huScores} roundScores={roundScores} totalScores={result.totalScores} />
+          {expRewards.length > 0 ? (
+            <div className="df-exp-rewards" aria-label="本局经验奖励">
+              {expRewards.map((reward) => (
+                <div key={`${reward.userId}-${reward.seatIndex}`} className={reward.leveledUp ? 'df-exp-reward-row is-level-up' : 'df-exp-reward-row'}>
+                  <span className="df-exp-reward-name">
+                    <strong>{reward.nickname}</strong>
+                    <LevelBadge level={reward.levelAfter} title={reward.titleAfter} showTitle={Boolean(reward.leveledUp)} size="xs" />
+                  </span>
+                  <span className="df-exp-reward-gain">
+                    +{reward.gained} EXP{reward.wonHu ? '（对局+1 · 胡牌+1）' : '（对局+1）'}
+                    {reward.leveledUp ? <em>晋升！</em> : null}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {footer ? <div className="df-sheet-footer">{footer}</div> : null}
         </div>
       </div>

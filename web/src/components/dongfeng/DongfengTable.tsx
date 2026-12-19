@@ -3,6 +3,9 @@ import { MessageSquareText, Palette, RotateCcw, Sparkles, Wifi, WifiOff } from '
 import '../../styles/dongfeng.css'
 import { avatarImageSrc } from './avatars'
 import { ChatPanel } from './ChatPanel'
+import { LevelBadge } from './LevelBadge'
+import { levelClassName } from './levels'
+import { PlayerCardModal, type PublicPlayerProfile } from './PlayerCardModal'
 import { SelfHand } from './SelfHand'
 import { SettingsModal } from './SettingsModal'
 import { TableCloth, type ChatBubbleMap } from './TableCloth'
@@ -128,6 +131,7 @@ export function DongfengTable({
   } | null>(null)
   const prevWaitingLenRef = useRef(waiting.length)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [inspectedPlayer, setInspectedPlayer] = useState<PublicPlayerProfile | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const seenChatCountRef = useRef(chatMessages.length)
@@ -193,6 +197,7 @@ export function DongfengTable({
   const shownActions = actions ?? previewActions
   const selfInitial = (selfName ?? '你').trim().charAt(0).toUpperCase()
   const selfAvatarSrc = avatarImageSrc(model.selfAvatar)
+  const selfLvClass = levelClassName(model.selfLevel)
   const numericSelfScore = Number(model.selfScore)
   const selfNegative = !Number.isNaN(numericSelfScore) && numericSelfScore < 0
   const isOffline = banner?.networkStatus.includes('中断') ?? false
@@ -236,6 +241,7 @@ export function DongfengTable({
           showNames={Boolean(banner)}
           holdLastDiscard={holdLastDiscard}
           chatBubbles={chatBubbles}
+          onInspectPlayer={setInspectedPlayer}
         >
           <SelfHand
             melds={model.self.melds}
@@ -364,7 +370,7 @@ export function DongfengTable({
         })()}
 
         <footer className="df-dock">
-          <div className="df-dock-player">
+          <div className={`df-dock-player${selfLvClass ? ` ${selfLvClass}` : ''}`}>
             {chatBubbles?.self ? (
               <div key={chatBubbles.self.id} className="df-chat-bubble df-chat-bubble-self" role="status">
                 {chatBubbles.self.text}
@@ -372,7 +378,7 @@ export function DongfengTable({
             ) : null}
             <span className="df-avatar-slot">
               <span
-                className={`${model.self.currentTurn ? 'df-avatar df-avatar-self df-avatar-tone-0 is-turn' : 'df-avatar df-avatar-self df-avatar-tone-0'}${selfAvatarSrc ? ' has-photo' : ''}`}
+                className={`${model.self.currentTurn ? 'df-avatar df-avatar-self df-avatar-tone-0 is-turn' : 'df-avatar df-avatar-self df-avatar-tone-0'}${selfAvatarSrc ? ' has-photo' : ''}${selfLvClass ? ` ${selfLvClass}` : ''}`}
                 role="img"
                 aria-label={selfName ?? '自己'}
               >
@@ -397,7 +403,10 @@ export function DongfengTable({
               {model.self.currentTurn ? <em className="df-turn-flag">出牌</em> : null}
             </span>
             <div className="df-dock-meta">
-              {selfName ? <span className="df-self-name">{selfName}</span> : <span className="df-self-name">本家</span>}
+              <div className="df-dock-name-row">
+                {selfName ? <span className="df-self-name">{selfName}</span> : <span className="df-self-name">本家</span>}
+                {model.selfLevel ? <LevelBadge level={model.selfLevel} title={model.selfTitle} showTitle size="xs" /> : null}
+              </div>
               <span className={selfNegative ? 'df-coins is-down' : 'df-coins'}>{model.selfScore}</span>
             </div>
           </div>
@@ -450,6 +459,7 @@ export function DongfengTable({
           onClose={() => setChatOpen(false)}
           onSend={(text, quick) => onSendChat?.(text, quick)}
         />
+        <PlayerCardModal player={inspectedPlayer} onClose={() => setInspectedPlayer(null)} />
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         {pendingWildDiscard ? (
           <div

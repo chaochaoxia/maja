@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
 import { DongfengTable, type LiveAction, type TileFlyer } from '../components/dongfeng/DongfengTable'
 import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
@@ -360,7 +361,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           return
         }
         if (payload.type === 'room.dismissed') {
-          navigate('/')
+          navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
       }
       socket.onerror = () => {
@@ -487,7 +488,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
 
   const handleBackHome = () => {
     clearSession()
-    navigate('/')
+    navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
   }
 
   const nextRoundButton = isOwner ? (

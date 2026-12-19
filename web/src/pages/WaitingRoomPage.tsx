@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Check, Copy, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
+import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
 import { SeatCard } from '../components/SeatCard'
 import { AvatarPicker } from '../components/dongfeng/AvatarPicker'
+import { PlayerCardModal, type PublicPlayerProfile } from '../components/dongfeng/PlayerCardModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
 import { connectRoomSocket } from '../lib/ws'
@@ -51,6 +53,7 @@ export function WaitingRoomPage() {
   const [submitting, setSubmitting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [inspectedPlayer, setInspectedPlayer] = useState<PublicPlayerProfile | null>(null)
 
   useEffect(() => {
     let disposed = false
@@ -97,7 +100,7 @@ export function WaitingRoomPage() {
           return
         }
         if (payload.type === 'room.dismissed') {
-          navigate('/')
+          navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
       }
       socket.onerror = () => {
@@ -121,13 +124,7 @@ export function WaitingRoomPage() {
     () => room.seats.find((seat) => seat.playerId === sessionPlayerId),
     [room.seats, sessionPlayerId],
   )
-  const otherTakenAvatars = useMemo(
-    () =>
-      room.seats
-        .filter((seat) => seat.playerId && seat.playerId !== sessionPlayerId && seat.avatar)
-        .map((seat) => seat.avatar as string),
-    [room.seats, sessionPlayerId],
-  )
+  const isLoggedInSeat = Boolean(currentSeat?.userId)
 
   const canStart = Boolean(currentSeat?.owner) && occupiedSeats >= 2 && !submitting
   const canDismiss = Boolean(currentSeat?.owner) && !submitting
@@ -204,7 +201,7 @@ export function WaitingRoomPage() {
     try {
       await api.leaveRoom(roomCode, session.playerToken)
       clearSession()
-      navigate('/')
+      navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
     } catch (err) {
       setError(err instanceof Error ? err.message : '离开房间失败')
     } finally {
@@ -221,7 +218,7 @@ export function WaitingRoomPage() {
     try {
       await api.dismissRoom(roomCode, session.playerToken)
       clearSession()
-      navigate('/')
+      navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
     } catch (err) {
       setError(err instanceof Error ? err.message : '解散房间失败')
     } finally {
@@ -290,21 +287,30 @@ export function WaitingRoomPage() {
                     isSelf={Boolean(sessionPlayerId && seat.playerId === sessionPlayerId)}
                     selectable={canCustomize}
                     onSelect={(targetIdx) => void handleSelectSeat(targetIdx)}
+                    onInspect={(targetSeat) =>
+                      setInspectedPlayer({
+                        nickname: targetSeat.nickname ?? '牌友',
+                        avatar: targetSeat.avatar,
+                        level: targetSeat.level,
+                        title: targetSeat.title,
+                      })
+                    }
                   />
                 )
               })}
             </div>
           </div>
 
-          <div className="df-wait-avatar-section">
-            <AvatarPicker
-              value={currentSeat?.avatar ?? ''}
-              takenAvatars={otherTakenAvatars}
-              disabled={!canCustomize}
-              compact
-              onChange={(avatarId) => void handleSelectAvatar(avatarId)}
-            />
-          </div>
+          {!isLoggedInSeat ? (
+            <div className="df-wait-avatar-section">
+              <AvatarPicker
+                value={currentSeat?.avatar ?? ''}
+                disabled={!canCustomize}
+                compact
+                onChange={(avatarId) => void handleSelectAvatar(avatarId)}
+              />
+            </div>
+          ) : null}
 
           <div className="df-wait-footer">
             <p className="df-wait-owner">房主：{ownerSeat?.nickname ?? '未定'}</p>
@@ -335,6 +341,7 @@ export function WaitingRoomPage() {
         </div>
       </section>
 
+      <PlayerCardModal player={inspectedPlayer} onClose={() => setInspectedPlayer(null)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </main>
   )

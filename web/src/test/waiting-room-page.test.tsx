@@ -422,7 +422,7 @@ describe('WaitingRoomPage', () => {
     })
   })
 
-  it('allows selecting an empty seat and locks avatars already taken by other players', async () => {
+  it('allows selecting an empty seat and switching to any avatar without per-room uniqueness lock', async () => {
     mockedGetRoom.mockResolvedValue({
       id: 'room-1',
       roomCode: '824613',
@@ -431,7 +431,7 @@ describe('WaitingRoomPage', () => {
       currentRound: 0,
       status: 'waiting',
       seats: [
-        { index: 0, seatIndex: 0, playerId: 'p1', nickname: '阿杰', avatar: 'avatar-1', online: true, owner: true },
+        { index: 0, seatIndex: 0, playerId: 'p1', userId: 'u_1', nickname: '阿杰', avatar: 'avatar-1', level: 8, title: '发牌机亲戚', online: true, owner: true },
         { index: 1, seatIndex: 1, playerId: 'p2', nickname: '林叔', avatar: 'avatar-3', online: true },
         { index: 2, seatIndex: 2, online: false },
         { index: 3, seatIndex: 3, online: false },
@@ -445,7 +445,7 @@ describe('WaitingRoomPage', () => {
       currentRound: 0,
       status: 'waiting',
       seats: [
-        { index: 0, seatIndex: 0, playerId: 'p1', nickname: '阿杰', avatar: 'avatar-1', online: true, owner: true },
+        { index: 0, seatIndex: 0, playerId: 'p1', userId: 'u_1', nickname: '阿杰', avatar: 'avatar-1', level: 8, title: '发牌机亲戚', online: true, owner: true },
         { index: 1, seatIndex: 1, online: false },
         { index: 2, seatIndex: 2, online: false },
         { index: 3, seatIndex: 3, playerId: 'p2', nickname: '林叔', avatar: 'avatar-3', online: true },
@@ -459,10 +459,79 @@ describe('WaitingRoomPage', () => {
       currentRound: 0,
       status: 'waiting',
       seats: [
-        { index: 0, seatIndex: 0, playerId: 'p1', nickname: '阿杰', avatar: 'avatar-1', online: true, owner: true },
+        { index: 0, seatIndex: 0, playerId: 'p1', userId: 'u_1', nickname: '阿杰', avatar: 'avatar-1', level: 8, title: '发牌机亲戚', online: true, owner: true },
         { index: 1, seatIndex: 1, online: false },
         { index: 2, seatIndex: 2, online: false },
-        { index: 3, seatIndex: 3, playerId: 'p2', nickname: '林叔', avatar: 'avatar-5', online: true },
+        { index: 3, seatIndex: 3, playerId: 'p2', nickname: '林叔', avatar: 'avatar-1', online: true },
+      ],
+    })
+    localStorage.setItem('maja.playerId', 'p2')
+    localStorage.setItem('maja.playerToken', 'token-p2')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('房主：阿杰')
+    expect(screen.getByText('LV.8')).toBeInTheDocument()
+    expect(screen.getByText('发牌机亲戚')).toBeInTheDocument()
+
+    // Click empty seat 4 ("坐到座位 4")
+    fireEvent.click(screen.getByRole('button', { name: '坐到座位 4' }))
+    await waitFor(() => {
+      expect(mockedSelectSeat).toHaveBeenCalledWith('824613', 'token-p2', 3)
+    })
+
+    // Avatar-1 is also selectable (no per-room uniqueness lock)
+    const duckBtn = screen.getByRole('button', { name: '呆头鸭' })
+    expect(duckBtn).toBeEnabled()
+    fireEvent.click(duckBtn)
+    await waitFor(() => {
+      expect(mockedSelectAvatar).toHaveBeenCalledWith('824613', 'token-p2', 'avatar-1')
+    })
+  })
+
+  it('shows only avatar, nickname, level and title when inspecting another player in waiting room', async () => {
+    mockedGetRoom.mockResolvedValue({
+      id: 'room-1',
+      roomCode: '824613',
+      ownerPlayerId: 'p1',
+      totalRounds: 8,
+      currentRound: 0,
+      status: 'waiting',
+      seats: [
+        {
+          index: 0,
+          seatIndex: 0,
+          playerId: 'p1',
+          userId: 'u_1',
+          nickname: '阿杰',
+          avatar: 'avatar-1',
+          level: 8,
+          title: '发牌机亲戚',
+          online: true,
+          owner: true,
+        },
+        {
+          index: 1,
+          seatIndex: 1,
+          playerId: 'p2',
+          nickname: '林叔',
+          avatar: 'avatar-3',
+          online: true,
+        },
+        { index: 2, seatIndex: 2, online: false },
+        { index: 3, seatIndex: 3, online: false },
       ],
     })
     localStorage.setItem('maja.playerId', 'p2')
@@ -484,19 +553,19 @@ describe('WaitingRoomPage', () => {
 
     await screen.findByText('房主：阿杰')
 
-    // Avatar-1 is taken by 阿杰, so 林叔 cannot click it
-    expect(screen.getByRole('button', { name: '呆头鸭（已被选择）' })).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('查看 阿杰 信息'))
+    const dialog = screen.getByRole('dialog', { name: '玩家信息' })
+    expect(dialog).toHaveTextContent('阿杰')
+    expect(dialog).toHaveTextContent('LV.8')
+    expect(dialog).toHaveTextContent('发牌机亲戚')
+    expect(dialog.querySelector('img[alt="阿杰"]')).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent('账号')
+    expect(dialog).not.toHaveTextContent('EXP')
+    expect(dialog).not.toHaveTextContent('修改密码')
+    expect(dialog).not.toHaveTextContent('在线')
+    expect(dialog).not.toHaveTextContent('房主')
 
-    // Click empty seat 4 ("坐到座位 4")
-    fireEvent.click(screen.getByRole('button', { name: '坐到座位 4' }))
-    await waitFor(() => {
-      expect(mockedSelectSeat).toHaveBeenCalledWith('824613', 'token-p2', 3)
-    })
-
-    // Pick unused avatar-5 (熬夜熊)
-    fireEvent.click(screen.getByRole('button', { name: '熬夜熊' }))
-    await waitFor(() => {
-      expect(mockedSelectAvatar).toHaveBeenCalledWith('824613', 'token-p2', 'avatar-5')
-    })
+    fireEvent.click(screen.getByRole('button', { name: '关闭玩家信息' }))
+    expect(screen.queryByRole('dialog', { name: '玩家信息' })).not.toBeInTheDocument()
   })
 })

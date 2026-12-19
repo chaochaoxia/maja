@@ -10,6 +10,8 @@ export type SeatSide = {
   name: string
   score: string
   avatar?: string
+  level?: number
+  title?: string
   badge?: string
   wind?: string
   online?: boolean
@@ -28,6 +30,8 @@ export type DongfengTableModel = {
   captionDetail: string
   selfScore: string
   selfAvatar?: string
+  selfLevel?: number
+  selfTitle?: string
   selfWind?: string
   selfIsDealer?: boolean
   activeDirection?: SeatDirection

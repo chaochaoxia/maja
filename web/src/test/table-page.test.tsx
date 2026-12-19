@@ -1629,4 +1629,97 @@ describe('TablePage', () => {
     expect(hint.querySelector('img[alt="9条"]')).toBeTruthy()
     expect(hint).toHaveTextContent('任意')
   })
+
+  it('renders player level badges on table and EXP level-up rewards in settlement', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/888666/table']}>
+        <TablePage
+          state={{
+            roomCode: '888666',
+            joinCode: '888666',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 40,
+            phase: 'settling',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：结算中',
+            currentEvent: '当前事件：你 · 自摸胡',
+            opponents: [
+              { seatIndex: 1, nickname: '林叔', score: -2, online: true, melds: [], level: 6, title: '红中批发商' },
+            ],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: 2, online: true, melds: [], level: 10, title: '万物皆可胡' },
+            selfMelds: [],
+            handTiles: ['1万', '2万', '3万'],
+            selfActions: [],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 0,
+            roundResult: {
+              title: '本局结算',
+              winnerLine: '你 · 自摸胡',
+              deltas: [{ nickname: '你', delta: 2 }],
+              totalScores: [{ nickname: '你', score: 2 }],
+              expRewards: [
+                {
+                  seatIndex: 0,
+                  userId: 'u_0001',
+                  nickname: '你',
+                  gained: 2,
+                  wonHu: true,
+                  totalExp: 30,
+                  levelBefore: 1,
+                  levelAfter: 2,
+                  titleAfter: '麻将绝缘体',
+                  leveledUp: true,
+                },
+              ],
+            },
+          }}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText('LV.10')).toBeInTheDocument()
+    expect(screen.getByText('万物皆可胡')).toBeInTheDocument()
+    expect(screen.getByText('LV.6')).toBeInTheDocument()
+    expect(screen.getByText('+2 EXP（对局+1 · 胡牌+1）')).toBeInTheDocument()
+    expect(screen.getByText('晋升！')).toBeInTheDocument()
+  })
+
+  it('shows only avatar, nickname, level and title when clicking an opponent on the table', () => {
+    render(
+      <MemoryRouter initialEntries={['/room/824613/table']}>
+        <TablePage
+          state={{
+            roomCode: '824613',
+            roundIndex: 1,
+            totalRounds: 8,
+            remainingTiles: 64,
+            phase: 'acting',
+            networkStatus: '网络正常',
+            phaseText: '当前阶段：出牌阶段',
+            currentEvent: '当前事件：轮到你出牌',
+            opponents: [
+              { seatIndex: 1, nickname: '林叔', avatar: 'avatar-2', score: -2, online: true, melds: [], level: 6, title: '红中批发商' },
+            ],
+            selfPlayer: { seatIndex: 0, nickname: '你', score: 2, online: true, melds: [], level: 3, title: '见牌就碰怪' },
+            selfMelds: [],
+            handTiles: ['1万', '2万', '3万'],
+            selfActions: [],
+            centerDiscards: { top: [], left: [], right: [], bottom: [] },
+            countdown: 15,
+          }}
+        />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByLabelText('查看 林叔 信息'))
+    const dialog = screen.getByRole('dialog', { name: '玩家信息' })
+    expect(dialog).toHaveTextContent('林叔')
+    expect(dialog).toHaveTextContent('LV.6')
+    expect(dialog).toHaveTextContent('红中批发商')
+    expect(dialog.querySelector('img[alt="林叔"]')).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent('账号')
+    expect(dialog).not.toHaveTextContent('EXP')
+    expect(dialog).not.toHaveTextContent('-2')
+  })
 })
