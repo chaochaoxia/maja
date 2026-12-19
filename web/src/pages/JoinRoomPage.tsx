@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Award, DoorOpen, LogOut, Palette, Plus, Sparkles, UserCog, Users } from 'lucide-react'
+import { Award, DoorOpen, Download, LogOut, Palette, Plus, Sparkles, UserCog, Users } from 'lucide-react'
 import {
   clearAuthSession,
   clearGuestIdentity,
@@ -13,6 +13,7 @@ import { writeSession } from '../app/session-context'
 import { avatarImageSrc } from '../components/dongfeng/avatars'
 import { LevelBadge } from '../components/dongfeng/LevelBadge'
 import { levelClassName } from '../components/dongfeng/levels'
+import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/DownloadModal'
 import { ProfileModal } from '../components/dongfeng/ProfileModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import { Face } from '../components/dongfeng/tiles'
@@ -36,6 +37,8 @@ export function JoinRoomPage() {
   const [ruleSet, setRuleSet] = useState<RuleSet>('classic')
   const [joinOpen, setJoinOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [downloadOpen, setDownloadOpen] = useState(false)
+  const showDownload = shouldShowDownloadEntry()
   const [profileOpen, setProfileOpen] = useState(false)
   const [profileTab, setProfileTab] = useState<'profile' | 'password' | 'levels'>('profile')
   const [error, setError] = useState('')
@@ -236,6 +239,12 @@ export function JoinRoomPage() {
                 <span>等级图鉴</span>
               </button>
             </>
+          ) : null}
+          {showDownload ? (
+            <button type="button" className="df-nav-btn df-nav-download-btn" onClick={() => setDownloadOpen(true)}>
+              <Download size={15} />
+              <span>下载客户端</span>
+            </button>
           ) : null}
           <button type="button" className="df-nav-btn" onClick={() => setSettingsOpen(true)}>
             <Palette size={15} />
@@ -506,6 +515,7 @@ export function JoinRoomPage() {
         />
       ) : null}
 
+      <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </main>
   )

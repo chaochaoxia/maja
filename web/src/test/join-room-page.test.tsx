@@ -283,4 +283,40 @@ describe('JoinRoomPage (Lobby)', () => {
     })
     expect(await screen.findByText(/密码修改成功/)).toBeInTheDocument()
   })
+
+  it('opens client download modal with direct and GitHub Release links on WelcomePage and hides inside Tauri', () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <WelcomePage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '下载客户端' }))
+    const dialog = screen.getByRole('dialog', { name: '下载客户端' })
+    expect(dialog).toBeInTheDocument()
+
+    const directLinks = dialog.querySelectorAll('a[href^="/downloads/"]')
+    expect(directLinks).toHaveLength(3)
+    expect(dialog.querySelector('a[href="/downloads/Maja-Android-arm64.apk"]')).toBeInTheDocument()
+    expect(dialog.querySelector('a[href="/downloads/Maja-Windows-x64.exe"]')).toBeInTheDocument()
+    expect(dialog.querySelector('a[href="/downloads/Maja-macOS-arm64.dmg"]')).toBeInTheDocument()
+    expect(
+      dialog.querySelector('a[href="https://github.com/chaochaoxia/maja/releases/latest/download/Maja-Android-arm64.apk"]'),
+    ).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('添加到主屏幕')
+    unmount()
+
+    // Inside Tauri native app, the download button is hidden automatically
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    try {
+      render(
+        <MemoryRouter>
+          <WelcomePage />
+        </MemoryRouter>,
+      )
+      expect(screen.queryByRole('button', { name: '下载客户端' })).not.toBeInTheDocument()
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+    }
+  })
 })

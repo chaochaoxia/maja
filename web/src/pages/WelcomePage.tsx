@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, KeyRound, LogIn, Palette, Sparkles, User, UserCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowLeft, Download, KeyRound, LogIn, Palette, Sparkles, User, UserCheck, UserPlus, Users } from 'lucide-react'
 import { writeAuthSession, writeGuestIdentity } from '../app/auth-context'
 import { AvatarPicker } from '../components/dongfeng/AvatarPicker'
 import { pickRandomPresetAvatar } from '../components/dongfeng/avatars'
+import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/DownloadModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import { Face } from '../components/dongfeng/tiles'
 import * as api from '../lib/api'
@@ -17,6 +18,8 @@ export function WelcomePage() {
   const navigate = useNavigate()
   const [mode, setMode] = useState<EntryMode>('menu')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [downloadOpen, setDownloadOpen] = useState(false)
+  const showDownload = shouldShowDownloadEntry()
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -131,10 +134,18 @@ export function WelcomePage() {
             <small>私人麻将在线对战</small>
           </div>
         </div>
-        <button type="button" className="df-nav-btn" onClick={() => setSettingsOpen(true)}>
-          <Palette size={15} />
-          <span>风格与规则</span>
-        </button>
+        <div className="df-nav-right">
+          {showDownload ? (
+            <button type="button" className="df-nav-btn df-nav-download-btn" onClick={() => setDownloadOpen(true)}>
+              <Download size={15} />
+              <span>下载客户端</span>
+            </button>
+          ) : null}
+          <button type="button" className="df-nav-btn" onClick={() => setSettingsOpen(true)}>
+            <Palette size={15} />
+            <span>风格与规则</span>
+          </button>
+        </div>
       </header>
 
       <section className="df-lobby-layout" aria-label="塞狗红中入口">
@@ -414,6 +425,7 @@ export function WelcomePage() {
         </div>
       </section>
 
+      <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </main>
   )
