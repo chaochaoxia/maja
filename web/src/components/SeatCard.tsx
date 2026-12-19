@@ -1,5 +1,7 @@
 import { Crown, UserPlus } from 'lucide-react'
 import { avatarImageSrc, avatarName } from './dongfeng/avatars'
+import { LevelBadge } from './dongfeng/LevelBadge'
+import { levelClassName } from './dongfeng/levels'
 import type { Seat } from '../types/protocol'
 
 type Props = {
@@ -8,16 +10,19 @@ type Props = {
   isSelf?: boolean
   selectable?: boolean
   onSelect?: (seatIndex: number) => void
+  onInspect?: (seat: Seat) => void
 }
 
 const WIND_LABELS = ['东', '南', '西', '北']
 
-export function SeatCard({ seat, seatIndex, isSelf = false, selectable = false, onSelect }: Props) {
+export function SeatCard({ seat, seatIndex, isSelf = false, selectable = false, onSelect, onInspect }: Props) {
   const index = seatIndex ?? seat.seatIndex ?? seat.index ?? 0
   const wind = WIND_LABELS[index] ?? String(index + 1)
   const initial = seat.nickname ? seat.nickname.trim().charAt(0).toUpperCase() : ''
   const avatarSrc = avatarImageSrc(seat.avatar)
   const canPickSeat = selectable && !seat.playerId && Boolean(onSelect)
+  const canInspect = Boolean(seat.playerId && !isSelf && onInspect)
+  const lvClass = levelClassName(seat.level)
 
   return (
     <article
@@ -29,9 +34,25 @@ export function SeatCard({ seat, seatIndex, isSelf = false, selectable = false, 
         seat.owner ? 'owner' : '',
         isSelf ? 'is-self' : '',
         canPickSeat ? 'is-selectable' : '',
+        canInspect ? 'is-inspectable' : '',
+        lvClass,
       ]
         .filter(Boolean)
         .join(' ')}
+      tabIndex={canInspect ? 0 : undefined}
+      aria-label={canInspect ? `查看 ${seat.nickname ?? '玩家'} 信息` : undefined}
+      title={canInspect ? '点击查看玩家信息' : undefined}
+      onClick={canInspect ? () => onInspect?.(seat) : undefined}
+      onKeyDown={
+        canInspect
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                onInspect?.(seat)
+              }
+            }
+          : undefined
+      }
     >
       <div className="df-wait-seat-top">
         <span className="seat-index">座位 {index + 1}</span>
@@ -42,7 +63,7 @@ export function SeatCard({ seat, seatIndex, isSelf = false, selectable = false, 
         <div
           className={
             seat.playerId
-              ? `df-monogram df-monogram-${index}${avatarSrc ? ' has-photo' : ''}`
+              ? `df-monogram df-monogram-${index}${avatarSrc ? ' has-photo' : ''}${lvClass ? ` ${lvClass}` : ''}`
               : 'df-monogram is-empty'
           }
           aria-hidden="true"
@@ -59,6 +80,7 @@ export function SeatCard({ seat, seatIndex, isSelf = false, selectable = false, 
         </div>
         <div className="df-wait-seat-info">
           <strong>{seat.nickname ?? '空座位'}</strong>
+          {seat.level ? <LevelBadge level={seat.level} title={seat.title} showTitle size="xs" /> : null}
           <span className={`df-seat-status ${seat.online ? 'is-online' : seat.playerId ? 'is-offline' : 'is-empty'}`}>
             <i aria-hidden="true" />
             {seat.online ? '在线' : seat.playerId ? '离线' : '待加入'}

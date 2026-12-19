@@ -98,6 +98,8 @@ func buildTablePlayer(room *domain.Room, round *domain.RoundState, seatIndex int
 		SeatIndex:     seatIndex,
 		Nickname:      seat.Nickname,
 		Avatar:        seat.Avatar,
+		Level:         seat.Level,
+		Title:         seat.Title,
 		Owner:         seat.Owner,
 		Score:         scores[seatIndex],
 		Online:        seat.Online,
@@ -341,6 +343,7 @@ func buildRoundResult(room *domain.Room, round *domain.RoundState, selfSeatIndex
 		RoundScores:     roundScores,
 		TotalScores:     totals,
 		Hands:           buildSettlementHands(room, round, selfSeatIndex),
+		ExpRewards:      append([]domain.ExpReward(nil), result.ExpRewards...),
 	}
 }
 

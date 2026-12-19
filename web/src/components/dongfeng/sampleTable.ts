@@ -34,7 +34,7 @@ export function createSampleTable(input: {
     windLabel: '东风圈',
     countdown: '55',
     centerValue: '26',
-    caption: '东风厅',
+    caption: '塞狗红中',
     captionDetail: '底分：1分',
     selfScore: '7.95万',
     selfAvatar: 'avatar-1',

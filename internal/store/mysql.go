@@ -25,7 +25,17 @@ func OpenMySQL(dsn string) (Repository, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := db.AutoMigrate(&RoomModel{}, &RoomRuntimeModel{}, &RoundResultModel{}, &MatchSummaryModel{}, &SessionModel{}, &RoundOpeningModel{}, &RoundActionLogModel{}); err != nil {
+	if err := db.AutoMigrate(
+		&RoomModel{},
+		&RoomRuntimeModel{},
+		&RoundResultModel{},
+		&MatchSummaryModel{},
+		&SessionModel{},
+		&RoundOpeningModel{},
+		&RoundActionLogModel{},
+		&UserModel{},
+		&AuthSessionModel{},
+	); err != nil {
 		return nil, err
 	}
 	if err := applyChineseComments(db); err != nil {
@@ -46,6 +56,8 @@ func applyChineseComments(db *gorm.DB) error {
 		{"match_summary_models", "整场结算汇总"},
 		{"round_opening_models", "小局开局快照"},
 		{"round_action_log_models", "小局操作日志"},
+		{"user_models", "注册用户"},
+		{"auth_session_models", "用户认证会话"},
 	}
 	for _, table := range tables {
 		comment := strings.ReplaceAll(table.comment, "'", "''")
@@ -249,4 +261,74 @@ func (r *MySQLRepository) MaxRoundActionSeq(roomCode string, roundIndex int) (in
 		Select("COALESCE(MAX(seq), 0)").
 		Scan(&seq).Error
 	return seq, err
+}
+
+// SaveUser 创建或更新用户信息。
+func (r *MySQLRepository) SaveUser(model UserModel) error {
+	var existing UserModel
+	err := r.db.Where("user_id = ?", model.UserID).First(&existing).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return r.db.Create(&model).Error
+		}
+		return err
+	}
+	model.ID = existing.ID
+	model.CreatedAt = existing.CreatedAt
+	return r.db.Save(&model).Error
+}
+
+// GetUserByID 按 userID 查询用户。
+func (r *MySQLRepository) GetUserByID(userID string) (UserModel, error) {
+	var model UserModel
+	err := r.db.Where("user_id = ?", userID).First(&model).Error
+	return model, err
+}
+
+// GetUserByUsername 按登录账号查询用户。
+func (r *MySQLRepository) GetUserByUsername(username string) (UserModel, error) {
+	var model UserModel
+	err := r.db.Where("username = ?", username).First(&model).Error
+	return model, err
+}
+
+// ListUsers 读取全部注册用户。
+func (r *MySQLRepository) ListUsers() ([]UserModel, error) {
+	var models []UserModel
+	err := r.db.Order("id asc").Find(&models).Error
+	return models, err
+}
+
+// SaveAuthSession 保存或更新认证会话。
+func (r *MySQLRepository) SaveAuthSession(model AuthSessionModel) error {
+	var existing AuthSessionModel
+	err := r.db.Where("token = ?", model.Token).First(&existing).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return r.db.Create(&model).Error
+		}
+		return err
+	}
+	model.ID = existing.ID
+	model.CreatedAt = existing.CreatedAt
+	return r.db.Save(&model).Error
+}
+
+// GetAuthSession 按 token 查询认证会话。
+func (r *MySQLRepository) GetAuthSession(token string) (AuthSessionModel, error) {
+	var model AuthSessionModel
+	err := r.db.Where("token = ?", token).First(&model).Error
+	return model, err
+}
+
+// DeleteAuthSession 删除指定认证会话。
+func (r *MySQLRepository) DeleteAuthSession(token string) error {
+	return r.db.Where("token = ?", token).Delete(&AuthSessionModel{}).Error
+}
+
+// ListAuthSessions 读取全部认证会话。
+func (r *MySQLRepository) ListAuthSessions() ([]AuthSessionModel, error) {
+	var models []AuthSessionModel
+	err := r.db.Order("id asc").Find(&models).Error
+	return models, err
 }

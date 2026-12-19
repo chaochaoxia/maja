@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Check, Copy, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
+import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
+import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { SeatCard } from '../components/SeatCard'
 import { AvatarPicker } from '../components/dongfeng/AvatarPicker'
+import { PlayerCardModal, type PublicPlayerProfile } from '../components/dongfeng/PlayerCardModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
+import { createResilientRoomSocket, type ResilientSocketController } from '../lib/resilientSocket'
 import { connectRoomSocket } from '../lib/ws'
 import type { Room } from '../types/protocol'
 import '../styles/dongfeng.css'
@@ -51,6 +55,9 @@ export function WaitingRoomPage() {
   const [submitting, setSubmitting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [inspectedPlayer, setInspectedPlayer] = useState<PublicPlayerProfile | null>(null)
+  const [roomExpired, setRoomExpired] = useState(false)
+  const socketControllerRef = useRef<ResilientSocketController | null>(null)
 
   useEffect(() => {
     let disposed = false
@@ -60,11 +67,23 @@ export function WaitingRoomPage() {
       .then((nextRoom) => {
         if (!disposed) {
           setRoom(nextRoom)
+          if (nextRoom.status === 'finished') {
+            socketControllerRef.current?.stop()
+            clearSession()
+            setRoomExpired(true)
+          }
         }
       })
       .catch((err) => {
         if (!disposed) {
-          setError(err instanceof Error ? err.message : '加载房间失败')
+          const message = err instanceof Error ? err.message : '加载房间失败'
+          if (message.toLowerCase().includes('not found') || message.includes('不存在') || message.includes('超时')) {
+            socketControllerRef.current?.stop()
+            clearSession()
+            setRoomExpired(true)
+            return
+          }
+          setError(message)
         }
       })
 
@@ -79,41 +98,54 @@ export function WaitingRoomPage() {
     }
 
     let disposed = false
-    let socket: WebSocket | null = null
-    const connectTimer = window.setTimeout(() => {
-      if (disposed) {
-        return
-      }
-      socket = connectRoomSocket(roomCode, sessionPlayerToken)
-      socket.onmessage = (event) => {
+    const disconnectNotice = '房间连接已断开，正在自动重连…'
+    const controller = createResilientRoomSocket({
+      connect: () => connectRoomSocket(roomCode, sessionPlayerToken),
+      onOpen: () => {
+        setError((current) => (current === disconnectNotice ? '' : current))
+      },
+      onMessage: (event) => {
         const payload = JSON.parse(event.data) as WaitingRoomEvent
         if (payload.type === 'room.snapshot') {
+          setError((current) => (current === disconnectNotice ? '' : current))
           setRoom(payload.data)
           return
         }
         if (payload.type === 'room.match_started') {
+          controller.stop()
           setRoom(payload.data)
           navigate(`/room/${roomCode}/table`)
           return
         }
         if (payload.type === 'room.dismissed') {
-          navigate('/')
+          controller.stop()
+          navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
-      }
-      socket.onerror = () => {
-        if (disposed) {
-          return
+      },
+      onDisconnect: () => {
+        setError((current) => current || disconnectNotice)
+        if (typeof api.probeRoomStatus === 'function') {
+          void api.probeRoomStatus(roomCode, sessionPlayerId).then((status) => {
+            if (disposed || status !== 'expired') {
+              return
+            }
+            controller.stop()
+            clearSession()
+            setRoomExpired(true)
+          })
         }
-        setError((current) => current || '房间连接已断开')
-      }
-    }, 0)
+      },
+    })
+    socketControllerRef.current = controller
 
     return () => {
       disposed = true
-      window.clearTimeout(connectTimer)
-      socket?.close()
+      if (socketControllerRef.current === controller) {
+        socketControllerRef.current = null
+      }
+      controller.dispose()
     }
-  }, [navigate, roomCode, sessionPlayerToken, sessionRoomCode])
+  }, [navigate, roomCode, sessionPlayerId, sessionPlayerToken, sessionRoomCode])
 
   const occupiedSeats = room.seats.filter((seat) => seat.playerId).length
   const ownerSeat = room.seats.find((seat) => seat.owner)
@@ -121,13 +153,7 @@ export function WaitingRoomPage() {
     () => room.seats.find((seat) => seat.playerId === sessionPlayerId),
     [room.seats, sessionPlayerId],
   )
-  const otherTakenAvatars = useMemo(
-    () =>
-      room.seats
-        .filter((seat) => seat.playerId && seat.playerId !== sessionPlayerId && seat.avatar)
-        .map((seat) => seat.avatar as string),
-    [room.seats, sessionPlayerId],
-  )
+  const isLoggedInSeat = Boolean(currentSeat?.userId)
 
   const canStart = Boolean(currentSeat?.owner) && occupiedSeats >= 2 && !submitting
   const canDismiss = Boolean(currentSeat?.owner) && !submitting
@@ -204,7 +230,7 @@ export function WaitingRoomPage() {
     try {
       await api.leaveRoom(roomCode, session.playerToken)
       clearSession()
-      navigate('/')
+      navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
     } catch (err) {
       setError(err instanceof Error ? err.message : '离开房间失败')
     } finally {
@@ -221,7 +247,7 @@ export function WaitingRoomPage() {
     try {
       await api.dismissRoom(roomCode, session.playerToken)
       clearSession()
-      navigate('/')
+      navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
     } catch (err) {
       setError(err instanceof Error ? err.message : '解散房间失败')
     } finally {
@@ -235,9 +261,11 @@ export function WaitingRoomPage() {
 
       <header className="df-shell-nav">
         <div className="df-brand-pill">
-          <span className="df-brand-seal">東</span>
+          <span className="df-brand-seal">
+            <img src="/brand-icon.png" alt="塞狗红中" draggable={false} />
+          </span>
           <div className="df-brand-copy">
-            <strong>东风厅 · 候场室</strong>
+            <strong>塞狗红中 · 候场室</strong>
             <small>{currentSeat?.nickname ? `已入座：${currentSeat.nickname}` : '等待入座'}</small>
           </div>
         </div>
@@ -276,7 +304,7 @@ export function WaitingRoomPage() {
 
           <div className="df-wait-table-stage">
             <div className="df-wait-table-core" aria-hidden="true">
-              <span>東</span>
+              <img src="/brand-icon.png" alt="" draggable={false} />
               <small>{occupiedSeats >= 2 ? '随时可开' : '等待牌友'}</small>
             </div>
             <div className="df-seat-grid">
@@ -290,21 +318,30 @@ export function WaitingRoomPage() {
                     isSelf={Boolean(sessionPlayerId && seat.playerId === sessionPlayerId)}
                     selectable={canCustomize}
                     onSelect={(targetIdx) => void handleSelectSeat(targetIdx)}
+                    onInspect={(targetSeat) =>
+                      setInspectedPlayer({
+                        nickname: targetSeat.nickname ?? '牌友',
+                        avatar: targetSeat.avatar,
+                        level: targetSeat.level,
+                        title: targetSeat.title,
+                      })
+                    }
                   />
                 )
               })}
             </div>
           </div>
 
-          <div className="df-wait-avatar-section">
-            <AvatarPicker
-              value={currentSeat?.avatar ?? ''}
-              takenAvatars={otherTakenAvatars}
-              disabled={!canCustomize}
-              compact
-              onChange={(avatarId) => void handleSelectAvatar(avatarId)}
-            />
-          </div>
+          {!isLoggedInSeat ? (
+            <div className="df-wait-avatar-section">
+              <AvatarPicker
+                value={currentSeat?.avatar ?? ''}
+                disabled={!canCustomize}
+                compact
+                onChange={(avatarId) => void handleSelectAvatar(avatarId)}
+              />
+            </div>
+          ) : null}
 
           <div className="df-wait-footer">
             <p className="df-wait-owner">房主：{ownerSeat?.nickname ?? '未定'}</p>
@@ -335,7 +372,17 @@ export function WaitingRoomPage() {
         </div>
       </section>
 
+      <PlayerCardModal player={inspectedPlayer} onClose={() => setInspectedPlayer(null)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ReconnectOverlay
+        open={roomExpired}
+        expired
+        onBackHome={() => {
+          socketControllerRef.current?.stop()
+          clearSession()
+          navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
+        }}
+      />
     </main>
   )
 }

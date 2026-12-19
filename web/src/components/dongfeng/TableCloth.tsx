@@ -3,6 +3,7 @@ import { Compass } from './Compass'
 import { DiscardArea } from './DiscardArea'
 import { MeldGroups } from './MeldGroups'
 import { PlayerAvatar } from './PlayerAvatar'
+import type { PublicPlayerProfile } from './PlayerCardModal'
 import type { DongfengTableModel, SeatDirection } from './types'
 
 export type SeatChatBubble = {
@@ -47,6 +48,7 @@ type Props = {
   showNames?: boolean
   holdLastDiscard?: boolean
   chatBubbles?: ChatBubbleMap
+  onInspectPlayer?: (player: PublicPlayerProfile) => void
   children?: ReactNode
 }
 
@@ -63,7 +65,15 @@ function ConcealedHand({ count, label, className }: { count: number; label: stri
   )
 }
 
-export function TableCloth({ model, discardSlotRef, showNames = false, holdLastDiscard = false, chatBubbles, children }: Props) {
+export function TableCloth({
+  model,
+  discardSlotRef,
+  showNames = false,
+  holdLastDiscard = false,
+  chatBubbles,
+  onInspectPlayer,
+  children,
+}: Props) {
   const compactLandscape = useCompactLandscape()
   const horizCols = compactLandscape ? 12 : 10
   const horizRows = compactLandscape ? 3 : 4
@@ -80,6 +90,8 @@ export function TableCloth({ model, discardSlotRef, showNames = false, holdLastD
             name={model.top.name}
             score={model.top.score}
             avatar={model.top.avatar}
+            level={model.top.level}
+            title={model.top.title}
             badge={showNames ? undefined : model.top.badge}
             wind={model.top.wind}
             online={model.top.online}
@@ -88,6 +100,17 @@ export function TableCloth({ model, discardSlotRef, showNames = false, holdLastD
             showName={showNames}
             currentTurn={model.top.currentTurn}
             toneIndex={2}
+            onInspect={
+              onInspectPlayer
+                ? () =>
+                    onInspectPlayer({
+                      nickname: model.top.name,
+                      avatar: model.top.avatar,
+                      level: model.top.level,
+                      title: model.top.title,
+                    })
+                : undefined
+            }
           />
           {chatBubbles?.top ? (
             <div key={chatBubbles.top.id} className="df-chat-bubble df-chat-bubble-top" role="status">
@@ -103,6 +126,8 @@ export function TableCloth({ model, discardSlotRef, showNames = false, holdLastD
             name={model.left.name}
             score={model.left.score}
             avatar={model.left.avatar}
+            level={model.left.level}
+            title={model.left.title}
             badge={showNames ? undefined : model.left.badge}
             wind={model.left.wind}
             online={model.left.online}
@@ -110,6 +135,17 @@ export function TableCloth({ model, discardSlotRef, showNames = false, holdLastD
             showName={showNames}
             currentTurn={model.left.currentTurn}
             toneIndex={3}
+            onInspect={
+              onInspectPlayer
+                ? () =>
+                    onInspectPlayer({
+                      nickname: model.left.name,
+                      avatar: model.left.avatar,
+                      level: model.left.level,
+                      title: model.left.title,
+                    })
+                : undefined
+            }
           />
           {chatBubbles?.left ? (
             <div key={chatBubbles.left.id} className="df-chat-bubble df-chat-bubble-left" role="status">
@@ -125,12 +161,25 @@ export function TableCloth({ model, discardSlotRef, showNames = false, holdLastD
             name={model.right.name}
             score={model.right.score}
             avatar={model.right.avatar}
+            level={model.right.level}
+            title={model.right.title}
             wind={model.right.wind}
             online={model.right.online}
             isDealer={model.right.isDealer}
             showName={showNames}
             currentTurn={model.right.currentTurn}
             toneIndex={1}
+            onInspect={
+              onInspectPlayer
+                ? () =>
+                    onInspectPlayer({
+                      nickname: model.right.name,
+                      avatar: model.right.avatar,
+                      level: model.right.level,
+                      title: model.right.title,
+                    })
+                : undefined
+            }
           />
           {chatBubbles?.right ? (
             <div key={chatBubbles.right.id} className="df-chat-bubble df-chat-bubble-right" role="status">

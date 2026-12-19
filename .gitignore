@@ -8,3 +8,6 @@ web/node_modules/
 .env
 .env.*
 !.env.example
+!web/.env.desktop.example
+src-tauri/target/
+src-tauri/gen/

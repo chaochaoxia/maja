@@ -23,14 +23,27 @@ func main() {
 		log.Print("mysql ready, tables migrated")
 	}
 
+	var userRepo store.UserRepository
+	if repo != nil {
+		if typed, ok := repo.(store.UserRepository); ok {
+			userRepo = typed
+		}
+	}
+	authService := service.NewAuthService(userRepo)
+	if err := authService.RestoreFromRepository(); err != nil {
+		log.Printf("auth restore warning: %v", err)
+	}
+
 	sessions := service.NewSessionService(repo)
 	roomHub := appws.NewHub()
 	roomService := service.NewRoomService(sessions, repo, roomHub)
+	roomService.SetAuthService(authService)
 	_ = roomService.RestoreFromRepository()
 	roomService.StartExpiredRoomSweep()
 	roomSocketHandler := appws.NewHandler(roomService, sessions, roomHub)
 	router := apphttp.NewRouter(&apphttp.Dependencies{
 		RoomService:       roomService,
+		AuthService:       authService,
 		RoomSocketHandler: roomSocketHandler.Handle,
 	})
 	_ = router.Run(cfg.Port)

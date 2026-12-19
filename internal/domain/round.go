@@ -62,6 +62,8 @@ type RoundState struct {
 	GangContextDiscarded bool
 	// ActingPromptPassed 表示当前出牌位玩家在本回合已点击「过」，放弃本回合的自摸胡/暗杠/补杠提示并转为正常出牌。
 	ActingPromptPassed bool
+	// ExpGranted 表示当前小局的登录玩家经验是否已发放（幂等防重）。
+	ExpGranted bool
 	// Finished 表示当前小局是否已经彻底结束。
 	Finished bool
 }

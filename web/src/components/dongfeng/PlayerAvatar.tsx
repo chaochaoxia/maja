@@ -1,9 +1,13 @@
 import { avatarImageSrc } from './avatars'
+import { LevelBadge } from './LevelBadge'
+import { levelClassName } from './levels'
 
 type Props = {
   name: string
   score: string
   avatar?: string
+  level?: number
+  title?: string
   badge?: string
   wind?: string
   online?: boolean
@@ -13,12 +17,15 @@ type Props = {
   self?: boolean
   currentTurn?: boolean
   toneIndex?: number
+  onInspect?: () => void
 }
 
 export function PlayerAvatar({
   name,
   score,
   avatar,
+  level,
+  title,
   badge,
   wind,
   online = true,
@@ -28,23 +35,29 @@ export function PlayerAvatar({
   self = false,
   currentTurn = false,
   toneIndex = 0,
+  onInspect,
 }: Props) {
   const initial = name ? name.trim().charAt(0).toUpperCase() : '雀'
   const avatarSrc = avatarImageSrc(avatar)
   const numericScore = Number(score)
   const isNegative = !Number.isNaN(numericScore) && numericScore < 0
+  const lvClass = levelClassName(level)
 
   const label = badgeFirst ? (
     <span className="df-seat-label">
       <strong className="df-seat-name-row">
         {name}
         {badge ? <em className="df-seat-chip">{badge}</em> : null}
+        {level ? <LevelBadge level={level} title={title} size="xs" /> : null}
       </strong>
       <small className={isNegative ? 'is-down' : undefined}>{score}</small>
     </span>
   ) : showName ? (
     <span className="df-seat-label">
-      <strong>{name}</strong>
+      <strong className="df-seat-name-row">
+        {name}
+        {level ? <LevelBadge level={level} title={title} size="xs" /> : null}
+      </strong>
       {score ? <small className={isNegative ? 'is-down' : undefined}>{score}</small> : null}
     </span>
   ) : (
@@ -52,16 +65,33 @@ export function PlayerAvatar({
       <strong className="df-seat-name-row">
         {name}
         {badge ? <em className="df-seat-chip">{badge}</em> : null}
+        {level ? <LevelBadge level={level} title={title} size="xs" /> : null}
       </strong>
       <small className={isNegative ? 'is-down' : undefined}>{score}</small>
     </span>
   )
 
   return (
-    <div className={`df-player-pill${currentTurn ? ' is-turn' : ''}${online === false ? ' is-offline' : ''}`}>
+    <div
+      className={`df-player-pill${currentTurn ? ' is-turn' : ''}${online === false ? ' is-offline' : ''}${onInspect ? ' is-inspectable' : ''}${lvClass ? ` ${lvClass}` : ''}`}
+      tabIndex={onInspect ? 0 : undefined}
+      aria-label={onInspect ? `查看 ${name} 信息` : undefined}
+      title={onInspect ? '点击查看玩家信息' : undefined}
+      onClick={onInspect}
+      onKeyDown={
+        onInspect
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                onInspect()
+              }
+            }
+          : undefined
+      }
+    >
       <span className="df-avatar-slot">
         <span
-          className={`${self ? 'df-avatar df-avatar-self' : 'df-avatar'} df-avatar-tone-${toneIndex % 4}${avatarSrc ? ' has-photo' : ''}${currentTurn ? ' is-turn' : ''}`}
+          className={`${self ? 'df-avatar df-avatar-self' : 'df-avatar'} df-avatar-tone-${toneIndex % 4}${avatarSrc ? ' has-photo' : ''}${currentTurn ? ' is-turn' : ''}${lvClass ? ` ${lvClass}` : ''}`}
           role="img"
           aria-label={name}
         >

@@ -1,0 +1,485 @@
+package service
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"maja/internal/domain"
+	"maja/internal/store"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+const (
+	authSessionTTL = 30 * 24 * time.Hour
+)
+
+type authUserRecord struct {
+	UserID       string
+	Username     string
+	PasswordHash string
+	Nickname     string
+	Avatar       string
+	Exp          int
+	RoundsPlayed int
+	HuWins       int
+}
+
+type authSessionRecord struct {
+	Token     string
+	UserID    string
+	ExpiresAt time.Time
+}
+
+// AuthService 管理注册登录账号、自定义头像/昵称及等级经验体系。
+type AuthService struct {
+	mu           sync.RWMutex
+	repo         store.UserRepository
+	usersByID    map[string]*authUserRecord
+	userIDByName map[string]string
+	sessions     map[string]authSessionRecord
+	nextUserSeq  int
+}
+
+// NewAuthService 创建用户认证与成长服务实例（repo 为空时自动运行在内存模式）。
+func NewAuthService(repos ...store.UserRepository) *AuthService {
+	var repo store.UserRepository
+	if len(repos) > 0 {
+		repo = repos[0]
+	}
+	return &AuthService{
+		repo:         repo,
+		usersByID:    map[string]*authUserRecord{},
+		userIDByName: map[string]string{},
+		sessions:     map[string]authSessionRecord{},
+		nextUserSeq:  1,
+	}
+}
+
+// RestoreFromRepository 从持久化仓储恢复注册用户与有效登录会话。
+func (s *AuthService) RestoreFromRepository() error {
+	if s.repo == nil {
+		return nil
+	}
+	users, err := s.repo.ListUsers()
+	if err != nil {
+		return err
+	}
+	sessions, err := s.repo.ListAuthSessions()
+	if err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := time.Now()
+	for _, model := range users {
+		rec := &authUserRecord{
+			UserID:       model.UserID,
+			Username:     model.Username,
+			PasswordHash: model.PasswordHash,
+			Nickname:     model.Nickname,
+			Avatar:       model.Avatar,
+			Exp:          model.Exp,
+			RoundsPlayed: model.RoundsPlayed,
+			HuWins:       model.HuWins,
+		}
+		s.usersByID[rec.UserID] = rec
+		s.userIDByName[strings.ToLower(rec.Username)] = rec.UserID
+		s.nextUserSeq++
+	}
+	for _, model := range sessions {
+		if !model.ExpiresAt.IsZero() && model.ExpiresAt.Before(now) {
+			continue
+		}
+		if _, exists := s.usersByID[model.UserID]; !exists {
+			continue
+		}
+		s.sessions[model.Token] = authSessionRecord{
+			Token:     model.Token,
+			UserID:    model.UserID,
+			ExpiresAt: model.ExpiresAt,
+		}
+	}
+	return nil
+}
+
+// RegisterInput 表示玩家注册提交的参数。
+type RegisterInput struct {
+	Username        string
+	Password        string
+	ConfirmPassword string
+	Nickname        string
+	Avatar          string
+}
+
+// Register 注册新玩家账号并立即签发登录凭证。
+func (s *AuthService) Register(input RegisterInput) (domain.User, string, error) {
+	username := strings.TrimSpace(input.Username)
+	nickname := strings.TrimSpace(input.Nickname)
+	password := input.Password
+	confirmPassword := input.ConfirmPassword
+	avatar := strings.TrimSpace(input.Avatar)
+
+	if err := validateUsername(username); err != nil {
+		return domain.User{}, "", err
+	}
+	if err := validateNickname(nickname); err != nil {
+		return domain.User{}, "", err
+	}
+	if err := validatePassword(password); err != nil {
+		return domain.User{}, "", err
+	}
+	if confirmPassword != password {
+		return domain.User{}, "", fmt.Errorf("passwords do not match")
+	}
+	if err := domain.ValidateAvatar(avatar); err != nil {
+		return domain.User{}, "", err
+	}
+	if avatar == "" {
+		avatar = pickRandomAvatar()
+	}
+
+	hashBytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	lowerName := strings.ToLower(username)
+	if _, exists := s.userIDByName[lowerName]; exists {
+		return domain.User{}, "", fmt.Errorf("username already exists")
+	}
+
+	userID := s.nextUserIDLocked()
+	rec := &authUserRecord{
+		UserID:       userID,
+		Username:     username,
+		PasswordHash: string(hashBytes),
+		Nickname:     nickname,
+		Avatar:       avatar,
+	}
+	if err := s.saveUserLocked(rec); err != nil {
+		return domain.User{}, "", err
+	}
+	s.usersByID[userID] = rec
+	s.userIDByName[lowerName] = userID
+
+	token, err := s.issueSessionLocked(userID)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	return toDomainUser(rec), token, nil
+}
+
+// Login 校验账号密码并签发登录凭证。
+func (s *AuthService) Login(username string, password string) (domain.User, string, error) {
+	trimmed := strings.TrimSpace(username)
+	if trimmed == "" || password == "" {
+		return domain.User{}, "", fmt.Errorf("invalid credentials")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	userID, exists := s.userIDByName[strings.ToLower(trimmed)]
+	if !exists {
+		return domain.User{}, "", fmt.Errorf("invalid credentials")
+	}
+	rec := s.usersByID[userID]
+	if rec == nil || bcrypt.CompareHashAndPassword([]byte(rec.PasswordHash), []byte(password)) != nil {
+		return domain.User{}, "", fmt.Errorf("invalid credentials")
+	}
+
+	token, err := s.issueSessionLocked(userID)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	return toDomainUser(rec), token, nil
+}
+
+// Logout 注销指定登录凭证。
+func (s *AuthService) Logout(token string) error {
+	trimmed := strings.TrimSpace(token)
+	if trimmed == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.sessions, trimmed)
+	if s.repo != nil {
+		return s.repo.DeleteAuthSession(trimmed)
+	}
+	return nil
+}
+
+// Authenticate 根据登录 token 恢复已登录用户档案。
+func (s *AuthService) Authenticate(token string) (domain.User, bool) {
+	trimmed := strings.TrimSpace(token)
+	if trimmed == "" {
+		return domain.User{}, false
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	sess, ok := s.sessions[trimmed]
+	if !ok {
+		return domain.User{}, false
+	}
+	if !sess.ExpiresAt.IsZero() && sess.ExpiresAt.Before(time.Now()) {
+		return domain.User{}, false
+	}
+	rec, ok := s.usersByID[sess.UserID]
+	if !ok || rec == nil {
+		return domain.User{}, false
+	}
+	return toDomainUser(rec), true
+}
+
+// GetUserByID 按 userID 查询用户档案。
+func (s *AuthService) GetUserByID(userID string) (domain.User, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rec, ok := s.usersByID[userID]
+	if !ok || rec == nil {
+		return domain.User{}, false
+	}
+	return toDomainUser(rec), true
+}
+
+// UpdateProfile 修改登录用户的自定义昵称与头像（支持内置 8 头像或 ≤200KB Base64 图片）。
+func (s *AuthService) UpdateProfile(token string, nickname string, avatar string) (domain.User, error) {
+	trimmedToken := strings.TrimSpace(token)
+	if trimmedToken == "" {
+		return domain.User{}, fmt.Errorf("unauthorized")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	sess, ok := s.sessions[trimmedToken]
+	if !ok || (!sess.ExpiresAt.IsZero() && sess.ExpiresAt.Before(time.Now())) {
+		return domain.User{}, fmt.Errorf("unauthorized")
+	}
+	rec, ok := s.usersByID[sess.UserID]
+	if !ok || rec == nil {
+		return domain.User{}, fmt.Errorf("unauthorized")
+	}
+
+	nextNickname := strings.TrimSpace(nickname)
+	if nextNickname != "" {
+		if err := validateNickname(nextNickname); err != nil {
+			return domain.User{}, err
+		}
+		rec.Nickname = nextNickname
+	}
+
+	nextAvatar := strings.TrimSpace(avatar)
+	if nextAvatar != "" {
+		if err := domain.ValidateAvatar(nextAvatar); err != nil {
+			return domain.User{}, err
+		}
+		rec.Avatar = nextAvatar
+	}
+
+	if err := s.saveUserLocked(rec); err != nil {
+		return domain.User{}, err
+	}
+	return toDomainUser(rec), nil
+}
+
+// ChangePassword 校验原密码并更新登录用户的密码哈希。
+func (s *AuthService) ChangePassword(token string, oldPassword string, newPassword string, confirmPassword string) error {
+	trimmedToken := strings.TrimSpace(token)
+	if trimmedToken == "" {
+		return fmt.Errorf("unauthorized")
+	}
+	if err := validatePassword(newPassword); err != nil {
+		return err
+	}
+	if confirmPassword != newPassword {
+		return fmt.Errorf("passwords do not match")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	sess, ok := s.sessions[trimmedToken]
+	if !ok || (!sess.ExpiresAt.IsZero() && sess.ExpiresAt.Before(time.Now())) {
+		return fmt.Errorf("unauthorized")
+	}
+	rec, ok := s.usersByID[sess.UserID]
+	if !ok || rec == nil {
+		return fmt.Errorf("unauthorized")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(rec.PasswordHash), []byte(oldPassword)) != nil {
+		return fmt.Errorf("wrong old password")
+	}
+
+	hashBytes, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	rec.PasswordHash = string(hashBytes)
+	return s.saveUserLocked(rec)
+}
+
+// GrantRoundExp 为完成一小局的登录玩家发放经验（参与 +1，胡牌额外 +1）。
+func (s *AuthService) GrantRoundExp(userID string, seatIndex int, wonHu bool) (domain.ExpReward, bool, error) {
+	if userID == "" {
+		return domain.ExpReward{}, false, nil
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, ok := s.usersByID[userID]
+	if !ok || rec == nil {
+		return domain.ExpReward{}, false, nil
+	}
+
+	before := domain.ComputeLevel(rec.Exp)
+	gained := 1
+	if wonHu {
+		gained++
+		rec.HuWins++
+	}
+	rec.RoundsPlayed++
+	rec.Exp += gained
+	after := domain.ComputeLevel(rec.Exp)
+
+	if err := s.saveUserLocked(rec); err != nil {
+		return domain.ExpReward{}, false, err
+	}
+
+	return domain.ExpReward{
+		SeatIndex:   seatIndex,
+		UserID:      rec.UserID,
+		Nickname:    rec.Nickname,
+		Gained:      gained,
+		WonHu:       wonHu,
+		TotalExp:    rec.Exp,
+		LevelBefore: before.Level,
+		LevelAfter:  after.Level,
+		TitleAfter:  after.Title,
+		LeveledUp:   after.Level > before.Level,
+	}, true, nil
+}
+
+func (s *AuthService) saveUserLocked(rec *authUserRecord) error {
+	if s.repo == nil {
+		return nil
+	}
+	return s.repo.SaveUser(store.UserModel{
+		UserID:       rec.UserID,
+		Username:     rec.Username,
+		PasswordHash: rec.PasswordHash,
+		Nickname:     rec.Nickname,
+		Avatar:       rec.Avatar,
+		Exp:          rec.Exp,
+		RoundsPlayed: rec.RoundsPlayed,
+		HuWins:       rec.HuWins,
+	})
+}
+
+func (s *AuthService) issueSessionLocked(userID string) (string, error) {
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	token := "auth-" + hex.EncodeToString(raw)
+	expiresAt := time.Now().Add(authSessionTTL)
+	if s.repo != nil {
+		if err := s.repo.SaveAuthSession(store.AuthSessionModel{
+			Token:     token,
+			UserID:    userID,
+			ExpiresAt: expiresAt,
+		}); err != nil {
+			return "", err
+		}
+	}
+	s.sessions[token] = authSessionRecord{
+		Token:     token,
+		UserID:    userID,
+		ExpiresAt: expiresAt,
+	}
+	return token, nil
+}
+
+func (s *AuthService) nextUserIDLocked() string {
+	for {
+		candidate := fmt.Sprintf("u_%04d", s.nextUserSeq)
+		s.nextUserSeq++
+		if _, exists := s.usersByID[candidate]; !exists {
+			return candidate
+		}
+	}
+}
+
+func toDomainUser(rec *authUserRecord) domain.User {
+	progress := domain.ComputeLevel(rec.Exp)
+	return domain.User{
+		UserID:          rec.UserID,
+		Username:        rec.Username,
+		Nickname:        rec.Nickname,
+		Avatar:          rec.Avatar,
+		Exp:             rec.Exp,
+		RoundsPlayed:    rec.RoundsPlayed,
+		HuWins:          rec.HuWins,
+		Level:           progress.Level,
+		Title:           progress.Title,
+		CurrentLevelExp: progress.CurrentLevelExp,
+		NextLevelExp:    progress.NextLevelExp,
+		MaxLevel:        progress.MaxLevel,
+	}
+}
+
+func validateUsername(username string) error {
+	if len(username) < 3 || len(username) > 20 {
+		return fmt.Errorf("invalid username")
+	}
+	for _, ch := range username {
+		isLetter := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+		isDigit := ch >= '0' && ch <= '9'
+		if !isLetter && !isDigit && ch != '_' {
+			return fmt.Errorf("invalid username")
+		}
+	}
+	return nil
+}
+
+func validateNickname(nickname string) error {
+	count := utf8.RuneCountInString(nickname)
+	if count < 1 || count > 16 {
+		return fmt.Errorf("invalid nickname")
+	}
+	return nil
+}
+
+func validatePassword(password string) error {
+	if len(password) < 6 || len(password) > 64 {
+		return fmt.Errorf("invalid password")
+	}
+	return nil
+}
+
+func pickRandomAvatar() string {
+	if len(domain.ValidAvatarIDs) == 0 {
+		return "avatar-1"
+	}
+	buf := make([]byte, 1)
+	if _, err := rand.Read(buf); err != nil {
+		return domain.ValidAvatarIDs[0]
+	}
+	return domain.ValidAvatarIDs[int(buf[0])%len(domain.ValidAvatarIDs)]
+}

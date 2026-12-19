@@ -6,6 +6,8 @@ import "github.com/gin-gonic/gin"
 type Dependencies struct {
 	// RoomService 表示 HTTP 层依赖的房间业务服务。
 	RoomService roomService
+	// AuthService 表示 HTTP 层依赖的用户认证与等级服务。
+	AuthService authService
 	// RoomSocketHandler 表示房间 WebSocket 连接入口处理函数。
 	RoomSocketHandler gin.HandlerFunc
 }

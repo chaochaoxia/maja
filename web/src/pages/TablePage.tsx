@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
 import { DongfengTable, type LiveAction, type TileFlyer } from '../components/dongfeng/DongfengTable'
 import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
@@ -10,7 +11,8 @@ import type { SeatDirection } from '../components/dongfeng/types'
 import { MatchSummaryPage } from '../components/MatchSummaryPage'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
-import { startNextRound } from '../lib/api'
+import * as api from '../lib/api'
+import { createResilientRoomSocket, type ResilientSocketController } from '../lib/resilientSocket'
 import { connectRoomSocket } from '../lib/ws'
 import type { ActionType, TableAction, TableChatMessage, TableEvent, TableState, TableStatePayload } from '../types/protocol'
 
@@ -183,6 +185,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const sessionRoomCode = session?.roomCode
   const sessionPlayerToken = session?.playerToken
   const socketRef = useRef<WebSocket | null>(null)
+  const socketControllerRef = useRef<ResilientSocketController | null>(null)
   const phoneRef = useRef<HTMLDivElement>(null)
   const riverSlotRef = useRef<HTMLDivElement>(null)
   const clickedTileRef = useRef<HTMLElement | null>(null)
@@ -197,6 +200,8 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const [dealing, setDealing] = useState(false)
   const [holdLastDiscard, setHoldLastDiscard] = useState(false)
   const [socketDisconnected, setSocketDisconnected] = useState(false)
+  const [roomExpired, setRoomExpired] = useState(false)
+  const [reconnectAttempts, setReconnectAttempts] = useState(0)
   const [actionError, setActionError] = useState('')
   const [startingNextRound, setStartingNextRound] = useState(false)
   const [visibleCountdown, setVisibleCountdown] = useState(() => resolveCountdown(state ?? null))
@@ -254,25 +259,21 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
     }
 
     let disposed = false
-    let socket: WebSocket | null = null
-    const connectTimer = window.setTimeout(() => {
-      if (disposed) {
-        return
-      }
-      socket = connectRoomSocket(roomCode, sessionPlayerToken)
-      socketRef.current = socket
-      socket.onopen = () => {
-        if (disposed) {
-          return
-        }
+    setRoomExpired(false)
+    setReconnectAttempts(0)
+    const controller = createResilientRoomSocket({
+      connect: () => connectRoomSocket(roomCode, sessionPlayerToken),
+      onSocketChange: (socket) => {
+        socketRef.current = socket
+      },
+      onOpen: () => {
         setSocketDisconnected(false)
+        setRoomExpired(false)
+        setReconnectAttempts(0)
         setActionError('')
         setTableState((current) => (current ? { ...current, networkStatus: '网络正常' } : current))
-      }
-      socket.onmessage = (event) => {
-        if (disposed) {
-          return
-        }
+      },
+      onMessage: (event) => {
         const payload = JSON.parse(event.data) as TableEvent
         if (payload.type === 'table.snapshot') {
           const phone = phoneRef.current
@@ -360,36 +361,37 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           return
         }
         if (payload.type === 'room.dismissed') {
-          navigate('/')
+          controller.stop()
+          navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
-      }
-      socket.onerror = () => {
-        if (disposed) {
-          return
-        }
-        socketRef.current = null
+      },
+      onDisconnect: () => {
         setSocketDisconnected(true)
-        setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
-      }
-      socket.onclose = () => {
-        if (disposed) {
-          return
+        setReconnectAttempts((count) => count + 1)
+        setTableState((current) => (current ? { ...current, networkStatus: '正在重连' } : current))
+        if (typeof api.probeRoomStatus === 'function') {
+          void api.probeRoomStatus(roomCode, session?.playerId).then((status) => {
+            if (disposed || status !== 'expired') {
+              return
+            }
+            controller.stop()
+            clearSession()
+            setRoomExpired(true)
+            setTableState((current) => (current ? { ...current, networkStatus: '房间已超时' } : current))
+          })
         }
-        socketRef.current = null
-        setSocketDisconnected(true)
-        setTableState((current) => (current ? { ...current, networkStatus: '连接中断' } : current))
-      }
-    }, 0)
+      },
+    })
+    socketControllerRef.current = controller
 
     return () => {
       disposed = true
-      window.clearTimeout(connectTimer)
-      if (socketRef.current === socket) {
-        socketRef.current = null
+      if (socketControllerRef.current === controller) {
+        socketControllerRef.current = null
       }
-      socket?.close()
+      controller.dispose()
     }
-  }, [navigate, roomCode, sessionRoomCode, sessionPlayerToken, state])
+  }, [navigate, roomCode, session?.playerId, sessionRoomCode, sessionPlayerToken, state])
 
   useEffect(() => {
     setVisibleCountdown(resolveCountdown(tableState ?? state ?? null))
@@ -478,7 +480,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
     setStartingNextRound(true)
     setActionError('')
     try {
-      await startNextRound(roomCode, sessionPlayerToken)
+      await api.startNextRound(roomCode, sessionPlayerToken)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : '开始下一局失败')
       setStartingNextRound(false)
@@ -486,8 +488,9 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   }
 
   const handleBackHome = () => {
+    socketControllerRef.current?.stop()
     clearSession()
-    navigate('/')
+    navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
   }
 
   const nextRoundButton = isOwner ? (
@@ -580,7 +583,17 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         chatMessages={chatMessages}
         onSendChat={handleSendChat}
         extras={liveExtras}
-        overlay={socketDisconnected ? <ReconnectOverlay open /> : null}
+        overlay={
+          roomExpired || socketDisconnected ? (
+            <ReconnectOverlay
+              open
+              expired={roomExpired}
+              failedAttempts={reconnectAttempts}
+              onRetry={roomExpired ? undefined : () => socketControllerRef.current?.reconnectNow()}
+              onBackHome={handleBackHome}
+            />
+          ) : null
+        }
       />
     </>
   )

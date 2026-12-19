@@ -62,8 +62,12 @@ type TablePlayerSnapshot struct {
 	SeatIndex int `json:"seatIndex"`
 	// Nickname 表示该玩家的展示昵称。
 	Nickname string `json:"nickname"`
-	// Avatar 表示该玩家选择的抽象头像标识。
+	// Avatar 表示该玩家选择的抽象头像标识或自定义 Base64 头像。
 	Avatar string `json:"avatar,omitempty"`
+	// Level 表示已登录玩家的等级（游客为 0）。
+	Level int `json:"level,omitempty"`
+	// Title 表示已登录玩家的等级称号（游客为空）。
+	Title string `json:"title,omitempty"`
 	// Owner 表示该玩家是否为当前房间房主。
 	Owner bool `json:"owner,omitempty"`
 	// Score 表示该玩家当前整场累计总分。
@@ -152,6 +156,8 @@ type TableRoundResult struct {
 	TotalScores []TableTotalScore `json:"totalScores"`
 	// Hands 表示按本家、下家、对家、上家排列的四家牌序。
 	Hands []TableSettlementHand `json:"hands,omitempty"`
+	// ExpRewards 表示本局登录玩家获得的经验与升级结果。
+	ExpRewards []domain.ExpReward `json:"expRewards,omitempty"`
 }
 
 // TableWait 表示听牌提示中的一张可胡牌。
