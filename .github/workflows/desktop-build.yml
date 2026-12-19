@@ -6,16 +6,29 @@ on:
       platform:
         description: '构建目标平台'
         required: true
-        default: 'android'
+        default: 'all'
         type: choice
         options:
+          - all
           - android
           - windows
           - macos
-          - all
+      publish_release:
+        description: '构建完成后同步发布到 GitHub Releases（需填 release_tag，如 v0.1.0）'
+        required: false
+        default: false
+        type: boolean
+      release_tag:
+        description: 'Release 版本号标签（仅勾选 publish_release 时生效）'
+        required: false
+        default: 'v0.1.0'
+        type: string
   push:
     tags:
       - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -59,13 +72,21 @@ jobs:
           VITE_API_BASE_URL: ${{ secrets.DESKTOP_API_BASE_URL }}
         run: npm --prefix web run desktop:build
 
+      - name: Prepare standardized Windows release assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          $exe = Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter "*.exe" | Select-Object -First 1
+          if ($exe) { Copy-Item $exe.FullName dist-windows/Maja-Windows-x64.exe }
+          $msi = Get-ChildItem -Path src-tauri/target/release/bundle/msi -Filter "*.msi" | Select-Object -First 1
+          if ($msi) { Copy-Item $msi.FullName dist-windows/Maja-Windows-x64.msi }
+          Get-ChildItem dist-windows
+
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
           name: maja-windows-x64-installers
-          path: |
-            src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/msi/*.msi
+          path: dist-windows/*
           if-no-files-found: error
 
   build-macos:
@@ -109,11 +130,19 @@ jobs:
           VITE_API_BASE_URL: ${{ secrets.DESKTOP_API_BASE_URL }}
         run: npm --prefix web run desktop:build
 
+      - name: Prepare standardized macOS release asset
+        shell: bash
+        run: |
+          mkdir -p dist-macos
+          DMG_FILE="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
+          cp "$DMG_FILE" dist-macos/Maja-macOS-arm64.dmg
+          ls -lh dist-macos
+
       - name: Upload macOS dmg
         uses: actions/upload-artifact@v4
         with:
           name: maja-macos-arm64-dmg
-          path: src-tauri/target/release/bundle/dmg/*.dmg
+          path: dist-macos/*.dmg
           if-no-files-found: error
 
   build-android:
@@ -220,7 +249,7 @@ jobs:
               -dname "CN=Maja, OU=Game, O=Maja, L=Shanghai, S=Shanghai, C=CN"
           fi
 
-          OUT_APK="dist-android/Maja-0.1.0-android-arm64.apk"
+          OUT_APK="dist-android/Maja-Android-arm64.apk"
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks dist-android/release.jks \
             --ks-key-alias "$KEY_ALIAS" \
@@ -235,5 +264,41 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: maja-android-arm64-apk
-          path: dist-android/*.apk
+          path: dist-android/Maja-Android-arm64.apk
           if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos, build-android]
+    if: always() && (github.event_name == 'push' || github.event.inputs.publish_release == true) && !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets
+
+      - name: Resolve release tag
+        id: tag
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.value }}
+          name: "Maja · 塞狗红中 ${{ steps.tag.outputs.value }}"
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            release-assets/*

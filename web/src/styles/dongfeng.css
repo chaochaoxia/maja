@@ -5986,6 +5986,170 @@ body:has(.df-stage) {
   white-space: nowrap;
 }
 
+/* ==========================================================================
+   CLIENT DOWNLOAD MODAL (WEB / NGINX DIRECT + GITHUB RELEASES)
+   ========================================================================== */
+
+.df-nav-download-btn {
+  border-color: rgba(246, 212, 120, 0.55);
+  background: linear-gradient(135deg, rgba(230, 198, 117, 0.2), rgba(230, 198, 117, 0.08));
+}
+
+.df-download-modal {
+  width: min(500px, calc(100vw - 24px));
+  max-height: min(86dvh, 680px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.df-download-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--df-gold-bright);
+}
+
+.df-download-title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.df-download-body {
+  display: grid;
+  gap: 14px;
+  overflow-y: auto;
+  padding-top: 4px;
+}
+
+.df-download-lead {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--df-ink-muted);
+  line-height: 1.5;
+}
+
+.df-download-list {
+  display: grid;
+  gap: 10px;
+}
+
+.df-download-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.df-download-card.is-recommended {
+  background: linear-gradient(155deg, rgba(230, 198, 117, 0.16), rgba(230, 198, 117, 0.04));
+  border-color: rgba(244, 212, 126, 0.6);
+}
+
+.df-download-card-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.df-download-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: rgba(230, 198, 117, 0.14);
+  border: 1px solid var(--df-gold-dim);
+  color: var(--df-gold-bright);
+}
+
+.df-download-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.df-download-meta strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: #fffdf7;
+}
+
+.df-download-meta small {
+  font-size: 11.5px;
+  color: var(--df-ink-muted);
+}
+
+.df-download-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 206, 108, 0.22);
+  border: 1px solid rgba(245, 206, 108, 0.58);
+  color: var(--df-gold-bright);
+}
+
+.df-download-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.df-download-btn {
+  height: 36px;
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.df-download-ios-steps {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  color: var(--df-ink);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.df-download-ios-steps svg {
+  flex-shrink: 0;
+  color: var(--df-gold-bright);
+}
+
+.df-download-tips {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px dashed rgba(230, 198, 117, 0.24);
+  font-size: 11.5px;
+  color: var(--df-ink-muted);
+  line-height: 1.5;
+}
+
+.df-download-tips strong {
+  color: var(--df-gold-bright);
+}
+
+.df-download-tips code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fffdf7;
+  font-size: 11px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .df-lv-badge::after,
   .df-avatar.df-lv-5,
