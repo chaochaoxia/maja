@@ -232,9 +232,11 @@ export function WaitingRoomPage() {
 
       <header className="df-shell-nav">
         <div className="df-brand-pill">
-          <span className="df-brand-seal">東</span>
+          <span className="df-brand-seal">
+            <img src="/brand-icon.png" alt="塞狗红中" draggable={false} />
+          </span>
           <div className="df-brand-copy">
-            <strong>东风厅 · 候场室</strong>
+            <strong>塞狗红中 · 候场室</strong>
             <small>{currentSeat?.nickname ? `已入座：${currentSeat.nickname}` : '等待入座'}</small>
           </div>
         </div>
@@ -273,7 +275,7 @@ export function WaitingRoomPage() {
 
           <div className="df-wait-table-stage">
             <div className="df-wait-table-core" aria-hidden="true">
-              <span>東</span>
+              <img src="/brand-icon.png" alt="" draggable={false} />
               <small>{occupiedSeats >= 2 ? '随时可开' : '等待牌友'}</small>
             </div>
             <div className="df-seat-grid">

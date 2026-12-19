@@ -229,18 +229,23 @@ body:has(.df-stage) {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: linear-gradient(155deg, var(--df-gold-bright), var(--df-gold) 58%, #a6721a);
-  color: #2f1705;
-  font-size: 19px;
-  font-weight: 900;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 6px 16px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  background: #0c2c21;
+  border: 1.5px solid var(--df-gold);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+.df-brand-seal img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .df-brand-seal-sm {
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  font-size: 14px;
 }
 
 .df-brand-copy {
@@ -1201,6 +1206,17 @@ body:has(.df-stage) {
       0 20px 36px rgba(0, 0, 0, 0.45);
     transform: rotateX(24deg);
     pointer-events: none;
+  }
+
+  .df-wait-table-core img {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    object-fit: cover;
+    display: block;
+    border: 1.5px solid var(--df-gold);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.42);
+    margin-bottom: 4px;
   }
 
   .df-wait-table-core span {

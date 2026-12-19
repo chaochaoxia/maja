@@ -202,9 +202,11 @@ export function JoinRoomPage() {
 
       <header className="df-shell-nav">
         <div className="df-brand-pill">
-          <span className="df-brand-seal">東</span>
+          <span className="df-brand-seal">
+            <img src="/brand-icon.png" alt="塞狗红中" draggable={false} />
+          </span>
           <div className="df-brand-copy">
-            <strong>MAJA · 东风厅</strong>
+            <strong>MAJA · 塞狗红中</strong>
             <small>私人麻将在线对战</small>
           </div>
         </div>
@@ -242,7 +244,7 @@ export function JoinRoomPage() {
         </div>
       </header>
 
-      <section className="df-lobby-layout" aria-label="东风厅">
+      <section className="df-lobby-layout" aria-label="塞狗红中">
         <div className="df-lobby-hero">
           <div className="df-hero-plinth" aria-hidden="true">
             <div className="df-hero-table-disc" />
@@ -256,8 +258,8 @@ export function JoinRoomPage() {
           </div>
 
           <div className="df-hero-copy">
-            <span className="df-eyebrow-tag">SGMAJA · DONGFENG HALL</span>
-            <h1>东风厅</h1>
+            <span className="df-eyebrow-tag">SGMAJA · SAIGOU HONGZHONG</span>
+            <h1>塞狗红中</h1>
             <p className="df-hero-desc">经典东风与红中百变双玩法 · 2–4 人自由选座 · 牌桌实时互动聊天</p>
             <div className="df-hero-badges">
               <span>

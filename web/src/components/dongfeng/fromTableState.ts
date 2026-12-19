@@ -127,7 +127,7 @@ export function toDongfengTable({ state, displayHand, separateDraw, countdown }:
     windLabel: `${state.roundIndex}/${state.totalRounds}局`,
     countdown: String(countdown),
     centerValue: String(state.remainingTiles),
-    caption: state.ruleSet === 'hongzhong' ? '红中百变' : '东风厅',
+    caption: state.ruleSet === 'hongzhong' ? '红中百变' : '塞狗红中',
     captionDetail: state.ruleSet === 'hongzhong' ? '红中万能 · 仅自摸' : '',
     selfScore: String(state.selfPlayer.score),
     selfAvatar: state.selfPlayer.avatar,

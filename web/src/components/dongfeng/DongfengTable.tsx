@@ -228,8 +228,10 @@ export function DongfengTable({
         ) : (
           <header className="df-top df-demo-head">
             <div className="df-hud-left">
-              <span className="df-brand-seal df-brand-seal-sm">東</span>
-              <span className="df-hud-pill">东风厅 · 3D 牌桌演示</span>
+              <span className="df-brand-seal df-brand-seal-sm">
+                <img src="/brand-icon.png" alt="塞狗红中" draggable={false} />
+              </span>
+              <span className="df-hud-pill">塞狗红中 · 3D 牌桌演示</span>
               <time className="df-hud-time">14:12</time>
             </div>
           </header>
