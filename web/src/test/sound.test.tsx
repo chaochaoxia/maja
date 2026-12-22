@@ -99,6 +99,9 @@ describe('sound engine and settings', () => {
     window.localStorage.clear()
     mockSockets.length = 0
     sound.setSoundConfig({ enabled: true, voicePack: 'mandarin', volume: 0.85 })
+    sound.setBgmConfig({ enabled: true, track: 'feast', volume: 0.32 })
+    sound.setBgmActive(false)
+    sound.setBgmPreviewActive(false)
   })
 
   it('maps Chinese tile labels and protocol codes to exact audio keys', () => {
@@ -148,11 +151,29 @@ describe('sound engine and settings', () => {
     fireEvent.click(previewBtn)
     expect(previewSpy).toHaveBeenCalledTimes(3)
 
-    const muteBtn = screen.getByRole('button', { name: /声音已开/ })
+    const muteBtn = screen.getByRole('button', { name: /音效已开/ })
     fireEvent.click(muteBtn)
     expect(window.localStorage.getItem('maja.soundEnabled')).toBe('false')
     expect(sound.getSoundConfig().enabled).toBe(false)
     expect(screen.getByRole('button', { name: '试听' })).toBeDisabled()
+
+    // Independent BGM controls stay enabled even when SFX is turned off
+    expect(sound.getBgmConfig()).toEqual({ enabled: true, track: 'feast', volume: 0.32 })
+    const warDrumBtn = screen.getByRole('button', { name: /红中战鼓/ })
+    fireEvent.click(warDrumBtn)
+    expect(window.localStorage.getItem('maja.bgmTrack')).toBe('war-drum')
+    expect(sound.getBgmConfig().track).toBe('war-drum')
+
+    const bgmSlider = screen.getByLabelText('背景音乐音量')
+    fireEvent.change(bgmSlider, { target: { value: '50' } })
+    expect(window.localStorage.getItem('maja.bgmVolume')).toBe('0.5')
+    expect(sound.getBgmConfig().volume).toBeCloseTo(0.5, 2)
+
+    const bgmToggle = screen.getByRole('button', { name: /音乐已开/ })
+    fireEvent.click(bgmToggle)
+    expect(window.localStorage.getItem('maja.bgmEnabled')).toBe('false')
+    expect(sound.getBgmConfig().enabled).toBe(false)
+    expect(screen.getByLabelText('背景音乐音量')).toBeDisabled()
     previewSpy.mockRestore()
   })
 

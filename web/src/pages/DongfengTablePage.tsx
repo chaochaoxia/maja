@@ -3,7 +3,7 @@ import { DongfengTable, type TileFlyer } from '../components/dongfeng/DongfengTa
 import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
 import { createSampleTable, sampleDeck, sampleDraw, sampleHand, sampleSelfDiscards } from '../components/dongfeng/sampleTable'
 import type { HandCard } from '../components/dongfeng/types'
-import { playCallSound, playDiscardSound, playTileDraw, preloadCoreVoices } from '../lib/sound'
+import { playCallSound, playDiscardSound, playTileDraw, preloadCoreVoices, setBgmActive } from '../lib/sound'
 import type { TableChatMessage } from '../types/protocol'
 
 type Flight = TileFlyer & {
@@ -28,7 +28,9 @@ export function DongfengTablePage() {
 
   useEffect(() => {
     preloadCoreVoices()
+    setBgmActive(true)
     return () => {
+      setBgmActive(false)
       if (bubbleTimerRef.current !== null) {
         window.clearTimeout(bubbleTimerRef.current)
       }

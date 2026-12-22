@@ -1,8 +1,15 @@
 export type VoicePack = 'mandarin' | 'cantonese' | 'teochew' | 'off'
+export type BgmTrack = 'feast' | 'war-drum' | 'night-market' | 'off'
 
 export type SoundConfig = {
   enabled: boolean
   voicePack: VoicePack
+  volume: number
+}
+
+export type BgmConfig = {
+  enabled: boolean
+  track: BgmTrack
   volume: number
 }
 
@@ -17,6 +24,17 @@ export const VOICE_PACK_OPTIONS: Array<{
   { id: 'teochew', name: '潮汕话', desc: '地道汕头口音（幺鸡 · 乌东 · 碰杠胡）' },
   { id: 'cantonese', name: '粤语', desc: '地道港式粤语（一索 · 食糊 · 自摸）' },
   { id: 'off', name: '仅音效', desc: '保留牌桌碰撞音效，关闭人声播报' },
+]
+
+export const BGM_TRACK_OPTIONS: Array<{
+  id: BgmTrack
+  name: string
+  desc: string
+}> = [
+  { id: 'feast', name: '塞狗夜宴', desc: '国潮律动 · 琵琶二胡（默认）' },
+  { id: 'war-drum', name: '红中战鼓', desc: '堂鼓重击 · 热血战歌' },
+  { id: 'night-market', name: '夜市搓麻', desc: '808 碎拍 · 潮酷弹拨' },
+  { id: 'off', name: '关闭音乐', desc: '不播放背景音乐' },
 ]
 
 const TILE_KEY_MAP: Record<string, string> = {
@@ -111,12 +129,28 @@ let config: SoundConfig = {
   volume: 0.85,
 }
 
+let bgmConfig: BgmConfig = {
+  enabled: true,
+  track: 'feast',
+  volume: 0.32,
+}
+
 let audioCtx: AudioContext | null = null
 let unlockBound = false
 let activeVoiceSource: AudioBufferSourceNode | null = null
 let activeHtmlAudio: HTMLAudioElement | null = null
 let pendingVoiceTimer: number | null = null
 let voiceSequence = 0
+
+let bgmSceneActive = false
+let bgmPreviewActive = false
+let bgmSource: AudioBufferSourceNode | null = null
+let bgmGainNode: GainNode | null = null
+let bgmHtmlAudio: HTMLAudioElement | null = null
+let bgmPlayingTrack: Exclude<BgmTrack, 'off'> | null = null
+let bgmLoadSequence = 0
+let bgmDuckMultiplier = 1
+let bgmDuckRestoreTimer: number | null = null
 
 const decodedCache = new Map<string, AudioBuffer>()
 const pendingLoads = new Map<string, Promise<AudioBuffer | null>>()
@@ -152,12 +186,19 @@ export function bindAudioUnlock() {
   const unlock = () => {
     const ctx = getAudioContext()
     if (ctx && ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {})
+      void ctx.resume().then(() => syncBgmPlayback()).catch(() => {})
+    } else {
+      syncBgmPlayback()
     }
   }
   window.addEventListener('pointerdown', unlock, { passive: true })
   window.addEventListener('touchstart', unlock, { passive: true })
   window.addEventListener('keydown', unlock, { passive: true })
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      syncBgmPlayback()
+    })
+  }
 }
 
 export function setSoundConfig(next: SoundConfig) {
@@ -173,6 +214,198 @@ export function setSoundConfig(next: SoundConfig) {
 
 export function getSoundConfig(): SoundConfig {
   return { ...config }
+}
+
+export function setBgmConfig(next: BgmConfig) {
+  bgmConfig = {
+    enabled: Boolean(next.enabled),
+    track: next.track,
+    volume: Math.max(0, Math.min(1, Number.isFinite(next.volume) ? next.volume : 0.32)),
+  }
+  syncBgmPlayback()
+}
+
+export function getBgmConfig(): BgmConfig {
+  return { ...bgmConfig }
+}
+
+export function setBgmActive(active: boolean) {
+  bgmSceneActive = active
+  syncBgmPlayback()
+}
+
+export function setBgmPreviewActive(active: boolean) {
+  bgmPreviewActive = active
+  syncBgmPlayback()
+}
+
+function bgmUrl(track: Exclude<BgmTrack, 'off'>): string {
+  return `/audio/bgm/${track}.m4a`
+}
+
+function targetBgmGain(): number {
+  if (!bgmConfig.enabled || bgmConfig.track === 'off') {
+    return 0
+  }
+  return Math.max(0, Math.min(1, bgmConfig.volume * bgmDuckMultiplier))
+}
+
+function applyBgmGain(smooth = true) {
+  const level = targetBgmGain()
+  if (bgmGainNode && audioCtx) {
+    try {
+      if (smooth) {
+        bgmGainNode.gain.setTargetAtTime(level, audioCtx.currentTime, 0.06)
+      } else {
+        bgmGainNode.gain.setValueAtTime(level, audioCtx.currentTime)
+      }
+    } catch {
+      // ignore Web Audio state errors
+    }
+  }
+  if (bgmHtmlAudio) {
+    try {
+      bgmHtmlAudio.volume = level
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function stopBgmNodes() {
+  bgmLoadSequence += 1
+  if (bgmSource) {
+    try {
+      bgmSource.stop()
+      bgmSource.disconnect()
+    } catch {
+      // ignore
+    }
+    bgmSource = null
+  }
+  if (bgmGainNode) {
+    try {
+      bgmGainNode.disconnect()
+    } catch {
+      // ignore
+    }
+    bgmGainNode = null
+  }
+  if (bgmHtmlAudio) {
+    try {
+      bgmHtmlAudio.pause()
+      bgmHtmlAudio.currentTime = 0
+    } catch {
+      // ignore
+    }
+    bgmHtmlAudio = null
+  }
+  bgmPlayingTrack = null
+}
+
+function shouldRunBgm(): boolean {
+  if (typeof window === 'undefined') {
+    return false
+  }
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    return false
+  }
+  return (bgmSceneActive || bgmPreviewActive) && bgmConfig.enabled && bgmConfig.track !== 'off' && bgmConfig.volume > 0.001
+}
+
+function syncBgmPlayback() {
+  if (!shouldRunBgm()) {
+    stopBgmNodes()
+    return
+  }
+  const desired = bgmConfig.track as Exclude<BgmTrack, 'off'>
+  if (bgmPlayingTrack === desired && (bgmSource || bgmHtmlAudio)) {
+    applyBgmGain(true)
+    if (bgmHtmlAudio && bgmHtmlAudio.paused) {
+      try {
+        void Promise.resolve(bgmHtmlAudio.play()).catch(() => {})
+      } catch {
+        // ignore in jsdom / autoplay-blocked environments
+      }
+    }
+    return
+  }
+  stopBgmNodes()
+  bindAudioUnlock()
+  const seq = bgmLoadSequence
+  const url = bgmUrl(desired)
+  const ctx = getAudioContext()
+  if (ctx && typeof ctx.decodeAudioData === 'function') {
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {})
+    }
+    void loadVoiceBuffer(ctx, url).then((buffer) => {
+      if (seq !== bgmLoadSequence || !shouldRunBgm() || bgmConfig.track !== desired) {
+        return
+      }
+      if (!buffer) {
+        startBgmHtmlFallback(desired, url, seq)
+        return
+      }
+      try {
+        const src = ctx.createBufferSource()
+        src.buffer = buffer
+        src.loop = true
+        const gain = ctx.createGain()
+        gain.gain.setValueAtTime(0.001, ctx.currentTime)
+        gain.gain.setTargetAtTime(targetBgmGain(), ctx.currentTime, 0.14)
+        src.connect(gain)
+        gain.connect(ctx.destination)
+        bgmSource = src
+        bgmGainNode = gain
+        bgmPlayingTrack = desired
+        src.start(0)
+      } catch {
+        startBgmHtmlFallback(desired, url, seq)
+      }
+    })
+    return
+  }
+  startBgmHtmlFallback(desired, url, seq)
+}
+
+function isJsdomEnv(): boolean {
+  return typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)
+}
+
+function startBgmHtmlFallback(track: Exclude<BgmTrack, 'off'>, url: string, seq: number) {
+  if (typeof Audio === 'undefined' || isJsdomEnv() || seq !== bgmLoadSequence || !shouldRunBgm()) {
+    return
+  }
+  try {
+    const audio = new Audio(url)
+    audio.loop = true
+    audio.volume = targetBgmGain()
+    bgmHtmlAudio = audio
+    bgmPlayingTrack = track
+    void Promise.resolve(audio.play()).catch(() => {})
+  } catch {
+    // ignore in non-media environments
+  }
+}
+
+function duckBgmForVoice(holdMs = 1100) {
+  if (!shouldRunBgm()) {
+    return
+  }
+  if (bgmDuckRestoreTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(bgmDuckRestoreTimer)
+    bgmDuckRestoreTimer = null
+  }
+  bgmDuckMultiplier = 0.28
+  applyBgmGain(true)
+  if (typeof window !== 'undefined') {
+    bgmDuckRestoreTimer = window.setTimeout(() => {
+      bgmDuckRestoreTimer = null
+      bgmDuckMultiplier = 1
+      applyBgmGain(true)
+    }, holdMs)
+  }
 }
 
 function effectiveVolume(multiplier = 1): number {
@@ -486,7 +719,7 @@ async function loadVoiceBuffer(ctx: AudioContext, url: string): Promise<AudioBuf
 }
 
 function playViaHtmlAudio(url: string, vol: number, seq: number) {
-  if (typeof Audio === 'undefined') {
+  if (typeof Audio === 'undefined' || isJsdomEnv()) {
     return
   }
   try {
@@ -496,7 +729,7 @@ function playViaHtmlAudio(url: string, vol: number, seq: number) {
     const audio = new Audio(url)
     audio.volume = vol
     activeHtmlAudio = audio
-    void audio.play().catch(() => {})
+    void Promise.resolve(audio.play()).catch(() => {})
   } catch {
     // ignore playback errors (e.g. autoplay policy or test jsdom)
   }
@@ -512,6 +745,7 @@ export function playVoiceClip(clipKey: string, overridePack?: VoicePack) {
     return
   }
   stopActiveVoice()
+  duckBgmForVoice(clipKey === 'zimo' || clipKey === 'hu' ? 1900 : clipKey === 'peng' || clipKey === 'gang' || clipKey === 'ting' ? 1550 : 1050)
   const seq = voiceSequence
   const url = voiceUrl(pack, clipKey)
   const ctx = ensureRunningContext()

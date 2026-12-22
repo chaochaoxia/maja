@@ -1,10 +1,18 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { bindAudioUnlock, setSoundConfig, VOICE_PACK_OPTIONS, type VoicePack } from '../lib/sound'
+import {
+  BGM_TRACK_OPTIONS,
+  bindAudioUnlock,
+  setBgmConfig,
+  setSoundConfig,
+  VOICE_PACK_OPTIONS,
+  type BgmTrack,
+  type VoicePack,
+} from '../lib/sound'
 
 export type TableTheme = 'emerald' | 'crimson' | 'celadon'
 export type TileBackTheme = 'jade' | 'amber' | 'sapphire'
 export type VfxQuality = 'fancy' | 'simple' | 'off'
-export { VOICE_PACK_OPTIONS, type VoicePack }
+export { BGM_TRACK_OPTIONS, VOICE_PACK_OPTIONS, type BgmTrack, type VoicePack }
 
 export const VFX_QUALITY_OPTIONS: Array<{
   id: VfxQuality
@@ -45,6 +53,9 @@ const VFX_QUALITY_KEY = 'maja.vfxQuality'
 const SOUND_ENABLED_KEY = 'maja.soundEnabled'
 const VOICE_PACK_KEY = 'maja.voicePack'
 const SOUND_VOLUME_KEY = 'maja.soundVolume'
+const BGM_ENABLED_KEY = 'maja.bgmEnabled'
+const BGM_TRACK_KEY = 'maja.bgmTrack'
+const BGM_VOLUME_KEY = 'maja.bgmVolume'
 
 type ThemeContextValue = {
   tableTheme: TableTheme
@@ -53,12 +64,18 @@ type ThemeContextValue = {
   soundEnabled: boolean
   voicePack: VoicePack
   soundVolume: number
+  bgmEnabled: boolean
+  bgmTrack: BgmTrack
+  bgmVolume: number
   setTableTheme: (theme: TableTheme) => void
   setTileBack: (back: TileBackTheme) => void
   setVfxQuality: (quality: VfxQuality) => void
   setSoundEnabled: (enabled: boolean) => void
   setVoicePack: (pack: VoicePack) => void
   setSoundVolume: (volume: number) => void
+  setBgmEnabled: (enabled: boolean) => void
+  setBgmTrack: (track: BgmTrack) => void
+  setBgmVolume: (volume: number) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -68,12 +85,18 @@ const ThemeContext = createContext<ThemeContextValue>({
   soundEnabled: true,
   voicePack: 'mandarin',
   soundVolume: 0.85,
+  bgmEnabled: true,
+  bgmTrack: 'feast',
+  bgmVolume: 0.32,
   setTableTheme: () => {},
   setTileBack: () => {},
   setVfxQuality: () => {},
   setSoundEnabled: () => {},
   setVoicePack: () => {},
   setSoundVolume: () => {},
+  setBgmEnabled: () => {},
+  setBgmTrack: () => {},
+  setBgmVolume: () => {},
 })
 
 function readStoredTheme(): TableTheme {
@@ -112,9 +135,9 @@ function readStoredVfxQuality(): VfxQuality {
   return 'fancy'
 }
 
-function readStoredSoundEnabled(): boolean {
+function readStoredBool(key: string, fallback: boolean): boolean {
   try {
-    const raw = window.localStorage.getItem(SOUND_ENABLED_KEY)
+    const raw = window.localStorage.getItem(key)
     if (raw === 'false') {
       return false
     }
@@ -124,7 +147,7 @@ function readStoredSoundEnabled(): boolean {
   } catch {
     // ignore storage errors
   }
-  return true
+  return fallback
 }
 
 function readStoredVoicePack(): VoicePack {
@@ -139,9 +162,21 @@ function readStoredVoicePack(): VoicePack {
   return 'mandarin'
 }
 
-function readStoredSoundVolume(): number {
+function readStoredBgmTrack(): BgmTrack {
   try {
-    const raw = window.localStorage.getItem(SOUND_VOLUME_KEY)
+    const raw = window.localStorage.getItem(BGM_TRACK_KEY)
+    if (raw === 'feast' || raw === 'war-drum' || raw === 'night-market' || raw === 'off') {
+      return raw
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'feast'
+}
+
+function readStoredVolume(key: string, fallback: number): number {
+  try {
+    const raw = window.localStorage.getItem(key)
     if (raw !== null) {
       const parsed = Number(raw)
       if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) {
@@ -151,16 +186,19 @@ function readStoredSoundVolume(): number {
   } catch {
     // ignore storage errors
   }
-  return 0.85
+  return fallback
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [tableTheme, setTableThemeState] = useState<TableTheme>(() => readStoredTheme())
   const [tileBack, setTileBackState] = useState<TileBackTheme>(() => readStoredBack())
   const [vfxQuality, setVfxQualityState] = useState<VfxQuality>(() => readStoredVfxQuality())
-  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => readStoredSoundEnabled())
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => readStoredBool(SOUND_ENABLED_KEY, true))
   const [voicePack, setVoicePackState] = useState<VoicePack>(() => readStoredVoicePack())
-  const [soundVolume, setSoundVolumeState] = useState<number>(() => readStoredSoundVolume())
+  const [soundVolume, setSoundVolumeState] = useState<number>(() => readStoredVolume(SOUND_VOLUME_KEY, 0.85))
+  const [bgmEnabled, setBgmEnabledState] = useState<boolean>(() => readStoredBool(BGM_ENABLED_KEY, true))
+  const [bgmTrack, setBgmTrackState] = useState<BgmTrack>(() => readStoredBgmTrack())
+  const [bgmVolume, setBgmVolumeState] = useState<number>(() => readStoredVolume(BGM_VOLUME_KEY, 0.32))
 
   useEffect(() => {
     bindAudioUnlock()
@@ -207,6 +245,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [soundEnabled, voicePack, soundVolume])
 
+  useEffect(() => {
+    setBgmConfig({
+      enabled: bgmEnabled,
+      track: bgmTrack,
+      volume: bgmVolume,
+    })
+    try {
+      window.localStorage.setItem(BGM_ENABLED_KEY, String(bgmEnabled))
+      window.localStorage.setItem(BGM_TRACK_KEY, bgmTrack)
+      window.localStorage.setItem(BGM_VOLUME_KEY, String(bgmVolume))
+    } catch {
+      // ignore storage errors
+    }
+  }, [bgmEnabled, bgmTrack, bgmVolume])
+
   const setTableTheme = (next: TableTheme) => {
     setTableThemeState(next)
     const preset = TABLE_THEMES.find((item) => item.id === next)
@@ -235,6 +288,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setSoundVolumeState(Math.max(0, Math.min(1, next)))
   }
 
+  const setBgmEnabled = (next: boolean) => {
+    setBgmEnabledState(next)
+  }
+
+  const setBgmTrack = (next: BgmTrack) => {
+    setBgmTrackState(next)
+  }
+
+  const setBgmVolume = (next: number) => {
+    setBgmVolumeState(Math.max(0, Math.min(1, next)))
+  }
+
   return (
     <ThemeContext.Provider
       value={{
@@ -244,12 +309,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         soundEnabled,
         voicePack,
         soundVolume,
+        bgmEnabled,
+        bgmTrack,
+        bgmVolume,
         setTableTheme,
         setTileBack,
         setVfxQuality,
         setSoundEnabled,
         setVoicePack,
         setSoundVolume,
+        setBgmEnabled,
+        setBgmTrack,
+        setBgmVolume,
       }}
     >
       {children}

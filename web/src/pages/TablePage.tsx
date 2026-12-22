@@ -23,6 +23,7 @@ import {
   playTenpaiChime,
   playTileDraw,
   preloadCoreVoices,
+  setBgmActive,
 } from '../lib/sound'
 import { connectRoomSocket } from '../lib/ws'
 import type {
@@ -310,6 +311,13 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   useEffect(() => {
     preloadCoreVoices(voicePack)
   }, [voicePack])
+
+  useEffect(() => {
+    setBgmActive(true)
+    return () => {
+      setBgmActive(false)
+    }
+  }, [])
 
   useEffect(() => {
     mountedRef.current = true
