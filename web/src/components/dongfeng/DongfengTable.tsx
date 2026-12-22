@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { MessageSquareText, Palette, RotateCcw, Sparkles, Wifi, WifiOff } from 'lucide-react'
+import { MessageSquareText, Palette, RotateCcw, Sparkles, Volume2, Wifi, WifiOff } from 'lucide-react'
 import { useTheme } from '../../app/theme-context'
 import '../../styles/dongfeng.css'
 import { avatarImageSrc } from './avatars'
@@ -400,8 +400,9 @@ export function DongfengTable({
         <footer className="df-dock">
           <div className={`df-dock-player${selfLvClass ? ` ${selfLvClass}` : ''}`}>
             {chatBubbles?.self ? (
-              <div key={chatBubbles.self.id} className="df-chat-bubble df-chat-bubble-self" role="status">
-                {chatBubbles.self.text}
+              <div key={chatBubbles.self.id} className={chatBubbles.self.hasVoice ? 'df-chat-bubble df-chat-bubble-self is-voice' : 'df-chat-bubble df-chat-bubble-self'} role="status">
+                {chatBubbles.self.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
+                <span>{chatBubbles.self.text}</span>
               </div>
             ) : null}
             <span className="df-avatar-slot">

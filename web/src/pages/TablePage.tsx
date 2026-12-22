@@ -20,9 +20,11 @@ import {
   playCallSound,
   playCountdownTick,
   playDiscardSound,
+  playQuickChatVoice,
   playTenpaiChime,
   playTileDraw,
   preloadCoreVoices,
+  quickPhraseToChatKey,
   setBgmActive,
 } from '../lib/sound'
 import { connectRoomSocket } from '../lib/ws'
@@ -342,11 +344,15 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
 
   const pushChatMessage = (msg: TableChatMessage) => {
     setChatMessages((prev) => [...prev.slice(-29), msg])
+    const hasVoice = Boolean(quickPhraseToChatKey(msg.text))
+    if (hasVoice) {
+      playQuickChatVoice(msg.text)
+    }
     const distance = (msg.seatIndex - selfSeatRef.current + 4) % 4
     const direction: SeatDirection = distance === 0 ? 'self' : distance === 1 ? 'right' : distance === 2 ? 'top' : 'left'
     setChatBubbles((prev) => ({
       ...prev,
-      [direction]: { id: msg.id, text: msg.text, nickname: msg.nickname },
+      [direction]: { id: msg.id, text: msg.text, nickname: msg.nickname, hasVoice },
     }))
     const existingTimer = bubbleTimersRef.current[direction]
     if (existingTimer !== undefined) {

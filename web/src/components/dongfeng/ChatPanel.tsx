@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { MessageSquareText, Send, Sparkles, X } from 'lucide-react'
+import { MessageSquareText, Send, Sparkles, Volume2, X } from 'lucide-react'
+import { playQuickChatVoice, quickPhraseToChatKey } from '../../lib/sound'
 import type { TableChatMessage } from '../../types/protocol'
 
 export const QUICK_CHAT_PHRASES: string[] = [
@@ -67,7 +68,7 @@ export function ChatPanel({ open, messages, onClose, onSend }: Props) {
           <div className="df-settings-tabs">
             <button type="button" className={tab === 'quick' ? 'is-active' : undefined} onClick={() => setTab('quick')}>
               <Sparkles size={14} aria-hidden="true" />
-              <span>快捷语录</span>
+              <span>语音语录</span>
             </button>
             <button type="button" className={tab === 'history' ? 'is-active' : undefined} onClick={() => setTab('history')}>
               <MessageSquareText size={14} aria-hidden="true" />
@@ -82,25 +83,42 @@ export function ChatPanel({ open, messages, onClose, onSend }: Props) {
         {tab === 'quick' ? (
           <div className="df-chat-quick-list" role="list" aria-label="快捷经典语录">
             {QUICK_CHAT_PHRASES.map((phrase) => (
-              <button key={phrase} type="button" className="df-chat-phrase" onClick={() => pickQuick(phrase)}>
-                {phrase}
+              <button key={phrase} type="button" className="df-chat-phrase df-chat-phrase-voice" onClick={() => pickQuick(phrase)}>
+                <Volume2 size={13} className="df-chat-phrase-icon" aria-hidden="true" />
+                <span>{phrase}</span>
               </button>
             ))}
           </div>
         ) : (
           <ol className="df-chat-history" ref={listRef} aria-label="聊天记录">
             {messages.length === 0 ? (
-              <li className="df-chat-empty">还没有发言，选一句快捷语录或输入文字聊聊吧</li>
+              <li className="df-chat-empty">还没有发言，选一句语音语录或输入文字聊聊吧</li>
             ) : (
-              messages.map((item) => (
-                <li key={item.id} className="df-chat-msg">
-                  <div className="df-chat-msg-head">
-                    <strong>{item.nickname}</strong>
-                    <time>{formatChatTime(item.sentAt)}</time>
-                  </div>
-                  <p>{item.text}</p>
-                </li>
-              ))
+              messages.map((item) => {
+                const hasVoice = Boolean(quickPhraseToChatKey(item.text))
+                return (
+                  <li key={item.id} className="df-chat-msg">
+                    <div className="df-chat-msg-head">
+                      <strong>{item.nickname}</strong>
+                      <div className="df-chat-msg-meta">
+                        {hasVoice ? (
+                          <button
+                            type="button"
+                            className="df-chat-replay-btn"
+                            aria-label={`重播语音：${item.text}`}
+                            onClick={() => playQuickChatVoice(item.text)}
+                          >
+                            <Volume2 size={12} aria-hidden="true" />
+                            <span>重播</span>
+                          </button>
+                        ) : null}
+                        <time>{formatChatTime(item.sentAt)}</time>
+                      </div>
+                    </div>
+                    <p>{item.text}</p>
+                  </li>
+                )
+              })
             )}
           </ol>
         )}

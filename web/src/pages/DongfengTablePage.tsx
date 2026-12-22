@@ -3,7 +3,15 @@ import { DongfengTable, type TileFlyer } from '../components/dongfeng/DongfengTa
 import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
 import { createSampleTable, sampleDeck, sampleDraw, sampleHand, sampleSelfDiscards } from '../components/dongfeng/sampleTable'
 import type { HandCard } from '../components/dongfeng/types'
-import { playCallSound, playDiscardSound, playTileDraw, preloadCoreVoices, setBgmActive } from '../lib/sound'
+import {
+  playCallSound,
+  playDiscardSound,
+  playQuickChatVoice,
+  playTileDraw,
+  preloadCoreVoices,
+  quickPhraseToChatKey,
+  setBgmActive,
+} from '../lib/sound'
 import type { TableChatMessage } from '../types/protocol'
 
 type Flight = TileFlyer & {
@@ -51,8 +59,12 @@ export function DongfengTablePage() {
       quick,
       sentAt: new Date().toISOString(),
     }
+    const hasVoice = Boolean(quickPhraseToChatKey(cleaned))
+    if (hasVoice) {
+      playQuickChatVoice(cleaned)
+    }
     setChatMessages((prev) => [...prev.slice(-29), msg])
-    setChatBubbles((prev) => ({ ...prev, self: { id: msg.id, text: msg.text, nickname: msg.nickname } }))
+    setChatBubbles((prev) => ({ ...prev, self: { id: msg.id, text: msg.text, nickname: msg.nickname, hasVoice } }))
     if (bubbleTimerRef.current !== null) {
       window.clearTimeout(bubbleTimerRef.current)
     }

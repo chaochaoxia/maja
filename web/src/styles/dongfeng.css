@@ -7372,6 +7372,61 @@ body:has(.df-stage) {
   gap: 8px;
 }
 
+.df-chat-phrase-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-chat-phrase-icon {
+  flex-shrink: 0;
+  color: var(--df-gold-bright);
+  opacity: 0.88;
+}
+
+.df-chat-msg-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-chat-replay-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 198, 117, 0.35);
+  background: rgba(230, 198, 117, 0.14);
+  color: var(--df-gold-bright);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.df-chat-replay-btn:hover {
+  border-color: var(--df-gold-bright);
+  background: rgba(230, 198, 117, 0.24);
+}
+
+.df-chat-bubble.is-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.df-chat-bubble-voice-icon {
+  flex-shrink: 0;
+  color: #b45309;
+  animation: df-voice-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes df-voice-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.18); opacity: 1; }
+}
+
 
 .df-continue-status-note {
   margin: 0;

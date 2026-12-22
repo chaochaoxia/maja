@@ -262,6 +262,43 @@ describe('sound engine and settings', () => {
       })
     })
     expect(callSpy).toHaveBeenCalledWith('zimo')
+
+    const chatVoiceSpy = vi.spyOn(sound, 'playQuickChatVoice').mockReturnValue(true)
+    act(() => {
+      ws.emitMessage({
+        type: 'table.chat',
+        data: {
+          id: 'chat-1',
+          roomCode: '654321',
+          seatIndex: 1,
+          nickname: '牌友B',
+          text: '碰什么碰！',
+          quick: true,
+          sentAt: new Date().toISOString(),
+        },
+      })
+    })
+    expect(chatVoiceSpy).toHaveBeenCalledWith('碰什么碰！')
+
+    // Custom non-phrase text should NOT trigger quick chat voice
+    chatVoiceSpy.mockClear()
+    act(() => {
+      ws.emitMessage({
+        type: 'table.chat',
+        data: {
+          id: 'chat-2',
+          roomCode: '654321',
+          seatIndex: 1,
+          nickname: '牌友B',
+          text: '自定义文字消息',
+          quick: false,
+          sentAt: new Date().toISOString(),
+        },
+      })
+    })
+    expect(chatVoiceSpy).not.toHaveBeenCalled()
+
+    chatVoiceSpy.mockRestore()
     discardSpy.mockRestore()
     callSpy.mockRestore()
   })

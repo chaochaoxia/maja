@@ -123,6 +123,27 @@ export function tileToAudioKey(tile: string): string | null {
   return TILE_KEY_MAP[trimmed] ?? TILE_KEY_MAP[trimmed.toUpperCase()] ?? null
 }
 
+const QUICK_CHAT_KEY_MAP: Record<string, string> = {
+  '碰什么碰！': 'q1',
+  '碰走我的亮牌了！': 'q2',
+  '快点吧，我等到花儿都谢了': 'q3',
+  '这牌怎么打啊，手气太背了': 'q4',
+  '各位手下留情，别点炮啊': 'q5',
+  '听牌了，小心放炮！': 'q6',
+  '别杠了，给条活路吧': 'q7',
+  '自摸一把，今晚加菜！': 'q8',
+  '好牌！这波稳了': 'q9',
+  '承让承让，再来一局': 'q10',
+}
+
+export function quickPhraseToChatKey(text: string): string | null {
+  const trimmed = text.trim()
+  if (!trimmed) {
+    return null
+  }
+  return QUICK_CHAT_KEY_MAP[trimmed] ?? null
+}
+
 let config: SoundConfig = {
   enabled: true,
   voicePack: 'mandarin',
@@ -686,6 +707,12 @@ function voiceUrl(pack: Exclude<VoicePack, 'off'>, clipKey: string): string {
   return `/audio/${pack}/${clipKey}.${ext}`
 }
 
+function quickChatVoiceUrl(pack: Exclude<VoicePack, 'off'>, chatKey: string): string {
+  // Cantonese uses authentic Cantonese voice lines; Mandarin & Teochew (until custom Teochew phrases are recorded) use Mandarin lines
+  const resolved = pack === 'cantonese' ? 'cantonese' : 'mandarin'
+  return `/audio/chat/${resolved}/${chatKey}.m4a`
+}
+
 async function loadVoiceBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
   const cached = decodedCache.get(url)
   if (cached) {
@@ -830,6 +857,46 @@ export function playCallSound(kind: CallSoundKind) {
     return
   }
   playVoiceClip(clipKey)
+}
+
+export function playQuickChatVoice(text: string, overridePack?: VoicePack): boolean {
+  const chatKey = quickPhraseToChatKey(text)
+  if (!chatKey) {
+    return false
+  }
+  const pack = overridePack ?? config.voicePack
+  if (pack === 'off') {
+    return false
+  }
+  const vol = effectiveVolume(1)
+  if (vol <= 0) {
+    return false
+  }
+  stopActiveVoice()
+  duckBgmForVoice(2600)
+  const seq = voiceSequence
+  const url = quickChatVoiceUrl(pack, chatKey)
+  const ctx = ensureRunningContext()
+  if (!ctx || typeof ctx.decodeAudioData !== 'function') {
+    playViaHtmlAudio(url, vol, seq)
+    return true
+  }
+  const cached = decodedCache.get(url)
+  if (cached) {
+    playBuffer(ctx, cached, vol, seq)
+    return true
+  }
+  void loadVoiceBuffer(ctx, url).then((buffer) => {
+    if (seq !== voiceSequence) {
+      return
+    }
+    if (buffer) {
+      playBuffer(ctx, buffer, effectiveVolume(1), seq)
+    } else {
+      playViaHtmlAudio(url, effectiveVolume(1), seq)
+    }
+  })
+  return true
 }
 
 export function playVoicePreview(pack: VoicePack = config.voicePack) {
