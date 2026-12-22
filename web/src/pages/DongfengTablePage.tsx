@@ -3,6 +3,7 @@ import { DongfengTable, type TileFlyer } from '../components/dongfeng/DongfengTa
 import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
 import { createSampleTable, sampleDeck, sampleDraw, sampleHand, sampleSelfDiscards } from '../components/dongfeng/sampleTable'
 import type { HandCard } from '../components/dongfeng/types'
+import { playCallSound, playDiscardSound, playTileDraw, preloadCoreVoices } from '../lib/sound'
 import type { TableChatMessage } from '../types/protocol'
 
 type Flight = TileFlyer & {
@@ -26,6 +27,7 @@ export function DongfengTablePage() {
   const bubbleTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
+    preloadCoreVoices()
     return () => {
       if (bubbleTimerRef.current !== null) {
         window.clearTimeout(bubbleTimerRef.current)
@@ -90,6 +92,7 @@ export function DongfengTablePage() {
     setDraw({ id: `draw-${nextTile}-${Date.now()}`, tile: nextTile })
     setRightWall((count) => Math.max(6, count - 1))
     setJustDrawn(true)
+    playTileDraw()
     setFlyer(null)
     locked.current = false
     window.setTimeout(() => setJustDrawn(false), 560)
@@ -104,6 +107,7 @@ export function DongfengTablePage() {
       return
     }
     locked.current = true
+    playDiscardSound(tile)
     const phone = phoneRef.current.getBoundingClientRect()
     const from = element.getBoundingClientRect()
     const to = riverSlotRef.current.getBoundingClientRect()
@@ -142,6 +146,15 @@ export function DongfengTablePage() {
       flyer={flyer}
       onReset={reset}
       onSelfTile={launch}
+      onAction={(index) => {
+        if (index === 0) {
+          playCallSound('gang')
+        } else if (index === 1) {
+          playCallSound('peng')
+        } else if (index === 2) {
+          playCallSound('zimo')
+        }
+      }}
       onFlyerEnd={() => {
         if (flyer) {
           finishFlight(flyer)

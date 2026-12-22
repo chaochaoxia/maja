@@ -16,6 +16,14 @@ import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { RoundResultModal } from '../components/RoundResultModal'
 import * as api from '../lib/api'
 import { createResilientRoomSocket, type ResilientSocketController } from '../lib/resilientSocket'
+import {
+  playCallSound,
+  playCountdownTick,
+  playDiscardSound,
+  playTenpaiChime,
+  playTileDraw,
+  preloadCoreVoices,
+} from '../lib/sound'
 import { connectRoomSocket } from '../lib/ws'
 import type {
   ActionType,
@@ -261,10 +269,16 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const clickedTileRef = useRef<HTMLElement | null>(null)
   const motionTimerRef = useRef<number | null>(null)
   const bubbleTimersRef = useRef<Partial<Record<SeatDirection, number>>>({})
-  const { vfxQuality } = useTheme()
+  const { vfxQuality, voicePack } = useTheme()
   const vfxQualityRef = useRef(vfxQuality)
   vfxQualityRef.current = vfxQuality
   const selfSeatRef = useRef(state?.selfPlayer.seatIndex ?? 0)
+  const prevDiscardTrackRef = useRef<{
+    roundIndex: number
+    counts: Record<'top' | 'right' | 'bottom' | 'left', number>
+  } | null>(null)
+  const prevCountdownRef = useRef<number | null>(null)
+  const prevTenpaiRef = useRef<boolean | null>(null)
   const roomRef = useRef<Room | null>(null)
   const hasMatchSummaryRef = useRef(Boolean(state?.matchSummary))
   const effectTimerRef = useRef<number | null>(null)
@@ -292,6 +306,10 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const [actionError, setActionError] = useState('')
   const [startingNextRound, setStartingNextRound] = useState(false)
   const [visibleCountdown, setVisibleCountdown] = useState(() => resolveCountdown(state ?? null))
+
+  useEffect(() => {
+    preloadCoreVoices(voicePack)
+  }, [voicePack])
 
   useEffect(() => {
     mountedRef.current = true
@@ -412,6 +430,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         }
         if (payload.type === 'table.effect') {
           const effect = payload.data
+          playCallSound(effect.kind)
           const { durationMs, settleDelayMs } = resolveEffectTiming(effect.actorLevel, effect.kind, vfxQualityRef.current)
           if (effectTimerRef.current !== null) {
             window.clearTimeout(effectTimerRef.current)
@@ -444,6 +463,34 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           return
         }
         if (payload.type === 'table.snapshot') {
+          const nextCenter = payload.data.centerDiscards
+          const nextCounts = {
+            top: nextCenter?.top?.length ?? 0,
+            right: nextCenter?.right?.length ?? 0,
+            bottom: nextCenter?.bottom?.length ?? 0,
+            left: nextCenter?.left?.length ?? 0,
+          }
+          const prevTrack = prevDiscardTrackRef.current
+          let playedDiscardVoice = false
+          if (prevTrack && prevTrack.roundIndex === payload.data.roundIndex) {
+            const seats: Array<'bottom' | 'right' | 'top' | 'left'> = ['bottom', 'right', 'top', 'left']
+            for (const seat of seats) {
+              const list = nextCenter?.[seat] ?? []
+              if (list.length > prevTrack.counts[seat]) {
+                const newestTile = list[list.length - 1]
+                if (newestTile) {
+                  playDiscardSound(newestTile)
+                  playedDiscardVoice = true
+                }
+                break
+              }
+            }
+          }
+          prevDiscardTrackRef.current = {
+            roundIndex: payload.data.roundIndex,
+            counts: nextCounts,
+          }
+
           const phone = phoneRef.current
           if (phone) {
             const actions = payload.data.selfActions ?? []
@@ -463,6 +510,9 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
             const phoneBox = phone.getBoundingClientRect()
             if (plan.dealDraw) {
               setDealing(true)
+              if (!playedDiscardVoice) {
+                playTileDraw()
+              }
             }
             if (plan.discardTile && source && slot) {
               const from = source.getBoundingClientRect()
@@ -618,6 +668,25 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   )
   const wildcardTile = currentState.wildcardTile || (currentState.ruleSet === 'hongzhong' ? '中' : undefined)
   const isPlayerActingTurn = currentState.phase === 'acting' && discardActionList.length > 0
+  const hasAnyTenpaiNow = Boolean((currentState.waits && currentState.waits.length > 0) || (currentState.discardWaits && Object.keys(currentState.discardWaits).length > 0))
+
+  useEffect(() => {
+    if (!isPlayerActingTurn || currentState.roundResult || currentState.matchSummary) {
+      prevCountdownRef.current = null
+      return
+    }
+    if (visibleCountdown >= 1 && visibleCountdown <= 5 && prevCountdownRef.current !== visibleCountdown) {
+      playCountdownTick(visibleCountdown <= 3)
+    }
+    prevCountdownRef.current = visibleCountdown
+  }, [currentState.matchSummary, currentState.roundResult, isPlayerActingTurn, visibleCountdown])
+
+  useEffect(() => {
+    if (prevTenpaiRef.current === false && hasAnyTenpaiNow && !currentState.roundResult && !currentState.matchSummary) {
+      playTenpaiChime()
+    }
+    prevTenpaiRef.current = hasAnyTenpaiNow
+  }, [currentState.matchSummary, currentState.roundResult, hasAnyTenpaiNow])
   const displayHandTiles = useMemo(
     () => sortDisplayTiles(currentState.handTiles, currentState.latestDraw, isPlayerActingTurn, wildcardTile),
     [currentState.handTiles, currentState.latestDraw, isPlayerActingTurn, wildcardTile],

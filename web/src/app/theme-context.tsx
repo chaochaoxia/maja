@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { bindAudioUnlock, setSoundConfig, VOICE_PACK_OPTIONS, type VoicePack } from '../lib/sound'
 
 export type TableTheme = 'emerald' | 'crimson' | 'celadon'
 export type TileBackTheme = 'jade' | 'amber' | 'sapphire'
 export type VfxQuality = 'fancy' | 'simple' | 'off'
+export { VOICE_PACK_OPTIONS, type VoicePack }
 
 export const VFX_QUALITY_OPTIONS: Array<{
   id: VfxQuality
@@ -40,23 +42,38 @@ export const TILE_BACKS: Array<{
 const THEME_KEY = 'maja.tableTheme'
 const BACK_KEY = 'maja.tileBack'
 const VFX_QUALITY_KEY = 'maja.vfxQuality'
+const SOUND_ENABLED_KEY = 'maja.soundEnabled'
+const VOICE_PACK_KEY = 'maja.voicePack'
+const SOUND_VOLUME_KEY = 'maja.soundVolume'
 
 type ThemeContextValue = {
   tableTheme: TableTheme
   tileBack: TileBackTheme
   vfxQuality: VfxQuality
+  soundEnabled: boolean
+  voicePack: VoicePack
+  soundVolume: number
   setTableTheme: (theme: TableTheme) => void
   setTileBack: (back: TileBackTheme) => void
   setVfxQuality: (quality: VfxQuality) => void
+  setSoundEnabled: (enabled: boolean) => void
+  setVoicePack: (pack: VoicePack) => void
+  setSoundVolume: (volume: number) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   tableTheme: 'emerald',
   tileBack: 'jade',
   vfxQuality: 'fancy',
+  soundEnabled: true,
+  voicePack: 'mandarin',
+  soundVolume: 0.85,
   setTableTheme: () => {},
   setTileBack: () => {},
   setVfxQuality: () => {},
+  setSoundEnabled: () => {},
+  setVoicePack: () => {},
+  setSoundVolume: () => {},
 })
 
 function readStoredTheme(): TableTheme {
@@ -95,10 +112,59 @@ function readStoredVfxQuality(): VfxQuality {
   return 'fancy'
 }
 
+function readStoredSoundEnabled(): boolean {
+  try {
+    const raw = window.localStorage.getItem(SOUND_ENABLED_KEY)
+    if (raw === 'false') {
+      return false
+    }
+    if (raw === 'true') {
+      return true
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return true
+}
+
+function readStoredVoicePack(): VoicePack {
+  try {
+    const raw = window.localStorage.getItem(VOICE_PACK_KEY)
+    if (raw === 'mandarin' || raw === 'cantonese' || raw === 'teochew' || raw === 'off') {
+      return raw
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'mandarin'
+}
+
+function readStoredSoundVolume(): number {
+  try {
+    const raw = window.localStorage.getItem(SOUND_VOLUME_KEY)
+    if (raw !== null) {
+      const parsed = Number(raw)
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) {
+        return parsed
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 0.85
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [tableTheme, setTableThemeState] = useState<TableTheme>(() => readStoredTheme())
   const [tileBack, setTileBackState] = useState<TileBackTheme>(() => readStoredBack())
   const [vfxQuality, setVfxQualityState] = useState<VfxQuality>(() => readStoredVfxQuality())
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => readStoredSoundEnabled())
+  const [voicePack, setVoicePackState] = useState<VoicePack>(() => readStoredVoicePack())
+  const [soundVolume, setSoundVolumeState] = useState<number>(() => readStoredSoundVolume())
+
+  useEffect(() => {
+    bindAudioUnlock()
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.tableTheme = tableTheme
@@ -126,6 +192,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [vfxQuality])
 
+  useEffect(() => {
+    setSoundConfig({
+      enabled: soundEnabled,
+      voicePack,
+      volume: soundVolume,
+    })
+    try {
+      window.localStorage.setItem(SOUND_ENABLED_KEY, String(soundEnabled))
+      window.localStorage.setItem(VOICE_PACK_KEY, voicePack)
+      window.localStorage.setItem(SOUND_VOLUME_KEY, String(soundVolume))
+    } catch {
+      // ignore storage errors
+    }
+  }, [soundEnabled, voicePack, soundVolume])
+
   const setTableTheme = (next: TableTheme) => {
     setTableThemeState(next)
     const preset = TABLE_THEMES.find((item) => item.id === next)
@@ -142,8 +223,35 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setVfxQualityState(next)
   }
 
+  const setSoundEnabled = (next: boolean) => {
+    setSoundEnabledState(next)
+  }
+
+  const setVoicePack = (next: VoicePack) => {
+    setVoicePackState(next)
+  }
+
+  const setSoundVolume = (next: number) => {
+    setSoundVolumeState(Math.max(0, Math.min(1, next)))
+  }
+
   return (
-    <ThemeContext.Provider value={{ tableTheme, tileBack, vfxQuality, setTableTheme, setTileBack, setVfxQuality }}>
+    <ThemeContext.Provider
+      value={{
+        tableTheme,
+        tileBack,
+        vfxQuality,
+        soundEnabled,
+        voicePack,
+        soundVolume,
+        setTableTheme,
+        setTileBack,
+        setVfxQuality,
+        setSoundEnabled,
+        setVoicePack,
+        setSoundVolume,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   )

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { BookOpen, Check, Palette, RefreshCw, X } from 'lucide-react'
-import { TABLE_THEMES, TILE_BACKS, VFX_QUALITY_OPTIONS, useTheme } from '../../app/theme-context'
+import { BookOpen, Check, Palette, RefreshCw, Volume2, VolumeX, X } from 'lucide-react'
+import { TABLE_THEMES, TILE_BACKS, VFX_QUALITY_OPTIONS, VOICE_PACK_OPTIONS, useTheme } from '../../app/theme-context'
+import { playVoicePreview, setSoundConfig } from '../../lib/sound'
 import { isTauriDesktop, triggerDesktopUpdateCheck } from './DesktopUpdater'
 
 type Props = {
@@ -9,7 +10,20 @@ type Props = {
 }
 
 export function SettingsModal({ open, onClose }: Props) {
-  const { tableTheme, tileBack, vfxQuality, setTableTheme, setTileBack, setVfxQuality } = useTheme()
+  const {
+    tableTheme,
+    tileBack,
+    vfxQuality,
+    soundEnabled,
+    voicePack,
+    soundVolume,
+    setTableTheme,
+    setTileBack,
+    setVfxQuality,
+    setSoundEnabled,
+    setVoicePack,
+    setSoundVolume,
+  } = useTheme()
   const [tab, setTab] = useState<'theme' | 'rules'>('theme')
   const desktopApp = isTauriDesktop()
 
@@ -38,6 +52,82 @@ export function SettingsModal({ open, onClose }: Props) {
 
         {tab === 'theme' ? (
           <div className="df-settings-body">
+            <div className="df-settings-group">
+              <div className="df-audio-head">
+                <h3>音效与语音播报</h3>
+                <div className="df-audio-head-actions">
+                  <button
+                    type="button"
+                    className={soundEnabled ? 'df-audio-toggle is-on' : 'df-audio-toggle'}
+                    aria-pressed={soundEnabled}
+                    onClick={() => {
+                      const next = !soundEnabled
+                      setSoundEnabled(next)
+                      setSoundConfig({ enabled: next, voicePack, volume: soundVolume })
+                    }}
+                  >
+                    {soundEnabled ? <Volume2 size={13} aria-hidden="true" /> : <VolumeX size={13} aria-hidden="true" />}
+                    <span>{soundEnabled ? '声音已开' : '已静音'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="df-audio-preview-btn"
+                    disabled={!soundEnabled}
+                    onClick={() => {
+                      setSoundConfig({ enabled: soundEnabled, voicePack, volume: soundVolume })
+                      playVoicePreview(voicePack)
+                    }}
+                  >
+                    试听
+                  </button>
+                </div>
+              </div>
+
+              <label className="df-audio-volume-row">
+                <span>音量</span>
+                <input
+                  type="range"
+                  aria-label="音效音量"
+                  min={0}
+                  max={100}
+                  step={5}
+                  disabled={!soundEnabled}
+                  value={Math.round(soundVolume * 100)}
+                  onChange={(event) => {
+                    const next = Number(event.target.value) / 100
+                    setSoundVolume(next)
+                    setSoundConfig({ enabled: soundEnabled, voicePack, volume: next })
+                  }}
+                />
+                <em>{soundEnabled ? `${Math.round(soundVolume * 100)}%` : '静音'}</em>
+              </label>
+
+              <div className="df-voice-pack-grid" role="group" aria-label="麻将语音包">
+                {VOICE_PACK_OPTIONS.map((item) => {
+                  const active = voicePack === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={active ? 'df-vfx-quality-chip is-active' : 'df-vfx-quality-chip'}
+                      aria-pressed={active}
+                      disabled={!soundEnabled}
+                      onClick={() => {
+                        setVoicePack(item.id)
+                        setSoundConfig({ enabled: soundEnabled, voicePack: item.id, volume: soundVolume })
+                        if (soundEnabled) {
+                          playVoicePreview(item.id)
+                        }
+                      }}
+                    >
+                      <strong>{item.name}</strong>
+                      <small>{item.desc}</small>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
             <div className="df-settings-group">
               <h3>桌布主题</h3>
               <div className="df-theme-grid">

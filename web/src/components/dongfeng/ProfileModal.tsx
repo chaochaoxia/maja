@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Award, Check, KeyRound, LogOut, RotateCcw, Save, Sparkles, User, X } from 'lucide-react'
 import * as api from '../../lib/api'
+import { playCallSound } from '../../lib/sound'
 import type { TableEffect, TableEffectKind, UserProfile } from '../../types/protocol'
 import { AvatarPicker } from './AvatarPicker'
 import { avatarImageSrc } from './avatars'
@@ -371,6 +372,7 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
                           onClick={() => {
                             setPreviewKind(item.id)
                             setPreviewNonce((n) => n + 1)
+                            playCallSound(item.id)
                           }}
                         >
                           {item.label}
@@ -381,7 +383,10 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
                       <button
                         type="button"
                         className="df-level-preview-btn"
-                        onClick={() => setPreviewNonce((n) => n + 1)}
+                        onClick={() => {
+                          setPreviewNonce((n) => n + 1)
+                          playCallSound(previewKind)
+                        }}
                       >
                         <RotateCcw size={11} aria-hidden="true" />
                         重播
@@ -431,6 +436,7 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
                         onClick={() => {
                           setPreviewLevel(tier.level)
                           setPreviewNonce((n) => n + 1)
+                          playCallSound(previewKind)
                         }}
                       >
                         <Sparkles size={11} aria-hidden="true" />

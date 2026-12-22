@@ -7281,6 +7281,98 @@ body:has(.df-stage) {
   gap: 8px;
 }
 
+/* ==========================================================================
+   AUDIO & VOICE PACK SETTINGS
+   ========================================================================== */
+
+.df-audio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-audio-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-audio-toggle,
+.df-audio-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--df-ink-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.df-audio-toggle.is-on {
+  border-color: rgba(126, 227, 168, 0.52);
+  background: rgba(34, 134, 88, 0.24);
+  color: #9ff5c8;
+}
+
+.df-audio-preview-btn {
+  border-color: var(--df-gold-dim);
+  background: rgba(230, 198, 117, 0.14);
+  color: var(--df-gold-bright);
+}
+
+.df-audio-preview-btn:hover:not(:disabled) {
+  border-color: var(--df-gold-bright);
+  background: rgba(230, 198, 117, 0.24);
+}
+
+.df-audio-preview-btn:disabled,
+.df-vfx-quality-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.df-audio-volume-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: var(--df-ink-muted);
+}
+
+.df-audio-volume-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--df-gold-bright);
+  cursor: pointer;
+}
+
+.df-audio-volume-row em {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--df-gold-bright);
+}
+
+.df-voice-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+
 .df-continue-status-note {
   margin: 0;
   padding: 8px 10px;
