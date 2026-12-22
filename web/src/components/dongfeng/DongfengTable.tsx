@@ -414,9 +414,9 @@ export function DongfengTable({
             <div className="df-dock-meta">
               <div className="df-dock-name-row">
                 {selfName ? <span className="df-self-name">{selfName}</span> : <span className="df-self-name">本家</span>}
-                {model.selfLevel ? <LevelBadge level={model.selfLevel} title={model.selfTitle} showTitle size="xs" /> : null}
+                <span className={selfNegative ? 'df-coins is-down' : 'df-coins'}>{model.selfScore}</span>
               </div>
-              <span className={selfNegative ? 'df-coins is-down' : 'df-coins'}>{model.selfScore}</span>
+              {model.selfLevel ? <LevelBadge level={model.selfLevel} title={model.selfTitle} showTitle size="xs" /> : null}
             </div>
           </div>
 

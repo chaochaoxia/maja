@@ -75,10 +75,10 @@ export function TableCloth({
   children,
 }: Props) {
   const compactLandscape = useCompactLandscape()
-  const horizCols = compactLandscape ? 12 : 8
-  const horizRows = compactLandscape ? 2 : 3
-  const sideCols = compactLandscape ? 4 : 3
-  const sideRows = compactLandscape ? 6 : 8
+  const horizCols = 12
+  const horizRows = 2
+  const sideCols = compactLandscape ? 4 : 2
+  const sideRows = compactLandscape ? 6 : 12
 
   return (
     <section className="df-felt" aria-label={model.caption}>
