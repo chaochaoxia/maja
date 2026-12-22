@@ -123,12 +123,13 @@ body:has(.df-stage) {
 }
 
 .df-tile-3d img {
-  width: 82%;
-  height: 82%;
+  width: 86%;
+  height: 86%;
   object-fit: contain;
   display: block;
   pointer-events: none;
-  filter: drop-shadow(0 0.5px 0 rgba(255, 255, 255, 0.7));
+  image-rendering: -webkit-optimize-contrast;
+  shape-rendering: geometricPrecision;
 }
 
 /* Standing 3D tile (self hand & lobby hero) */
@@ -147,13 +148,19 @@ body:has(.df-stage) {
 
 /* Flat tile lying on the baize (discards & exposed melds) */
 .df-tile-3d--flat {
-  border-radius: 4px;
-  background: linear-gradient(165deg, #fffefb 0%, #f7f0e2 64%, #e5d8bf 100%);
+  border-radius: 4.5px;
+  background: linear-gradient(168deg, #ffffff 0%, #faf5ea 72%, #ede3ce 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 1.5px 0 0 #cfc0a2,
-    0 3px 0 0 var(--tile-back-deep),
-    0 4px 7px rgba(0, 0, 0, 0.38);
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 0 0 0.75px rgba(88, 70, 44, 0.46),
+    0 2px 0 0 #cfc0a2,
+    0 3.5px 0 0 var(--tile-back-deep),
+    0 4px 7px rgba(0, 0, 0, 0.42);
+}
+
+.df-tile-3d--flat img {
+  width: 90%;
+  height: 90%;
 }
 
 /* Compact 3D tile (wait hints & settlement modal) */
@@ -1468,7 +1475,7 @@ body:has(.df-stage) {
   --df-header: 52px;
   --df-dock: 62px;
   --df-persp: 1150px;
-  --df-tilt: 17deg;
+  --df-tilt: 0deg;
   position: relative;
   width: 100%;
   height: 100%;
@@ -1641,22 +1648,18 @@ body:has(.df-stage) {
 
 .df-table-perspective {
   position: absolute;
-  inset: 52px 0 22% 0;
+  inset: 46px 0 19% 0;
   display: grid;
   place-items: center;
-  perspective: var(--df-persp);
-  perspective-origin: 50% 42%;
   pointer-events: none;
 }
 
 .df-board {
-  --df-dw: clamp(14px, min(1.95cqi, 2.45cqh), 23px);
-  --df-dh: calc(var(--df-dw) * 1.38);
+  --df-dw: clamp(20px, min(2.65cqi, 3.45cqh), 32px);
+  --df-dh: calc(var(--df-dw) * 1.36);
   position: relative;
-  width: min(calc(100cqi - 220px), 78cqh, 620px);
+  width: min(calc(100cqi - 190px), 84cqh, 740px);
   aspect-ratio: 1.04;
-  transform: rotateX(var(--df-tilt));
-  transform-style: preserve-3d;
   pointer-events: auto;
 }
 
@@ -1693,13 +1696,13 @@ body:has(.df-stage) {
 .df-river-frame {
   position: absolute;
   z-index: 1;
-  top: 10%;
-  bottom: 7%;
-  left: 11%;
-  right: 11%;
+  top: 9.5%;
+  bottom: 5.5%;
+  left: 9%;
+  right: 9%;
   display: grid;
-  grid-template-columns: 33% minmax(0, 1fr) 33%;
-  grid-template-rows: 22% minmax(0, 1fr) 22%;
+  grid-template-columns: 35% minmax(0, 1fr) 35%;
+  grid-template-rows: 24% minmax(0, 1fr) 24%;
   border: 1.5px solid var(--df-gold-dim);
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.08);
@@ -1748,7 +1751,7 @@ body:has(.df-stage) {
 
 .df-discards {
   display: grid;
-  gap: 1.5px;
+  gap: 2px;
   z-index: 1;
 }
 
@@ -1838,8 +1841,8 @@ body:has(.df-stage) {
 
 .df-compass-console {
   position: relative;
-  width: calc(var(--df-dw) * 3.55);
-  height: calc(var(--df-dw) * 3.55);
+  width: calc(var(--df-dw) * 3.2);
+  height: calc(var(--df-dw) * 3.2);
   border-radius: 16px;
   background: linear-gradient(155deg, #273230 0%, #101716 62%, #080c0b 100%);
   border: 2px solid var(--df-gold-dim);
@@ -2727,6 +2730,26 @@ body:has(.df-stage) {
   align-items: center;
   gap: 5px;
   color: var(--df-gold-bright);
+}
+
+.df-wait-close {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--df-ink-muted);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.df-wait-close:hover {
+  color: #fffdf7;
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .df-wait-hint p {
@@ -3812,14 +3835,13 @@ body:has(.df-stage) {
   }
 
   .df-table-perspective {
-    inset: 88px 0 218px 0;
+    inset: 84px 0 212px 0;
   }
 
   .df-board {
-    --df-dw: clamp(11.5px, 3.25cqi, 16px);
-    width: min(calc(100cqi - 24px), 62cqh);
+    --df-dw: clamp(14px, 4.15cqi, 21px);
+    width: min(calc(100cqi - 12px), 66cqh);
     aspect-ratio: 1;
-    transform: rotateX(var(--df-tilt));
   }
 
   .df-table-rim {
@@ -3832,11 +3854,11 @@ body:has(.df-stage) {
   }
 
   .df-river-frame {
-    top: 11%;
-    bottom: 7%;
-    left: 11%;
-    right: 11%;
-    grid-template-rows: 21% minmax(0, 1fr) 21%;
+    top: 10%;
+    bottom: 5%;
+    left: 9.5%;
+    right: 9.5%;
+    grid-template-rows: 23% minmax(0, 1fr) 23%;
   }
 
   .df-seat-top {
@@ -4382,17 +4404,15 @@ body:has(.df-stage) {
 
   /* Wide 16:9 Pseudo-3D Table Centerpiece */
   .df-table-perspective {
-    inset: 34px max(116px, calc(env(safe-area-inset-right) + 104px)) 64px max(116px, calc(env(safe-area-inset-left) + 104px));
-    perspective-origin: 50% 44%;
+    inset: 42px max(124px, calc(env(safe-area-inset-right) + 114px)) 64px max(124px, calc(env(safe-area-inset-left) + 114px));
   }
 
   .df-board {
-    --df-dw: clamp(11px, min(1.85cqi, 3.65cqh), 15.5px);
+    --df-dw: clamp(12.5px, min(1.95cqi, 3.85cqh), 17.5px);
     --df-dh: calc(var(--df-dw) * 1.36);
-    width: min(100%, 560px);
-    height: min(100%, 268px);
+    width: min(100%, 640px);
+    height: min(100%, 284px);
     aspect-ratio: auto;
-    transform: rotateX(var(--df-tilt));
   }
 
   .df-table-rim {
@@ -4433,25 +4453,27 @@ body:has(.df-stage) {
   }
 
   .df-opp-left {
-    left: calc(var(--df-dw) * 0.62 + 12px);
+    left: calc(var(--df-dw) * 0.62 + 11px);
+    z-index: 4;
   }
 
   .df-opp-right {
-    right: calc(var(--df-dw) * 0.62 + 12px);
+    right: calc(var(--df-dw) * 0.62 + 11px);
+    z-index: 4;
   }
 
   .df-river-frame {
-    top: 14%;
-    bottom: 6%;
-    left: 10%;
-    right: 10%;
-    grid-template-columns: 31% minmax(0, 1fr) 31%;
+    top: 13%;
+    bottom: 5%;
+    left: 9.5%;
+    right: 9.5%;
+    grid-template-columns: 32% minmax(0, 1fr) 32%;
     grid-template-rows: 22% minmax(0, 1fr) 22%;
   }
 
   .df-compass-console {
-    width: calc(var(--df-dw) * 3.85);
-    height: calc(var(--df-dw) * 3.85);
+    width: calc(var(--df-dw) * 3.15);
+    height: calc(var(--df-dw) * 3.15);
     border-radius: 12px;
   }
 
@@ -4488,27 +4510,28 @@ body:has(.df-stage) {
     display: none;
   }
 
-  /* 4-Side Nameplates in Outer Margins */
+  /* 4-Side Nameplates Strictly Outside Table & Hand/Meld Bounds */
   .df-seat-top {
-    top: max(4px, env(safe-area-inset-top));
+    top: max(3px, env(safe-area-inset-top));
   }
 
   .df-corner-nw {
-    left: max(8px, env(safe-area-inset-left));
-    top: 44%;
+    left: max(6px, env(safe-area-inset-left));
+    top: 24%;
     transform: translateY(-50%);
   }
 
   .df-corner-se {
-    right: max(8px, env(safe-area-inset-right));
-    top: 44%;
+    right: max(6px, env(safe-area-inset-right));
+    top: 24%;
     bottom: auto;
     transform: translateY(-50%);
   }
 
   .df-player-pill {
-    gap: 6px;
-    padding: 3px 9px 3px 4px;
+    max-width: 112px;
+    gap: 5px;
+    padding: 3px 7px 3px 4px;
   }
 
   .df-avatar {
@@ -4541,11 +4564,12 @@ body:has(.df-stage) {
     font-size: 10px;
   }
 
-  /* Floating Corner Dock (Self Nameplate Bottom-Left + Tools Bottom-Right) */
+  /* Floating Corner Dock Placed Strictly Above Hand Rack (Never Overlaps Self Melds) */
   .df-dock {
     z-index: 16;
+    bottom: max(62px, calc(env(safe-area-inset-bottom) + 58px));
     height: auto;
-    padding: 0 max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    padding: 0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
     background: transparent;
     border: 0;
     box-shadow: none;
@@ -4559,13 +4583,18 @@ body:has(.df-stage) {
   }
 
   .df-dock-player {
-    gap: 6px;
-    padding: 4px 10px 4px 5px;
+    max-width: 114px;
+    gap: 5px;
+    padding: 3px 8px 3px 4px;
     border-radius: 999px;
     background: var(--df-surface);
     backdrop-filter: blur(10px);
     border: 1px solid var(--df-gold-dim);
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  }
+
+  .df-dock-player .df-lv-badge i {
+    display: none;
   }
 
   .df-dock-meta {
@@ -4659,12 +4688,13 @@ body:has(.df-stage) {
     transform: none;
   }
 
-  /* Full-Width Ergonomic Landscape Hand Rack (Strictly bounded between left/right floating HUD) */
+  /* Full-Width Ergonomic Landscape Hand & Meld Rack (100% Unobstructed by Avatars) */
   .df-rack {
     bottom: max(4px, env(safe-area-inset-bottom));
     left: 50%;
+    z-index: 18;
     transform: translateX(-50%);
-    width: min(610px, calc(100% - 214px));
+    width: min(740px, calc(100% - 20px));
     gap: 0;
   }
 
@@ -4720,7 +4750,7 @@ body:has(.df-stage) {
 
   /* Landscape Action Orbs & Wait Hint */
   .df-actions {
-    right: max(112px, calc(50% - 305px));
+    right: max(124px, calc(50% - 310px));
     bottom: 68px;
     gap: 6px;
   }
@@ -4746,9 +4776,9 @@ body:has(.df-stage) {
   }
 
   .df-wait-hint {
-    left: max(8px, env(safe-area-inset-left));
-    bottom: 58px;
-    max-width: 240px;
+    left: max(126px, calc(env(safe-area-inset-left) + 116px));
+    bottom: 66px;
+    max-width: 260px;
     max-height: 150px;
     padding: 4px 7px;
     gap: 3px;

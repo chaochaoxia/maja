@@ -1758,4 +1758,97 @@ describe('TablePage', () => {
     fireEvent.click(screen.getByRole('button', { name: '返回主页' }))
     expect(mockedNavigate).toHaveBeenCalledWith('/')
   })
+
+  it('lights up tenpai bulb with wait count without auto-popping when entering tenpai', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+
+    renderTablePage()
+
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    // First snapshot: not in tenpai
+    await act(async () => {
+      socket.onopen?.()
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 1,
+              totalRounds: 8,
+              remainingTiles: 40,
+              phase: 'acting',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '当前事件：轮到阿杰出牌',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 0, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 0, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万', '3万'],
+              selfActions: [],
+              waits: [],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 20,
+            },
+          }),
+        }),
+      )
+    })
+
+    // Second snapshot: enters tenpai with 2 waits — should NOT auto-popup
+    await act(async () => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 1,
+              totalRounds: 8,
+              remainingTiles: 39,
+              phase: 'acting',
+              phaseText: '当前阶段：等待他家出牌',
+              currentEvent: '当前事件：阿杰打出 9万',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: 0, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', score: 0, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万', '3万'],
+              selfActions: [],
+              waits: [
+                { tile: '1万', multiplier: 1, remaining: 2 },
+                { tile: '4万', multiplier: 1, remaining: 3 },
+              ],
+              centerDiscards: { top: [], left: [], right: [], bottom: ['9万'] },
+              countdown: 0,
+            },
+          }),
+        }),
+      )
+    })
+
+    const bulb = screen.getByRole('button', { name: '听牌提示' })
+    expect(bulb).toBeEnabled()
+    expect(bulb).toHaveTextContent('听 2')
+    expect(screen.queryByRole('region', { name: '听牌' })).not.toBeInTheDocument()
+
+    // Manual open and close via close button
+    fireEvent.click(bulb)
+    expect(screen.getByRole('region', { name: '听牌' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '收起听牌提示' }))
+    expect(screen.queryByRole('region', { name: '听牌' })).not.toBeInTheDocument()
+  })
 })

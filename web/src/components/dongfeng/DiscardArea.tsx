@@ -24,24 +24,26 @@ export function DiscardArea({
   holdLast = false,
   highlightLast = false,
 }: Props) {
-  const count = columns * rows
   const sideways = flow === 'turn-left' || flow === 'turn-right'
+  const effectiveCols = sideways ? Math.max(columns, Math.ceil((tiles.length + 1) / Math.max(1, rows))) : columns
+  const effectiveRows = sideways ? rows : Math.max(rows, Math.ceil((tiles.length + 1) / Math.max(1, columns)))
+  const count = effectiveCols * effectiveRows
   const tileWidth = sideways ? 'var(--df-dh)' : 'var(--df-dw)'
   const tileHeight = sideways ? 'var(--df-dw)' : 'var(--df-dh)'
 
   const placeFor = (index: number) => {
     if (flow === 'up-left') {
       return {
-        gridColumn: columns - (index % columns),
-        gridRow: rows - Math.floor(index / columns),
+        gridColumn: effectiveCols - (index % effectiveCols),
+        gridRow: effectiveRows - Math.floor(index / effectiveCols),
       }
     }
     if (flow === 'turn-left' || flow === 'turn-right') {
-      const along = index % rows
-      const depth = Math.floor(index / rows)
+      const along = index % effectiveRows
+      const depth = Math.floor(index / effectiveRows)
       return {
-        gridColumn: flow === 'turn-left' ? columns - depth : depth + 1,
-        gridRow: flow === 'turn-right' ? rows - along : along + 1,
+        gridColumn: flow === 'turn-left' ? effectiveCols - depth : depth + 1,
+        gridRow: flow === 'turn-right' ? effectiveRows - along : along + 1,
       }
     }
     return undefined
@@ -53,8 +55,8 @@ export function DiscardArea({
     <div
       className={className}
       style={{
-        gridTemplateColumns: `repeat(${columns}, ${tileWidth})`,
-        gridTemplateRows: `repeat(${rows}, ${tileHeight})`,
+        gridTemplateColumns: `repeat(${effectiveCols}, ${tileWidth})`,
+        gridTemplateRows: `repeat(${effectiveRows}, ${tileHeight})`,
       }}
     >
       {Array.from({ length: count }, (_, index) => {
