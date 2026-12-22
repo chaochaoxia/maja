@@ -11,6 +11,11 @@ const mockedNavigate = vi.fn()
 const mockedConnectRoomSocket = vi.fn()
 const mockedStartNextRound = vi.fn()
 const mockedProbeRoomStatus = vi.fn()
+const mockedFinishMatchEarly = vi.fn()
+const mockedTransferOwner = vi.fn()
+const mockedProposeContinue = vi.fn()
+const mockedRespondContinue = vi.fn()
+const mockedLeaveFinishedRoom = vi.fn()
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
@@ -27,6 +32,11 @@ vi.mock('../lib/ws', () => ({
 vi.mock('../lib/api', () => ({
   startNextRound: (...args: unknown[]) => mockedStartNextRound(...args),
   probeRoomStatus: (...args: unknown[]) => mockedProbeRoomStatus(...args),
+  finishMatchEarly: (...args: unknown[]) => mockedFinishMatchEarly(...args),
+  transferOwner: (...args: unknown[]) => mockedTransferOwner(...args),
+  proposeContinue: (...args: unknown[]) => mockedProposeContinue(...args),
+  respondContinue: (...args: unknown[]) => mockedRespondContinue(...args),
+  leaveFinishedRoom: (...args: unknown[]) => mockedLeaveFinishedRoom(...args),
 }))
 
 function renderTablePage() {
@@ -1850,5 +1860,230 @@ describe('TablePage', () => {
     expect(screen.getByRole('region', { name: '听牌' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '收起听牌提示' }))
     expect(screen.queryByRole('region', { name: '听牌' })).not.toBeInTheDocument()
+  })
+
+  it('allows owner to finish match early on round settlement and propose continue vote on match summary', async () => {
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+    mockedFinishMatchEarly.mockResolvedValue({
+      endedEarly: true,
+      completedRounds: 2,
+      totalRounds: 8,
+      rankings: [
+        { rank: 1, nickname: '阿杰', score: 6, huCount: 2, discardLossCount: 0, winRounds: 2 },
+        { rank: 2, nickname: '林叔', score: -6, huCount: 0, discardLossCount: 2, winRounds: 0 },
+      ],
+    })
+    mockedProposeContinue.mockResolvedValue({
+      voteId: 'cv-1',
+      roomCode: '824613',
+      proposerSeat: 0,
+      proposerName: '阿杰',
+      addedRounds: 16,
+      status: 'pending',
+      requiredSeats: [0, 1],
+      decisions: { '0': 'agree' },
+    })
+
+    renderTablePage()
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onopen?.()
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 2,
+              totalRounds: 8,
+              remainingTiles: 18,
+              phase: 'settling',
+              phaseText: '当前阶段：本局结算',
+              currentEvent: '阿杰自摸胡',
+              opponents: [{ seatIndex: 1, nickname: '林叔', score: -6, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 0, nickname: '阿杰', owner: true, score: 6, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万', '3万'],
+              selfActions: [],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 0,
+              roundResult: {
+                title: '本局结算',
+                winnerLine: '阿杰 · 自摸胡',
+                deltas: [
+                  { nickname: '阿杰', delta: 4 },
+                  { nickname: '林叔', delta: -4 },
+                ],
+                totalScores: [
+                  { nickname: '阿杰', score: 6 },
+                  { nickname: '林叔', score: -6 },
+                ],
+              },
+            },
+          }),
+        }),
+      )
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: '解散房间' }))
+    expect(screen.getByRole('alertdialog', { name: '确认提前解散房间' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '确认解散并结算' }))
+
+    await waitFor(() => {
+      expect(mockedFinishMatchEarly).toHaveBeenCalledWith('824613', 'token-p1')
+    })
+    expect(await screen.findByText('房间已解散 · 本场结束')).toBeInTheDocument()
+    expect(screen.getByText(/共完成 2\/8 局/)).toBeInTheDocument()
+
+    // Owner proposes +16 rounds continue directly from early-dismissed summary
+    fireEvent.click(screen.getByRole('button', { name: '+16 局' }))
+    fireEvent.click(screen.getByRole('button', { name: '发起续局（+16 局）' }))
+
+    await waitFor(() => {
+      expect(mockedProposeContinue).toHaveBeenCalledWith('824613', 'token-p1', 16)
+    })
+    expect(await screen.findByText(/阿杰 发起续局：再续 \+16 局/)).toBeInTheDocument()
+    expect(screen.getByText('已确认 1/2')).toBeInTheDocument()
+  })
+
+  it('allows non-owner to agree to a pending continue vote and resumes table on new snapshot', async () => {
+    localStorage.setItem('maja.playerId', 'p2')
+    localStorage.setItem('maja.playerToken', 'token-p2')
+    localStorage.setItem('maja.roomCode', '824613')
+
+    const socket = {
+      close: vi.fn(),
+      send: vi.fn(),
+      onopen: null as (() => void) | null,
+      onmessage: null as ((event: MessageEvent) => void) | null,
+      onerror: null as (() => void) | null,
+      onclose: null as (() => void) | null,
+    }
+    mockedConnectRoomSocket.mockReturnValue(socket)
+    mockedRespondContinue.mockResolvedValue({
+      voteId: 'cv-2',
+      roomCode: '824613',
+      proposerSeat: 0,
+      proposerName: '阿杰',
+      addedRounds: 8,
+      status: 'approved',
+      requiredSeats: [0, 1],
+      decisions: { '0': 'agree', '1': 'agree' },
+    })
+
+    renderTablePage()
+    await waitFor(() => {
+      expect(mockedConnectRoomSocket).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      socket.onopen?.()
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'room.snapshot',
+            data: {
+              id: 'r1',
+              roomCode: '824613',
+              ownerPlayerId: 'p1',
+              totalRounds: 8,
+              currentRound: 8,
+              status: 'finished',
+              seats: [
+                { seatIndex: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: true },
+                { seatIndex: 1, playerId: 'p2', nickname: '林叔', online: true, owner: false },
+              ],
+            },
+          }),
+        }),
+      )
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'match.summary',
+            data: {
+              roomCode: '824613',
+              summary: {
+                completedRounds: 8,
+                totalRounds: 8,
+                rankings: [
+                  { rank: 1, nickname: '阿杰', score: 12, huCount: 4, discardLossCount: 1, winRounds: 4 },
+                  { rank: 2, nickname: '林叔', score: -12, huCount: 2, discardLossCount: 3, winRounds: 2 },
+                ],
+              },
+            },
+          }),
+        }),
+      )
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'room.continue_vote',
+            data: {
+              voteId: 'cv-2',
+              roomCode: '824613',
+              proposerSeat: 0,
+              proposerName: '阿杰',
+              addedRounds: 8,
+              status: 'pending',
+              requiredSeats: [0, 1],
+              decisions: { '0': 'agree' },
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.getByText(/阿杰 发起续局：再续 \+8 局/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /发起续局/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '同意续局' }))
+    await waitFor(() => {
+      expect(mockedRespondContinue).toHaveBeenCalledWith('824613', 'token-p2', 'cv-2', 'agree')
+    })
+
+    act(() => {
+      socket.onmessage?.(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            type: 'table.snapshot',
+            data: {
+              roomCode: '824613',
+              roundIndex: 9,
+              totalRounds: 16,
+              remainingTiles: 70,
+              phase: 'acting',
+              phaseText: '当前阶段：出牌中',
+              currentEvent: '第 9 局开始',
+              opponents: [{ seatIndex: 0, nickname: '阿杰', owner: true, score: 12, online: true, melds: [] }],
+              selfPlayer: { seatIndex: 1, nickname: '林叔', owner: false, score: -12, online: true, melds: [] },
+              selfMelds: [],
+              handTiles: ['1万', '2万', '3万'],
+              selfActions: [],
+              centerDiscards: { top: [], left: [], right: [], bottom: [] },
+              countdown: 30,
+            },
+          }),
+        }),
+      )
+    })
+
+    expect(screen.queryByText('本场结束')).not.toBeInTheDocument()
+    expect(screen.getAllByText('9/16局').length).toBeGreaterThan(0)
   })
 })

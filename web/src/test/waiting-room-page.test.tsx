@@ -25,6 +25,7 @@ const mockedLeaveRoom = vi.fn()
 const mockedDismissRoom = vi.fn()
 const mockedSelectSeat = vi.fn()
 const mockedSelectAvatar = vi.fn()
+const mockedTransferOwner = vi.fn()
 const mockedConnectRoomSocket = vi.fn()
 
 vi.mock('react-router-dom', async () => {
@@ -42,6 +43,7 @@ vi.mock('../lib/api', () => ({
   dismissRoom: (...args: unknown[]) => mockedDismissRoom(...args),
   selectSeat: (...args: unknown[]) => mockedSelectSeat(...args),
   selectAvatar: (...args: unknown[]) => mockedSelectAvatar(...args),
+  transferOwner: (...args: unknown[]) => mockedTransferOwner(...args),
 }))
 
 vi.mock('../lib/ws', () => ({
@@ -594,5 +596,46 @@ describe('WaitingRoomPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '返回主页' }))
     expect(mockedNavigate).toHaveBeenCalledWith('/')
+  })
+
+  it('allows owner to transfer room ownership to another seated player with confirmation', async () => {
+    mockedGetRoom.mockResolvedValue(roomSnapshot)
+    mockedTransferOwner.mockResolvedValue({
+      ...roomSnapshot,
+      ownerPlayerId: 'p2',
+      seats: [
+        { index: 0, playerId: 'p1', nickname: '阿杰', online: true, owner: false },
+        { index: 1, playerId: 'p2', nickname: '林叔', online: true, owner: true },
+        { index: 2, online: false },
+        { index: 3, online: false },
+      ],
+    })
+    localStorage.setItem('maja.playerId', 'p1')
+    localStorage.setItem('maja.playerToken', 'token-p1')
+    localStorage.setItem('maja.roomCode', '824613')
+    mockedConnectRoomSocket.mockReturnValue({
+      close: vi.fn(),
+      onmessage: null,
+      onerror: null,
+      onclose: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/824613/waiting']}>
+        <Routes>
+          <Route path="/room/:roomCode/waiting" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('房主：阿杰')
+    fireEvent.click(screen.getByRole('button', { name: '转让房主给 林叔' }))
+    expect(screen.getByRole('alertdialog', { name: '确认转让房主' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '确认转让' }))
+
+    await waitFor(() => {
+      expect(mockedTransferOwner).toHaveBeenCalledWith('824613', 'token-p1', 1)
+    })
+    expect(await screen.findByText('房主：林叔')).toBeInTheDocument()
   })
 })
