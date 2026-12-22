@@ -9,18 +9,30 @@ type Props = {
   seatIndex?: number
   isSelf?: boolean
   selectable?: boolean
+  canTransferOwner?: boolean
   onSelect?: (seatIndex: number) => void
+  onTransferOwner?: (seatIndex: number) => void
   onInspect?: (seat: Seat) => void
 }
 
 const WIND_LABELS = ['东', '南', '西', '北']
 
-export function SeatCard({ seat, seatIndex, isSelf = false, selectable = false, onSelect, onInspect }: Props) {
+export function SeatCard({
+  seat,
+  seatIndex,
+  isSelf = false,
+  selectable = false,
+  canTransferOwner = false,
+  onSelect,
+  onTransferOwner,
+  onInspect,
+}: Props) {
   const index = seatIndex ?? seat.seatIndex ?? seat.index ?? 0
   const wind = WIND_LABELS[index] ?? String(index + 1)
   const initial = seat.nickname ? seat.nickname.trim().charAt(0).toUpperCase() : ''
   const avatarSrc = avatarImageSrc(seat.avatar)
   const canPickSeat = selectable && !seat.playerId && Boolean(onSelect)
+  const showTransfer = canTransferOwner && Boolean(seat.playerId) && !isSelf && !seat.owner && Boolean(onTransferOwner)
   const canInspect = Boolean(seat.playerId && !isSelf && onInspect)
   const lvClass = levelClassName(seat.level)
 
@@ -101,9 +113,26 @@ export function SeatCard({ seat, seatIndex, isSelf = false, selectable = false, 
             type="button"
             className="df-sit-btn"
             aria-label={`坐到座位 ${index + 1}`}
-            onClick={() => onSelect?.(index)}
+            onClick={(event) => {
+              event.stopPropagation()
+              onSelect?.(index)
+            }}
           >
             换到这里
+          </button>
+        ) : null}
+        {showTransfer ? (
+          <button
+            type="button"
+            className="df-transfer-btn"
+            aria-label={`转让房主给 ${seat.nickname ?? `座位 ${index + 1}`}`}
+            onClick={(event) => {
+              event.stopPropagation()
+              onTransferOwner?.(index)
+            }}
+          >
+            <Crown size={11} aria-hidden="true" />
+            转让房主
           </button>
         ) : null}
       </div>

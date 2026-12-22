@@ -1,6 +1,14 @@
-import { useState } from 'react'
-import { BookOpen, Check, Palette, RefreshCw, X } from 'lucide-react'
-import { TABLE_THEMES, TILE_BACKS, useTheme } from '../../app/theme-context'
+import { useEffect, useState } from 'react'
+import { BookOpen, Check, Music, Palette, RefreshCw, Volume2, VolumeX, X } from 'lucide-react'
+import {
+  BGM_TRACK_OPTIONS,
+  TABLE_THEMES,
+  TILE_BACKS,
+  VFX_QUALITY_OPTIONS,
+  VOICE_PACK_OPTIONS,
+  useTheme,
+} from '../../app/theme-context'
+import { playVoicePreview, setBgmConfig, setBgmPreviewActive, setSoundConfig } from '../../lib/sound'
 import { isTauriDesktop, triggerDesktopUpdateCheck } from './DesktopUpdater'
 
 type Props = {
@@ -9,9 +17,37 @@ type Props = {
 }
 
 export function SettingsModal({ open, onClose }: Props) {
-  const { tableTheme, tileBack, setTableTheme, setTileBack } = useTheme()
+  const {
+    tableTheme,
+    tileBack,
+    vfxQuality,
+    soundEnabled,
+    voicePack,
+    soundVolume,
+    bgmEnabled,
+    bgmTrack,
+    bgmVolume,
+    setTableTheme,
+    setTileBack,
+    setVfxQuality,
+    setSoundEnabled,
+    setVoicePack,
+    setSoundVolume,
+    setBgmEnabled,
+    setBgmTrack,
+    setBgmVolume,
+  } = useTheme()
   const [tab, setTab] = useState<'theme' | 'rules'>('theme')
   const desktopApp = isTauriDesktop()
+
+  useEffect(() => {
+    if (!open) {
+      setBgmPreviewActive(false)
+    }
+    return () => {
+      setBgmPreviewActive(false)
+    }
+  }, [open])
 
   if (!open) {
     return null
@@ -38,6 +74,154 @@ export function SettingsModal({ open, onClose }: Props) {
 
         {tab === 'theme' ? (
           <div className="df-settings-body">
+            <div className="df-settings-group">
+              <div className="df-audio-head">
+                <h3>音效与语音播报</h3>
+                <div className="df-audio-head-actions">
+                  <button
+                    type="button"
+                    className={soundEnabled ? 'df-audio-toggle is-on' : 'df-audio-toggle'}
+                    aria-pressed={soundEnabled}
+                    onClick={() => {
+                      const next = !soundEnabled
+                      setSoundEnabled(next)
+                      setSoundConfig({ enabled: next, voicePack, volume: soundVolume })
+                    }}
+                  >
+                    {soundEnabled ? <Volume2 size={13} aria-hidden="true" /> : <VolumeX size={13} aria-hidden="true" />}
+                    <span>{soundEnabled ? '音效已开' : '音效已关'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="df-audio-preview-btn"
+                    disabled={!soundEnabled}
+                    onClick={() => {
+                      setSoundConfig({ enabled: soundEnabled, voicePack, volume: soundVolume })
+                      playVoicePreview(voicePack)
+                    }}
+                  >
+                    试听
+                  </button>
+                </div>
+              </div>
+
+              <label className="df-audio-volume-row">
+                <span>音量</span>
+                <input
+                  type="range"
+                  aria-label="音效音量"
+                  min={0}
+                  max={100}
+                  step={5}
+                  disabled={!soundEnabled}
+                  value={Math.round(soundVolume * 100)}
+                  onChange={(event) => {
+                    const next = Number(event.target.value) / 100
+                    setSoundVolume(next)
+                    setSoundConfig({ enabled: soundEnabled, voicePack, volume: next })
+                  }}
+                />
+                <em>{soundEnabled ? `${Math.round(soundVolume * 100)}%` : '已关'}</em>
+              </label>
+
+              <div className="df-voice-pack-grid" role="group" aria-label="麻将语音包">
+                {VOICE_PACK_OPTIONS.map((item) => {
+                  const active = voicePack === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={active ? 'df-vfx-quality-chip is-active' : 'df-vfx-quality-chip'}
+                      aria-pressed={active}
+                      disabled={!soundEnabled}
+                      onClick={() => {
+                        setVoicePack(item.id)
+                        setSoundConfig({ enabled: soundEnabled, voicePack: item.id, volume: soundVolume })
+                        if (soundEnabled) {
+                          playVoicePreview(item.id)
+                        }
+                      }}
+                    >
+                      <strong>{item.name}</strong>
+                      <small>{item.desc}</small>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="df-settings-group">
+              <div className="df-audio-head">
+                <h3>背景音乐</h3>
+                <div className="df-audio-head-actions">
+                  <button
+                    type="button"
+                    className={bgmEnabled && bgmTrack !== 'off' ? 'df-audio-toggle is-on' : 'df-audio-toggle'}
+                    aria-pressed={bgmEnabled && bgmTrack !== 'off'}
+                    onClick={() => {
+                      const nextEnabled = !(bgmEnabled && bgmTrack !== 'off')
+                      const nextTrack = nextEnabled && bgmTrack === 'off' ? 'feast' : bgmTrack
+                      setBgmEnabled(nextEnabled)
+                      if (nextTrack !== bgmTrack) {
+                        setBgmTrack(nextTrack)
+                      }
+                      setBgmConfig({ enabled: nextEnabled, track: nextTrack, volume: bgmVolume })
+                      setBgmPreviewActive(nextEnabled)
+                    }}
+                  >
+                    <Music size={13} aria-hidden="true" />
+                    <span>{bgmEnabled && bgmTrack !== 'off' ? '音乐已开' : '音乐已关'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <label className="df-audio-volume-row">
+                <span>音量</span>
+                <input
+                  type="range"
+                  aria-label="背景音乐音量"
+                  min={0}
+                  max={100}
+                  step={5}
+                  disabled={!bgmEnabled || bgmTrack === 'off'}
+                  value={Math.round(bgmVolume * 100)}
+                  onChange={(event) => {
+                    const next = Number(event.target.value) / 100
+                    setBgmVolume(next)
+                    setBgmConfig({ enabled: bgmEnabled, track: bgmTrack, volume: next })
+                    if (bgmEnabled && bgmTrack !== 'off') {
+                      setBgmPreviewActive(true)
+                    }
+                  }}
+                />
+                <em>{bgmEnabled && bgmTrack !== 'off' ? `${Math.round(bgmVolume * 100)}%` : '已关'}</em>
+              </label>
+
+              <div className="df-voice-pack-grid" role="group" aria-label="背景音乐曲目">
+                {BGM_TRACK_OPTIONS.map((item) => {
+                  const active = (bgmEnabled ? bgmTrack : 'off') === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={active ? 'df-vfx-quality-chip is-active' : 'df-vfx-quality-chip'}
+                      aria-pressed={active}
+                      onClick={() => {
+                        const nextEnabled = item.id !== 'off'
+                        setBgmEnabled(nextEnabled)
+                        setBgmTrack(item.id)
+                        setBgmConfig({ enabled: nextEnabled, track: item.id, volume: bgmVolume })
+                        setBgmPreviewActive(nextEnabled)
+                      }}
+                    >
+                      <strong>{item.name}</strong>
+                      <small>{item.desc}</small>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
             <div className="df-settings-group">
               <h3>桌布主题</h3>
               <div className="df-theme-grid">
@@ -75,6 +259,27 @@ export function SettingsModal({ open, onClose }: Props) {
                     >
                       <span className="df-back-dot" style={{ background: item.swatch }} />
                       <span>{item.name}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="df-settings-group">
+              <h3>牌桌特效</h3>
+              <div className="df-vfx-quality-grid" role="group" aria-label="牌桌特效强度">
+                {VFX_QUALITY_OPTIONS.map((item) => {
+                  const active = vfxQuality === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={active ? 'df-vfx-quality-chip is-active' : 'df-vfx-quality-chip'}
+                      aria-pressed={active}
+                      onClick={() => setVfxQuality(item.id)}
+                    >
+                      <strong>{item.name}</strong>
+                      <small>{item.desc}</small>
                     </button>
                   )
                 })}

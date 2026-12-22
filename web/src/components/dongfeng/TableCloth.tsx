@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { Volume2 } from 'lucide-react'
 import { Compass } from './Compass'
 import { DiscardArea } from './DiscardArea'
 import { MeldGroups } from './MeldGroups'
@@ -10,6 +11,7 @@ export type SeatChatBubble = {
   id: string
   text: string
   nickname: string
+  hasVoice?: boolean
 }
 
 export type ChatBubbleMap = Partial<Record<SeatDirection, SeatChatBubble>>
@@ -75,10 +77,10 @@ export function TableCloth({
   children,
 }: Props) {
   const compactLandscape = useCompactLandscape()
-  const horizCols = compactLandscape ? 12 : 8
-  const horizRows = compactLandscape ? 2 : 3
-  const sideCols = compactLandscape ? 4 : 3
-  const sideRows = compactLandscape ? 6 : 8
+  const horizCols = 12
+  const horizRows = 2
+  const sideCols = compactLandscape ? 6 : 3
+  const sideRows = compactLandscape ? 4 : 8
 
   return (
     <section className="df-felt" aria-label={model.caption}>
@@ -113,8 +115,9 @@ export function TableCloth({
             }
           />
           {chatBubbles?.top ? (
-            <div key={chatBubbles.top.id} className="df-chat-bubble df-chat-bubble-top" role="status">
-              {chatBubbles.top.text}
+            <div key={chatBubbles.top.id} className={chatBubbles.top.hasVoice ? 'df-chat-bubble df-chat-bubble-top is-voice' : 'df-chat-bubble df-chat-bubble-top'} role="status">
+              {chatBubbles.top.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
+              <span>{chatBubbles.top.text}</span>
             </div>
           ) : null}
         </div>
@@ -148,8 +151,9 @@ export function TableCloth({
             }
           />
           {chatBubbles?.left ? (
-            <div key={chatBubbles.left.id} className="df-chat-bubble df-chat-bubble-left" role="status">
-              {chatBubbles.left.text}
+            <div key={chatBubbles.left.id} className={chatBubbles.left.hasVoice ? 'df-chat-bubble df-chat-bubble-left is-voice' : 'df-chat-bubble df-chat-bubble-left'} role="status">
+              {chatBubbles.left.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
+              <span>{chatBubbles.left.text}</span>
             </div>
           ) : null}
         </div>
@@ -182,8 +186,9 @@ export function TableCloth({
             }
           />
           {chatBubbles?.right ? (
-            <div key={chatBubbles.right.id} className="df-chat-bubble df-chat-bubble-right" role="status">
-              {chatBubbles.right.text}
+            <div key={chatBubbles.right.id} className={chatBubbles.right.hasVoice ? 'df-chat-bubble df-chat-bubble-right is-voice' : 'df-chat-bubble df-chat-bubble-right'} role="status">
+              {chatBubbles.right.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
+              <span>{chatBubbles.right.text}</span>
             </div>
           ) : null}
         </div>

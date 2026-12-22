@@ -128,6 +128,34 @@ export type MatchSummary = {
     discardLossCount: number
     winRounds: number
   }>
+  endedEarly?: boolean
+  completedRounds?: number
+  totalRounds?: number
+}
+
+export type ContinueVoteStatus = 'pending' | 'approved' | 'rejected' | 'expired'
+
+export type ContinueVote = {
+  voteId: string
+  roomCode: string
+  proposerSeat: number
+  proposerName: string
+  addedRounds: number
+  status: ContinueVoteStatus
+  requiredSeats: number[]
+  decisions: Record<string, 'agree' | 'reject'>
+  rejectedByName?: string
+  expiresAt?: string
+}
+
+export type RoomSnapshotEvent = {
+  type: 'room.snapshot'
+  data: Room
+}
+
+export type ContinueVoteEvent = {
+  type: 'room.continue_vote'
+  data: ContinueVote
 }
 
 export type TableSnapshotEvent = {
@@ -173,7 +201,40 @@ export type TableChatEvent = {
   data: TableChatMessage
 }
 
-export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejectedEvent | RoomDismissedEvent | TableChatEvent
+export type TableEffectKind = 'peng' | 'gang' | 'dianpao' | 'zimo'
+
+export type TableEffect = {
+  id: string
+  roomCode: string
+  kind: TableEffectKind
+  subLabel?: string
+  actorSeat: number
+  actorSeats?: number[]
+  actorName: string
+  actorAvatar?: string
+  actorLevel: number
+  actorTitle?: string
+  sourceSeat?: number
+  sourceName?: string
+  tile?: string
+  patternLabel?: string
+  multiplier?: number
+}
+
+export type TableEffectEvent = {
+  type: 'table.effect'
+  data: TableEffect
+}
+
+export type TableEvent =
+  | RoomSnapshotEvent
+  | TableSnapshotEvent
+  | MatchSummaryEvent
+  | ContinueVoteEvent
+  | ActionRejectedEvent
+  | RoomDismissedEvent
+  | TableChatEvent
+  | TableEffectEvent
 
 export type TableStatePayload = {
   roomCode: string

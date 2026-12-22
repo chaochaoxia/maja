@@ -32,6 +32,11 @@ type roomService interface {
 	StartNextRoundByToken(roomCode string, token string) (*domain.RoundState, error)
 	LeaveRoomByToken(roomCode string, token string) (*domain.Room, error)
 	DismissRoomByToken(roomCode string, token string) error
+	TransferOwnerByToken(roomCode string, token string, targetSeatIndex int) (*domain.Room, error)
+	FinishMatchEarlyByToken(roomCode string, token string) (domain.MatchSummary, error)
+	ProposeContinueByToken(roomCode string, token string, addedRounds int) (*domain.ContinueVote, error)
+	RespondContinueByToken(roomCode string, token string, voteID string, decision string) (*domain.ContinueVote, error)
+	LeaveFinishedRoomByToken(roomCode string, token string) error
 }
 
 // registerRoomRoutes 注册房间相关接口。
@@ -244,5 +249,89 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 		c.JSON(http.StatusOK, room)
+	})
+
+	router.POST("/api/rooms/:roomCode/transfer-owner", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		var req transferOwnerRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		room, err := deps.RoomService.TransferOwnerByToken(c.Param("roomCode"), token, req.TargetSeatIndex)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, room)
+	})
+
+	router.POST("/api/rooms/:roomCode/finish", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		summary, err := deps.RoomService.FinishMatchEarlyByToken(c.Param("roomCode"), token)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, summary)
+	})
+
+	router.POST("/api/rooms/:roomCode/continue/propose", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		var req proposeContinueRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		vote, err := deps.RoomService.ProposeContinueByToken(c.Param("roomCode"), token, req.AddedRounds)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, vote)
+	})
+
+	router.POST("/api/rooms/:roomCode/continue/respond", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		var req respondContinueRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		vote, err := deps.RoomService.RespondContinueByToken(c.Param("roomCode"), token, req.VoteID, req.Decision)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, vote)
+	})
+
+	router.POST("/api/rooms/:roomCode/continue/leave", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		if err := deps.RoomService.LeaveFinishedRoomByToken(c.Param("roomCode"), token); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.Status(http.StatusNoContent)
 	})
 }

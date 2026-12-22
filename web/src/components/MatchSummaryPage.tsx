@@ -12,6 +12,12 @@ export function MatchSummaryPage({ summary, footer }: Props) {
     return null
   }
 
+  const subtitle = summary.endedEarly
+    ? `房主已提前解散 · 共完成 ${summary.completedRounds ?? 0}/${summary.totalRounds ?? 0} 局`
+    : summary.completedRounds && summary.totalRounds
+      ? `共完成 ${summary.completedRounds}/${summary.totalRounds} 局 · 整场战绩排行`
+      : '整场战绩排行'
+
   return (
     <section className="overlay-card match-summary">
       <div className="df-result-banner df-summary-banner">
@@ -19,8 +25,8 @@ export function MatchSummaryPage({ summary, footer }: Props) {
           <Trophy size={20} />
         </span>
         <div className="df-result-titles">
-          <h2>本场结束</h2>
-          <p className="result-title">整场战绩排行</p>
+          <h2>{summary.endedEarly ? '房间已解散 · 本场结束' : '本场结束'}</h2>
+          <p className="result-title">{subtitle}</p>
         </div>
       </div>
 

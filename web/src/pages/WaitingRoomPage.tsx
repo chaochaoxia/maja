@@ -56,6 +56,7 @@ export function WaitingRoomPage() {
   const [copied, setCopied] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [inspectedPlayer, setInspectedPlayer] = useState<PublicPlayerProfile | null>(null)
+  const [pendingTransferSeat, setPendingTransferSeat] = useState<number | null>(null)
   const [roomExpired, setRoomExpired] = useState(false)
   const socketControllerRef = useRef<ResilientSocketController | null>(null)
 
@@ -255,6 +256,28 @@ export function WaitingRoomPage() {
     }
   }
 
+  const handleTransferOwner = async (targetSeatIndex: number) => {
+    if (!session || session.roomCode !== roomCode || !currentSeat?.owner || typeof api.transferOwner !== 'function') {
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const nextRoom = await api.transferOwner(roomCode, session.playerToken, targetSeatIndex)
+      setRoom(nextRoom)
+      setPendingTransferSeat(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '转让房主失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const pendingTransferTarget =
+    pendingTransferSeat !== null
+      ? room.seats.find((seat, idx) => (seat.seatIndex ?? seat.index ?? idx) === pendingTransferSeat)
+      : undefined
+
   return (
     <main className="df-stage df-stage-shell">
       <div className="df-shell-bg" aria-hidden="true" />
@@ -317,7 +340,9 @@ export function WaitingRoomPage() {
                     seatIndex={resolvedIndex}
                     isSelf={Boolean(sessionPlayerId && seat.playerId === sessionPlayerId)}
                     selectable={canCustomize}
+                    canTransferOwner={Boolean(currentSeat?.owner) && room.status === 'waiting' && !submitting}
                     onSelect={(targetIdx) => void handleSelectSeat(targetIdx)}
+                    onTransferOwner={(targetIdx) => setPendingTransferSeat(targetIdx)}
                     onInspect={(targetSeat) =>
                       setInspectedPlayer({
                         nickname: targetSeat.nickname ?? '牌友',
@@ -373,6 +398,40 @@ export function WaitingRoomPage() {
       </section>
 
       <PlayerCardModal player={inspectedPlayer} onClose={() => setInspectedPlayer(null)} />
+      {pendingTransferTarget && pendingTransferSeat !== null ? (
+        <div
+          className="df-modal-backdrop"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="确认转让房主"
+          onClick={() => !submitting && setPendingTransferSeat(null)}
+        >
+          <div className="df-modal-panel df-confirm-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="df-card-heading">
+              <h2>转让房主</h2>
+              <p>确认将房主权限转让给「{pendingTransferTarget.nickname ?? '该玩家'}」吗？转让后对方将负责开局、解散和续局管理。</p>
+            </div>
+            <div className="df-modal-actions">
+              <button
+                type="button"
+                className="df-btn df-btn-primary"
+                disabled={submitting}
+                onClick={() => void handleTransferOwner(pendingTransferSeat)}
+              >
+                {submitting ? '转让中…' : '确认转让'}
+              </button>
+              <button
+                type="button"
+                className="df-btn df-btn-ghost"
+                disabled={submitting}
+                onClick={() => setPendingTransferSeat(null)}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <ReconnectOverlay
         open={roomExpired}

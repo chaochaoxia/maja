@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { MessageSquareText, Palette, RotateCcw, Sparkles, Wifi, WifiOff } from 'lucide-react'
+import { MessageSquareText, Palette, RotateCcw, Sparkles, Volume2, Wifi, WifiOff } from 'lucide-react'
+import { useTheme } from '../../app/theme-context'
 import '../../styles/dongfeng.css'
 import { avatarImageSrc } from './avatars'
+import { CallEffectOverlay } from './CallEffectOverlay'
 import { ChatPanel } from './ChatPanel'
 import { LevelBadge } from './LevelBadge'
 import { levelClassName } from './levels'
@@ -10,7 +12,7 @@ import { SelfHand } from './SelfHand'
 import { SettingsModal } from './SettingsModal'
 import { TableCloth, type ChatBubbleMap } from './TableCloth'
 import { Face, tileImage } from './tiles'
-import type { TableChatMessage, TileWait } from '../../types/protocol'
+import type { TableChatMessage, TableEffect, TileWait } from '../../types/protocol'
 import type { DongfengTableModel } from './types'
 
 export type LiveAction = {
@@ -65,6 +67,10 @@ type Props = {
   chatBubbles?: ChatBubbleMap
   chatMessages?: TableChatMessage[]
   onSendChat?: (text: string, quick?: boolean) => void
+  activeEffect?: TableEffect | null
+  selfSeat?: number
+  effectSkippable?: boolean
+  onSkipEffect?: () => void
 }
 
 const previewActions: LiveAction[] = [
@@ -116,7 +122,12 @@ export function DongfengTable({
   chatBubbles,
   chatMessages = [],
   onSendChat,
+  activeEffect = null,
+  selfSeat = 0,
+  effectSkippable = false,
+  onSkipEffect,
 }: Props) {
+  const { vfxQuality } = useTheme()
   const waiting = waits ?? []
   const discardWaitEntries = useMemo(() => Object.entries(discardWaits ?? {}), [discardWaits])
   const tenpaiTiles = useMemo(() => new Set(discardWaitEntries.map(([tile]) => tile)), [discardWaitEntries])
@@ -268,7 +279,15 @@ export function DongfengTable({
           ) : null}
         </TableCloth>
 
-        {stamp ? (
+        {activeEffect ? (
+          <CallEffectOverlay
+            effect={activeEffect}
+            selfSeat={selfSeat}
+            quality={vfxQuality}
+            skippable={effectSkippable}
+            onSkip={onSkipEffect}
+          />
+        ) : stamp && vfxQuality !== 'off' ? (
           <div className={`df-event-stamp tone-${stamp.tone}`} aria-hidden="true">
             <span>{stamp.text}</span>
           </div>
@@ -381,8 +400,9 @@ export function DongfengTable({
         <footer className="df-dock">
           <div className={`df-dock-player${selfLvClass ? ` ${selfLvClass}` : ''}`}>
             {chatBubbles?.self ? (
-              <div key={chatBubbles.self.id} className="df-chat-bubble df-chat-bubble-self" role="status">
-                {chatBubbles.self.text}
+              <div key={chatBubbles.self.id} className={chatBubbles.self.hasVoice ? 'df-chat-bubble df-chat-bubble-self is-voice' : 'df-chat-bubble df-chat-bubble-self'} role="status">
+                {chatBubbles.self.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
+                <span>{chatBubbles.self.text}</span>
               </div>
             ) : null}
             <span className="df-avatar-slot">
@@ -414,9 +434,9 @@ export function DongfengTable({
             <div className="df-dock-meta">
               <div className="df-dock-name-row">
                 {selfName ? <span className="df-self-name">{selfName}</span> : <span className="df-self-name">本家</span>}
-                {model.selfLevel ? <LevelBadge level={model.selfLevel} title={model.selfTitle} showTitle size="xs" /> : null}
+                <span className={selfNegative ? 'df-coins is-down' : 'df-coins'}>{model.selfScore}</span>
               </div>
-              <span className={selfNegative ? 'df-coins is-down' : 'df-coins'}>{model.selfScore}</span>
+              {model.selfLevel ? <LevelBadge level={model.selfLevel} title={model.selfTitle} showTitle size="xs" /> : null}
             </div>
           </div>
 

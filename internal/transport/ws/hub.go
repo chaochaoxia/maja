@@ -30,14 +30,20 @@ type Hub struct {
 	clientRooms map[*Client]string
 	// latestTableStates 表示按房间缓存最近一次可重建的牌桌运行态。
 	latestTableStates map[string]tableSnapshotState
+	// latestSummaries 表示按房间缓存最近一次整场汇总（续局后自动清空）。
+	latestSummaries map[string]MatchSummarySnapshot
+	// latestContinueVotes 表示按房间缓存最近一次续局投票状态（续局成功后自动清空）。
+	latestContinueVotes map[string]*domain.ContinueVote
 }
 
 // NewHub 创建新的广播中心实例。
 func NewHub() *Hub {
 	return &Hub{
-		clientsByRoom:     map[string]map[*Client]struct{}{},
-		clientRooms:       map[*Client]string{},
-		latestTableStates: map[string]tableSnapshotState{},
+		clientsByRoom:       map[string]map[*Client]struct{}{},
+		clientRooms:         map[*Client]string{},
+		latestTableStates:   map[string]tableSnapshotState{},
+		latestSummaries:     map[string]MatchSummarySnapshot{},
+		latestContinueVotes: map[string]*domain.ContinueVote{},
 	}
 }
 
@@ -97,10 +103,32 @@ func (h *Hub) PublishMatchStarted(room *domain.Room) {
 
 // PublishMatchSummary 发布整场结束后的汇总事件。
 func (h *Hub) PublishMatchSummary(roomCode string, summary domain.MatchSummary) {
-	h.publish(roomCode, Event{Type: EventMatchSummary, Data: MatchSummarySnapshot{
+	payload := MatchSummarySnapshot{
 		RoomCode: roomCode,
 		Summary:  summary,
-	}})
+	}
+	h.mu.Lock()
+	delete(h.latestTableStates, roomCode)
+	delete(h.latestContinueVotes, roomCode)
+	h.latestSummaries[roomCode] = payload
+	h.mu.Unlock()
+	h.publish(roomCode, Event{Type: EventMatchSummary, Data: payload})
+}
+
+// PublishContinueVote 发布整场结束后的续局全员确认投票状态。
+func (h *Hub) PublishContinueVote(roomCode string, vote *domain.ContinueVote) {
+	if vote == nil {
+		return
+	}
+	copied := cloneContinueVote(vote)
+	h.mu.Lock()
+	if copied.Status == domain.ContinueVoteApproved {
+		delete(h.latestContinueVotes, roomCode)
+	} else {
+		h.latestContinueVotes[roomCode] = copied
+	}
+	h.mu.Unlock()
+	h.publish(roomCode, Event{Type: EventContinueVote, Data: copied})
 }
 
 // PublishTableSnapshot 发布当前牌桌快照事件，并保持旧签名用于测试与最小缓存回放。
@@ -152,6 +180,8 @@ func (h *Hub) PublishTableSnapshotWithTimeoutForRoom(room *domain.Room, round *d
 
 	h.mu.Lock()
 	h.latestTableStates[room.RoomCode] = state
+	delete(h.latestSummaries, room.RoomCode)
+	delete(h.latestContinueVotes, room.RoomCode)
 	roomClients := h.clientsByRoom[room.RoomCode]
 	clients := make([]*Client, 0, len(roomClients))
 	for client := range roomClients {
@@ -182,6 +212,8 @@ func (h *Hub) PublishTableSnapshotWithTimeoutForRoom(room *domain.Room, round *d
 func (h *Hub) PublishRoomDismissed(roomCode string) {
 	h.mu.Lock()
 	delete(h.latestTableStates, roomCode)
+	delete(h.latestSummaries, roomCode)
+	delete(h.latestContinueVotes, roomCode)
 	h.mu.Unlock()
 	h.publish(roomCode, Event{Type: EventRoomDismissed, Data: map[string]string{"roomCode": roomCode}})
 }
@@ -197,6 +229,22 @@ func (h *Hub) PublishChat(roomCode string, msg TableChatMessage) {
 	h.mu.Unlock()
 
 	event := Event{Type: EventTableChat, Data: msg}
+	for _, client := range clients {
+		_ = client.Send(event)
+	}
+}
+
+// PublishTableEffect 向房间内所有在线玩家实时广播一次碰/杠/点炮/自摸特效（不写入重连快照缓存）。
+func (h *Hub) PublishTableEffect(roomCode string, effect domain.TableEffect) {
+	h.mu.Lock()
+	roomClients := h.clientsByRoom[roomCode]
+	clients := make([]*Client, 0, len(roomClients))
+	for client := range roomClients {
+		clients = append(clients, client)
+	}
+	h.mu.Unlock()
+
+	event := Event{Type: EventTableEffect, Data: effect}
 	for _, client := range clients {
 		_ = client.Send(event)
 	}
@@ -248,23 +296,27 @@ func (h *Hub) LatestTableState(roomCode string) (tableSnapshotState, bool) {
 	}, true
 }
 
-// LatestMatchSummary 返回指定房间最近一次整场汇总事件。
+// LatestMatchSummary 返回指定房间最近一次整场汇总事件（续局重新开打后返回 false）。
 func (h *Hub) LatestMatchSummary(roomCode string) (Event, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	for i := len(h.events) - 1; i >= 0; i-- {
-		event := h.events[i]
-		if event.Type != EventMatchSummary {
-			continue
-		}
-		payload, ok := event.Data.(MatchSummarySnapshot)
-		if !ok || payload.RoomCode != roomCode {
-			continue
-		}
+	if payload, ok := h.latestSummaries[roomCode]; ok {
 		return Event{Type: EventMatchSummary, Data: payload}, true
 	}
 	return Event{}, false
+}
+
+// LatestContinueVote 返回指定房间最近一次续局投票事件。
+func (h *Hub) LatestContinueVote(roomCode string) (Event, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	vote, ok := h.latestContinueVotes[roomCode]
+	if !ok || vote == nil {
+		return Event{}, false
+	}
+	return Event{Type: EventContinueVote, Data: cloneContinueVote(vote)}, true
 }
 
 // publish 向指定房间的订阅客户端广播事件，并保留全局事件缓存。
@@ -364,4 +416,17 @@ func cloneResponseMap(source map[int]domain.ActionType) map[int]domain.ActionTyp
 		copied[seatIndex] = action
 	}
 	return copied
+}
+
+func cloneContinueVote(vote *domain.ContinueVote) *domain.ContinueVote {
+	if vote == nil {
+		return nil
+	}
+	copied := *vote
+	copied.RequiredSeats = append([]int(nil), vote.RequiredSeats...)
+	copied.Decisions = make(map[int]string, len(vote.Decisions))
+	for seatIndex, decision := range vote.Decisions {
+		copied.Decisions[seatIndex] = decision
+	}
+	return &copied
 }

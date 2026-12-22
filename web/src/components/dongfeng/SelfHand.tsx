@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { playTileSelect } from '../../lib/sound'
 import type { HandCard } from './types'
 import { Face } from './tiles'
 
@@ -44,6 +45,7 @@ export function SelfHand({
     }
     setRaisedId(id)
     onRaiseTile?.(tile)
+    playTileSelect()
   }
 
   return (
