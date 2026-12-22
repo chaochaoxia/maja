@@ -64,7 +64,7 @@ export function createSampleTable(input: {
       badge: '万',
       wind: '西',
       online: true,
-      concealed: 13,
+      concealed: 7,
       melds: [
         ['1万', '1万', '1万'],
         ['9万', '9万', '9万', '9万'],

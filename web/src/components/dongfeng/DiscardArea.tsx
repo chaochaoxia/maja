@@ -25,8 +25,9 @@ export function DiscardArea({
   highlightLast = false,
 }: Props) {
   const sideways = flow === 'turn-left' || flow === 'turn-right'
-  const effectiveCols = sideways ? Math.max(columns, Math.ceil((tiles.length + 1) / Math.max(1, rows))) : columns
-  const effectiveRows = sideways ? rows : Math.max(rows, Math.ceil((tiles.length + 1) / Math.max(1, columns)))
+  const slotAllowance = slotRef ? 1 : 0
+  const effectiveCols = sideways ? Math.max(columns, Math.ceil((tiles.length + slotAllowance) / Math.max(1, rows))) : columns
+  const effectiveRows = sideways ? rows : Math.max(rows, Math.ceil((tiles.length + slotAllowance) / Math.max(1, columns)))
   const count = effectiveCols * effectiveRows
   const tileWidth = sideways ? 'var(--df-dh)' : 'var(--df-dw)'
   const tileHeight = sideways ? 'var(--df-dw)' : 'var(--df-dh)'
