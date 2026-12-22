@@ -158,38 +158,7 @@ func resolveHuMultiplier(round *domain.RoundState, seatIndex int, winningTile do
 	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
 		return 1, "normal"
 	}
-
-	hand := round.Hands[seatIndex]
-	allTiles := collectWinningTiles(hand, winningTile, selfDraw)
-	concealedTiles := collectWinningConcealedTiles(hand, winningTile, selfDraw)
-	multiplier := 1
-	reason := "normal"
-
-	if isTianHu(round, seatIndex, winningTile, selfDraw) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 10, "tian_hu")
-	}
-	if isDiHu(round, seatIndex, winningTile, selfDraw) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 10, "di_hu")
-	}
-	if isShiSanYao(hand, allTiles) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 13, "shisanyao")
-	}
-	if isSiXi(allTiles) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "si_xi")
-	}
-	if isSanYuan(allTiles) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "san_yuan")
-	}
-	if isQiXiaoDui(hand, allTiles) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "qi_xiao_dui")
-	}
-	if isHunYiSe(allTiles) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "hun_yi_se")
-	}
-	if isPengPengHu(hand, concealedTiles) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "pengpenghu")
-	}
-	return multiplier, reason
+	return resolveHuMultiplierForHand(round, seatIndex, round.Hands[seatIndex], winningTile, selfDraw)
 }
 
 // chooseHigherMultiplier 在两个倍数来源之间保留更高的一项。
@@ -331,8 +300,8 @@ func resolveHuMultiplierForHand(round *domain.RoundState, seatIndex int, hand do
 	if isSanYuan(allTiles) {
 		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "san_yuan")
 	}
-	if isQiXiaoDui(hand, allTiles) {
-		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "qi_xiao_dui")
+	if quads, ok := qiXiaoDuiQuadCount(hand, allTiles); ok {
+		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, qiXiaoDuiReason(quads))
 	}
 	if isHunYiSe(allTiles) {
 		multiplier, reason = chooseHigherMultiplier(multiplier, reason, 2, "hun_yi_se")
@@ -489,21 +458,42 @@ func isSanYuan(tiles []domain.Tile) bool {
 	return counts["中"] >= 3 && counts["发"] >= 3 && counts["白"] >= 3
 }
 
-// isQiXiaoDui 返回当前牌张是否满足七小对。
-func isQiXiaoDui(hand domain.HandState, tiles []domain.Tile) bool {
+// qiXiaoDuiQuadCount 判断当前牌张是否满足七小对（含豪华七小对/龙七对、双龙七对、三龙七对），并返回其中四张同牌的组数。
+func qiXiaoDuiQuadCount(hand domain.HandState, tiles []domain.Tile) (int, bool) {
 	if len(hand.Melds) > 0 || len(tiles) != 14 {
-		return false
+		return 0, false
 	}
 	counts := countTiles(tiles)
-	if len(counts) != 7 {
-		return false
-	}
+	quads := 0
 	for _, count := range counts {
-		if count != 2 {
-			return false
+		switch count {
+		case 2:
+		case 4:
+			quads++
+		default:
+			return 0, false
 		}
 	}
-	return true
+	return quads, true
+}
+
+func qiXiaoDuiReason(quads int) string {
+	switch {
+	case quads >= 3:
+		return "san_long_qi_dui"
+	case quads == 2:
+		return "shuang_long_qi_dui"
+	case quads == 1:
+		return "hao_hua_qi_dui"
+	default:
+		return "qi_xiao_dui"
+	}
+}
+
+// isQiXiaoDui 返回当前牌张是否满足七小对（支持四张同牌视作两对，即龙七对/双龙七对/三龙七对）。
+func isQiXiaoDui(hand domain.HandState, tiles []domain.Tile) bool {
+	_, ok := qiXiaoDuiQuadCount(hand, tiles)
+	return ok
 }
 
 // isHunYiSe 返回当前牌张是否满足混一色。
