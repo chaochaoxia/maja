@@ -27,6 +27,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "icon": [
       "icons/32x32.png",
@@ -49,6 +50,17 @@
     },
     "android": {
       "minSdkVersion": 24
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAzNjA4NzcxOTEzOEQ3QTEKUldTaDF6aVJjWWRnQTdQemYxZ1ptSTQyOHI0VVlnRFQyNjVVbFFRTWVKQWFaMWMxMVJYNTF5WHoK",
+      "endpoints": [
+        "https://github.com/chaochaoxia/maja/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

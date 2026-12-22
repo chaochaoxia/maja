@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { BookOpen, Check, Palette, X } from 'lucide-react'
+import { BookOpen, Check, Palette, RefreshCw, X } from 'lucide-react'
 import { TABLE_THEMES, TILE_BACKS, useTheme } from '../../app/theme-context'
+import { isTauriDesktop, triggerDesktopUpdateCheck } from './DesktopUpdater'
 
 type Props = {
   open: boolean
@@ -10,6 +11,7 @@ type Props = {
 export function SettingsModal({ open, onClose }: Props) {
   const { tableTheme, tileBack, setTableTheme, setTileBack } = useTheme()
   const [tab, setTab] = useState<'theme' | 'rules'>('theme')
+  const desktopApp = isTauriDesktop()
 
   if (!open) {
     return null
@@ -78,6 +80,26 @@ export function SettingsModal({ open, onClose }: Props) {
                 })}
               </div>
             </div>
+
+            {desktopApp ? (
+              <div className="df-settings-group df-settings-update-row">
+                <div>
+                  <h3>客户端版本</h3>
+                  <small>检测并自动安装最新桌面客户端</small>
+                </div>
+                <button
+                  type="button"
+                  className="df-btn df-btn-secondary df-update-check-btn"
+                  onClick={() => {
+                    onClose()
+                    triggerDesktopUpdateCheck()
+                  }}
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  <span>检查更新</span>
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : (
           <div className="df-settings-body df-rules-body">
