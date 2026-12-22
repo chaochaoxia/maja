@@ -234,6 +234,22 @@ func (h *Hub) PublishChat(roomCode string, msg TableChatMessage) {
 	}
 }
 
+// PublishTableEffect 向房间内所有在线玩家实时广播一次碰/杠/点炮/自摸特效（不写入重连快照缓存）。
+func (h *Hub) PublishTableEffect(roomCode string, effect domain.TableEffect) {
+	h.mu.Lock()
+	roomClients := h.clientsByRoom[roomCode]
+	clients := make([]*Client, 0, len(roomClients))
+	for client := range roomClients {
+		clients = append(clients, client)
+	}
+	h.mu.Unlock()
+
+	event := Event{Type: EventTableEffect, Data: effect}
+	for _, client := range clients {
+		_ = client.Send(event)
+	}
+}
+
 // SnapshotEvents 返回当前已缓存的事件快照。
 func (h *Hub) SnapshotEvents() []Event {
 	h.mu.Lock()

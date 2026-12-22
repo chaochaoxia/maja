@@ -25,6 +25,7 @@ type roomBroadcaster interface {
 	PublishTableSnapshotWithTimeoutForRoom(room *domain.Room, round *domain.RoundState, scores map[int]int, timeout runtime.TimeoutSnapshot)
 	PublishRoomDismissed(roomCode string)
 	PublishContinueVote(roomCode string, vote *domain.ContinueVote)
+	PublishTableEffect(roomCode string, effect domain.TableEffect)
 }
 
 // noopRoomBroadcaster 表示默认不发消息的房间广播器。
@@ -50,6 +51,8 @@ func (noopRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *domain.Room
 func (noopRoomBroadcaster) PublishRoomDismissed(_ string) {}
 
 func (noopRoomBroadcaster) PublishContinueVote(_ string, _ *domain.ContinueVote) {}
+
+func (noopRoomBroadcaster) PublishTableEffect(_ string, _ domain.TableEffect) {}
 
 // RoomService 负责房间创建、入房和基础房间状态维护。
 type RoomService struct {
@@ -1175,6 +1178,7 @@ func (s *RoomService) ProcessRoundTimeout(roomCode string, versions ...int64) er
 	if err := s.saveRoomRuntime(roomCode, round, timeout); err != nil {
 		return err
 	}
+	s.publishDetectedTableEffect(room, before, round, -1, PlayerActionInput{})
 	s.publishTableSnapshotWithTimeout(room, round, timeout)
 	return nil
 }
@@ -1241,6 +1245,7 @@ func (s *RoomService) ApplyPlayerAction(roomCode string, playerID string, input 
 	if err := s.saveRoomRuntime(roomCode, updatedRound, timeout); err != nil {
 		return nil, runtime.TimeoutSnapshot{}, err
 	}
+	s.publishDetectedTableEffect(room, before, updatedRound, seatIndex, input)
 	s.publishTableSnapshotWithTimeout(room, updatedRound, timeout)
 	return updatedRound, timeout, nil
 }
@@ -1991,6 +1996,180 @@ func (s *RoomService) applyPlayerAction(round *domain.RoundState, seatIndex int,
 
 func (s *RoomService) publishTableSnapshotWithTimeout(room *domain.Room, round *domain.RoundState, timeout runtime.TimeoutSnapshot) {
 	s.broadcaster.PublishTableSnapshotWithTimeoutForRoom(room, round, s.buildLiveScores(room.RoomCode), timeout)
+}
+
+func (s *RoomService) publishDetectedTableEffect(
+	room *domain.Room,
+	before *domain.RoundState,
+	after *domain.RoundState,
+	actorSeat int,
+	input PlayerActionInput,
+) {
+	effect, ok := buildDetectedTableEffect(room, before, after, actorSeat, input)
+	if !ok {
+		return
+	}
+	s.broadcaster.PublishTableEffect(room.RoomCode, effect)
+}
+
+func buildDetectedTableEffect(
+	room *domain.Room,
+	before *domain.RoundState,
+	after *domain.RoundState,
+	actorSeat int,
+	input PlayerActionInput,
+) (domain.TableEffect, bool) {
+	if room == nil || after == nil {
+		return domain.TableEffect{}, false
+	}
+	newID := func(kind domain.TableEffectKind, seat int) string {
+		return fmt.Sprintf("fx-%s-%d-%d", kind, seat, time.Now().UnixNano())
+	}
+	fillActor := func(effect *domain.TableEffect, seatIdx int) {
+		effect.ActorSeat = seatIdx
+		if seatIdx >= 0 && seatIdx < len(room.Seats) {
+			seat := room.Seats[seatIdx]
+			effect.ActorName = seat.Nickname
+			effect.ActorAvatar = seat.Avatar
+			effect.ActorLevel = seat.Level
+			effect.ActorTitle = seat.Title
+		}
+	}
+
+	// 1. 胡牌（点炮 / 抢杠胡 / 自摸 / 杠上开花）
+	if after.Phase == domain.RoundPhaseSettling && after.Result != nil && !after.Result.IsLiuju && len(after.Result.WinnerSeats) > 0 {
+		if before != nil && before.Phase == domain.RoundPhaseSettling {
+			return domain.TableEffect{}, false
+		}
+		res := after.Result
+		winnerSeat := res.WinnerSeats[0]
+		isZimo := res.WinType == "self_draw" || res.PaymentType == "zimo" || res.PaymentType == "gang_shang_hua"
+		effect := domain.TableEffect{
+			RoomCode:     room.RoomCode,
+			Multiplier:   res.AppliedMultiplier,
+			PatternLabel: res.AppliedMultiplierReason,
+		}
+		if effect.PatternLabel == "平胡" {
+			effect.PatternLabel = ""
+		}
+		if isZimo {
+			effect.Kind = domain.TableEffectZimo
+			effect.ID = newID(domain.TableEffectZimo, winnerSeat)
+			fillActor(&effect, winnerSeat)
+			switch {
+			case res.PaymentType == "gang_shang_hua":
+				effect.SubLabel = "杠上开花"
+			case after.IsHongzhong() && res.AppliedMultiplier >= 2:
+				effect.SubLabel = "无红中自摸"
+			}
+			var winTile domain.Tile
+			if winnerSeat >= 0 && winnerSeat < len(after.Hands) {
+				winTile = after.Hands[winnerSeat].LatestDraw
+			}
+			if winTile == "" && before != nil && winnerSeat >= 0 && winnerSeat < len(before.Hands) {
+				winTile = before.Hands[winnerSeat].LatestDraw
+			}
+			if winTile == "" {
+				winTile = after.LatestDraw
+			}
+			effect.Tile = winTile.DisplayLabel()
+			return effect, true
+		}
+
+		// 点炮 / 抢杠胡 / 一炮多响
+		effect.Kind = domain.TableEffectDianpao
+		effect.ID = newID(domain.TableEffectDianpao, winnerSeat)
+		effect.ActorSeats = append([]int(nil), res.WinnerSeats...)
+		fillActor(&effect, winnerSeat)
+		src := res.SourceSeat
+		effect.SourceSeat = &src
+		if src >= 0 && src < len(room.Seats) {
+			effect.SourceName = room.Seats[src].Nickname
+		}
+		switch {
+		case res.PaymentType == "qiang_bugang":
+			effect.SubLabel = "抢杠胡"
+		case len(res.WinnerSeats) > 1:
+			effect.SubLabel = "一炮多响"
+		case res.PaymentType == "gang_hou_dianpao":
+			effect.SubLabel = "杠后点炮"
+		default:
+			effect.SubLabel = "点炮胡"
+		}
+		if before != nil && before.ReactionWindow != nil && before.ReactionWindow.Tile != "" {
+			effect.Tile = before.ReactionWindow.Tile.DisplayLabel()
+		}
+		return effect, true
+	}
+
+	// 2. 主动暗杠 / 补杠（立即生效、未进入抢杠窗口）
+	if input.Action == domain.ActionAnKong && actorSeat >= 0 {
+		effect := domain.TableEffect{
+			ID:       newID(domain.TableEffectGang, actorSeat),
+			RoomCode: room.RoomCode,
+			Kind:     domain.TableEffectGang,
+			SubLabel: "暗杠",
+			Tile:     input.Tile.DisplayLabel(),
+		}
+		fillActor(&effect, actorSeat)
+		return effect, true
+	}
+	if input.Action == domain.ActionBuKong && actorSeat >= 0 && after.Phase == domain.RoundPhaseActing {
+		effect := domain.TableEffect{
+			ID:       newID(domain.TableEffectGang, actorSeat),
+			RoomCode: room.RoomCode,
+			Kind:     domain.TableEffectGang,
+			SubLabel: "补杠",
+			Tile:     input.Tile.DisplayLabel(),
+		}
+		fillActor(&effect, actorSeat)
+		return effect, true
+	}
+
+	// 3. 响应窗口解析完成的 碰 / 明杠 / 抢杠放行后的补杠
+	if before != nil && before.Phase == domain.RoundPhaseResponding && before.ReactionWindow != nil && after.Phase == domain.RoundPhaseActing {
+		window := before.ReactionWindow
+		for i := range after.Hands {
+			if len(after.Hands[i].Melds) > len(before.Hands[i].Melds) {
+				added := after.Hands[i].Melds[len(after.Hands[i].Melds)-1]
+				src := window.SourceSeatIndex
+				effect := domain.TableEffect{
+					RoomCode:   room.RoomCode,
+					SourceSeat: &src,
+					Tile:       window.Tile.DisplayLabel(),
+				}
+				if src >= 0 && src < len(room.Seats) {
+					effect.SourceName = room.Seats[src].Nickname
+				}
+				if len(added) >= 4 {
+					effect.Kind = domain.TableEffectGang
+					effect.SubLabel = "明杠"
+				} else {
+					effect.Kind = domain.TableEffectPeng
+					effect.SubLabel = "碰"
+				}
+				effect.ID = newID(effect.Kind, i)
+				fillActor(&effect, i)
+				return effect, true
+			}
+			// 检查已有碰牌是否被补杠扩为 4 张（抢补杠窗口全员过牌后生效）
+			for m := 0; m < len(after.Hands[i].Melds) && m < len(before.Hands[i].Melds); m++ {
+				if len(after.Hands[i].Melds[m]) > len(before.Hands[i].Melds[m]) {
+					effect := domain.TableEffect{
+						ID:       newID(domain.TableEffectGang, i),
+						RoomCode: room.RoomCode,
+						Kind:     domain.TableEffectGang,
+						SubLabel: "补杠",
+						Tile:     window.Tile.DisplayLabel(),
+					}
+					fillActor(&effect, i)
+					return effect, true
+				}
+			}
+		}
+	}
+
+	return domain.TableEffect{}, false
 }
 
 // buildLiveScores 聚合指定房间当前已结算小局的累计总分，用于实时牌桌展示。

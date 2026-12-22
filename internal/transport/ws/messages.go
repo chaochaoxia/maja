@@ -11,6 +11,7 @@ const (
 	EventPlayerAction   = "player.action"
 	EventPlayerChat     = "player.chat"
 	EventTableChat      = "table.chat"
+	EventTableEffect    = "table.effect"
 	EventRoomDismissed  = "room.dismissed"
 	EventContinueVote   = "room.continue_vote"
 )

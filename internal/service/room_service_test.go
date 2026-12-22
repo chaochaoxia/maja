@@ -2037,6 +2037,7 @@ func (r *recordingRoomRepository) MaxRoundActionSeq(roomCode string, roundIndex 
 
 type recordingRoomBroadcaster struct {
 	eventTypes []string
+	effects    []domain.TableEffect
 }
 
 func (r *recordingRoomBroadcaster) PublishRoomSnapshot(_ *domain.Room) {
@@ -2065,4 +2066,9 @@ func (r *recordingRoomBroadcaster) PublishRoomDismissed(_ string) {
 
 func (r *recordingRoomBroadcaster) PublishContinueVote(_ string, _ *domain.ContinueVote) {
 	r.eventTypes = append(r.eventTypes, "room.continue_vote")
+}
+
+func (r *recordingRoomBroadcaster) PublishTableEffect(_ string, effect domain.TableEffect) {
+	r.eventTypes = append(r.eventTypes, "table.effect")
+	r.effects = append(r.effects, effect)
 }

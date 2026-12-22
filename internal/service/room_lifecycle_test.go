@@ -253,3 +253,85 @@ func TestContinueSoloStartsImmediatelyAndLeaveCancelsPendingVote(t *testing.T) {
 		t.Fatalf("expected leave to cancel continue vote, got %+v", afterLeave)
 	}
 }
+
+func TestBuildDetectedTableEffectCoversAllCallAndWinTypes(t *testing.T) {
+	room := &domain.Room{
+		RoomCode: "824613",
+		RuleSet:  domain.RuleSetClassic,
+		Seats: [4]domain.Seat{
+			{SeatIndex: 0, PlayerID: "p1", Nickname: "雀神甲", Avatar: "avatar-1", Level: 10, Title: "万物皆可胡"},
+			{SeatIndex: 1, PlayerID: "p2", Nickname: "牌友乙", Avatar: "avatar-2", Level: 5, Title: "暗中扣牌鼠"},
+			{SeatIndex: 2, PlayerID: "p3", Nickname: "牌友丙", Avatar: "avatar-3", Level: 2, Title: "麻将绝缘体"},
+			{SeatIndex: 3, PlayerID: "p4", Nickname: "游客丁", Avatar: "avatar-4", Level: 0, Title: ""},
+		},
+	}
+
+	// 1. 暗杠
+	beforeAnKong := domain.NewRound(1, 0)
+	beforeAnKong.Phase = domain.RoundPhaseActing
+	afterAnKong := cloneRoundState(beforeAnKong)
+	fxAnKong, ok := buildDetectedTableEffect(room, beforeAnKong, afterAnKong, 1, PlayerActionInput{
+		Action: domain.ActionAnKong,
+		Tile:   domain.Tile("5W"),
+	})
+	if !ok || fxAnKong.Kind != domain.TableEffectGang || fxAnKong.SubLabel != "暗杠" || fxAnKong.ActorLevel != 5 || fxAnKong.Tile != "5万" {
+		t.Fatalf("unexpected an_kong effect: ok=%v fx=%+v", ok, fxAnKong)
+	}
+
+	// 2. 碰（响应窗口结算）
+	beforePeng := domain.NewRound(1, 0)
+	beforePeng.Phase = domain.RoundPhaseResponding
+	beforePeng.ReactionWindow = &domain.ReactionWindow{
+		SourceSeatIndex: 2,
+		Tile:            domain.Tile("3B"),
+	}
+	afterPeng := cloneRoundState(beforePeng)
+	afterPeng.Phase = domain.RoundPhaseActing
+	afterPeng.ReactionWindow = nil
+	afterPeng.Hands[1].Melds = append(afterPeng.Hands[1].Melds, []domain.Tile{"3B", "3B", "3B"})
+	fxPeng, ok := buildDetectedTableEffect(room, beforePeng, afterPeng, 1, PlayerActionInput{Action: domain.ActionPong})
+	if !ok || fxPeng.Kind != domain.TableEffectPeng || fxPeng.ActorSeat != 1 || fxPeng.SourceSeat == nil || *fxPeng.SourceSeat != 2 || fxPeng.Tile != "3筒" {
+		t.Fatalf("unexpected peng effect: ok=%v fx=%+v", ok, fxPeng)
+	}
+
+	// 3. 点炮一炮多响
+	beforeDianpao := domain.NewRound(1, 0)
+	beforeDianpao.Phase = domain.RoundPhaseResponding
+	beforeDianpao.ReactionWindow = &domain.ReactionWindow{
+		SourceSeatIndex: 2,
+		Tile:            domain.Tile("7T"),
+	}
+	afterDianpao := cloneRoundState(beforeDianpao)
+	afterDianpao.Phase = domain.RoundPhaseSettling
+	afterDianpao.Result = &domain.RoundResult{
+		WinnerSeats:             []int{0, 1},
+		WinType:                 "discard_hu",
+		SourceSeat:              2,
+		PaymentType:             "discard_hu",
+		AppliedMultiplier:       2,
+		AppliedMultiplierReason: "碰碰胡",
+	}
+	fxDianpao, ok := buildDetectedTableEffect(room, beforeDianpao, afterDianpao, 0, PlayerActionInput{Action: domain.ActionHu})
+	if !ok || fxDianpao.Kind != domain.TableEffectDianpao || fxDianpao.SubLabel != "一炮多响" || fxDianpao.ActorLevel != 10 || fxDianpao.SourceSeat == nil || *fxDianpao.SourceSeat != 2 || len(fxDianpao.ActorSeats) != 2 || fxDianpao.Tile != "7条" {
+		t.Fatalf("unexpected dianpao effect: ok=%v fx=%+v", ok, fxDianpao)
+	}
+
+	// 4. 自摸（LV.10）
+	beforeZimo := domain.NewRound(1, 0)
+	beforeZimo.Phase = domain.RoundPhaseActing
+	beforeZimo.Hands[0].LatestDraw = domain.Tile("中")
+	afterZimo := cloneRoundState(beforeZimo)
+	afterZimo.Phase = domain.RoundPhaseSettling
+	afterZimo.RuleSet = domain.RuleSetHongzhong
+	afterZimo.Result = &domain.RoundResult{
+		WinnerSeats:             []int{0},
+		WinType:                 "self_draw",
+		PaymentType:             "zimo",
+		AppliedMultiplier:       2,
+		AppliedMultiplierReason: "无红中",
+	}
+	fxZimo, ok := buildDetectedTableEffect(room, beforeZimo, afterZimo, 0, PlayerActionInput{Action: domain.ActionHu})
+	if !ok || fxZimo.Kind != domain.TableEffectZimo || fxZimo.SubLabel != "无红中自摸" || fxZimo.ActorTitle != "万物皆可胡" || fxZimo.Tile != "中" {
+		t.Fatalf("unexpected zimo effect: ok=%v fx=%+v", ok, fxZimo)
+	}
+}
