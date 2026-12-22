@@ -1506,8 +1506,7 @@ body:has(.df-stage) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: linear-gradient(180deg, rgba(4, 12, 10, 0.86) 0%, rgba(4, 12, 10, 0.56) 100%);
-  backdrop-filter: blur(12px);
+  background: linear-gradient(180deg, #061612 0%, rgba(6, 20, 16, 0.94) 100%);
   border-bottom: 1px solid var(--df-gold-dim);
 }
 
@@ -3809,7 +3808,7 @@ body:has(.df-stage) {
   }
 
   .df-phone {
-    --df-header: 62px;
+    --df-header: 68px;
     --df-dock: 58px;
     --df-persp: 980px;
     --df-tilt: 9deg;
@@ -3819,8 +3818,8 @@ body:has(.df-stage) {
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    gap: 4px;
-    padding: env(safe-area-inset-top) 10px 0 10px;
+    gap: 5px;
+    padding: calc(env(safe-area-inset-top) + 6px) 10px 4px 10px;
   }
 
   .df-top.df-demo-head {
@@ -6573,7 +6572,7 @@ body:has(.df-stage) {
   .df-shell-nav {
     flex-wrap: wrap;
     row-gap: 8px;
-    padding: max(10px, env(safe-area-inset-top)) 14px 6px;
+    padding: calc(env(safe-area-inset-top) + 12px) 14px 8px;
   }
 
   .df-brand-seal {
@@ -6634,7 +6633,7 @@ body:has(.df-stage) {
 
   .df-lobby-layout.df-lobby-page-layout {
     gap: 10px;
-    padding: 10px 14px max(14px, env(safe-area-inset-bottom));
+    padding: clamp(24px, 4.5dvh, 42px) 14px max(14px, env(safe-area-inset-bottom));
     align-content: start;
   }
 
