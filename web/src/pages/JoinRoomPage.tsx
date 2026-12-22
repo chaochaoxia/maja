@@ -9,14 +9,13 @@ import {
   readGuestIdentity,
   updateStoredAuthUser,
 } from '../app/auth-context'
-import { writeSession } from '../app/session-context'
+import { clearSession, writeSession } from '../app/session-context'
 import { avatarImageSrc } from '../components/dongfeng/avatars'
 import { LevelBadge } from '../components/dongfeng/LevelBadge'
 import { levelClassName } from '../components/dongfeng/levels'
 import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/DownloadModal'
 import { ProfileModal } from '../components/dongfeng/ProfileModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
-import { Face } from '../components/dongfeng/tiles'
 import * as api from '../lib/api'
 import type { GuestIdentity, RuleSet, UserProfile } from '../types/protocol'
 import '../styles/dongfeng.css'
@@ -26,7 +25,6 @@ const ruleSets: Array<{ id: RuleSet; title: string; desc: string }> = [
   { id: 'classic', title: '经典东风', desc: '136 张 · 碰杠点炮 · 翻码大番' },
   { id: 'hongzhong', title: '红中百变', desc: '112 张 · 红中万能 · 仅自摸扎8码' },
 ]
-const HERO_TILES = ['1万', '中', '东', '发', '1筒']
 
 export function JoinRoomPage() {
   const navigate = useNavigate()
@@ -101,6 +99,8 @@ export function JoinRoomPage() {
       clearGuestIdentity()
       setGuest(null)
     }
+    clearSession()
+    setProfileOpen(false)
     navigate('/')
   }
 
@@ -200,7 +200,7 @@ export function JoinRoomPage() {
     : 0
 
   return (
-    <main className="df-stage df-stage-shell">
+    <main className="df-stage df-stage-shell df-lobby-page-stage">
       <div className="df-shell-bg" aria-hidden="true" />
 
       <header className="df-shell-nav">
@@ -253,19 +253,8 @@ export function JoinRoomPage() {
         </div>
       </header>
 
-      <section className="df-lobby-layout" aria-label="塞狗红中">
+      <section className="df-lobby-layout df-lobby-page-layout" aria-label="塞狗红中">
         <div className="df-lobby-hero">
-          <div className="df-hero-plinth" aria-hidden="true">
-            <div className="df-hero-table-disc" />
-            <div className="df-hero-tiles">
-              {HERO_TILES.map((tile, index) => (
-                <div key={tile} className={`df-hero-tile df-hero-tile-${index}`}>
-                  <Face tile={tile} variant="stand" />
-                </div>
-              ))}
-            </div>
-          </div>
-
           <div className="df-hero-copy">
             <span className="df-eyebrow-tag">SGMAJA · SAIGOU HONGZHONG</span>
             <h1>塞狗红中</h1>
@@ -345,12 +334,12 @@ export function JoinRoomPage() {
               ) : null}
               <button
                 type="button"
-                className="df-mini-icon-btn"
+                className="df-mini-icon-btn df-mini-logout-btn"
                 aria-label={authUser ? '退出登录' : '切换身份'}
                 onClick={() => void handleLogoutOrSwitch()}
               >
                 <LogOut size={14} aria-hidden="true" />
-                <span>{authUser ? '退出' : '切换'}</span>
+                <span>{authUser ? '退出登录' : '切换身份'}</span>
               </button>
             </div>
           </div>
@@ -512,6 +501,7 @@ export function JoinRoomPage() {
             updateStoredAuthUser(updated)
             setAuthUser(updated)
           }}
+          onLogout={handleLogoutOrSwitch}
         />
       ) : null}
 

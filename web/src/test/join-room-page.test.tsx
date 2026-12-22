@@ -12,6 +12,7 @@ const mockedLoginAccount = vi.fn()
 const mockedRegisterAccount = vi.fn()
 const mockedChangeAccountPassword = vi.fn()
 const mockedUpdateAccountProfile = vi.fn()
+const mockedLogoutAccount = vi.fn()
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
@@ -28,6 +29,7 @@ vi.mock('../lib/api', () => ({
   registerAccount: (...args: unknown[]) => mockedRegisterAccount(...args),
   changeAccountPassword: (...args: unknown[]) => mockedChangeAccountPassword(...args),
   updateAccountProfile: (...args: unknown[]) => mockedUpdateAccountProfile(...args),
+  logoutAccount: (...args: unknown[]) => mockedLogoutAccount(...args),
 }))
 
 describe('WelcomePage', () => {
@@ -344,5 +346,44 @@ describe('JoinRoomPage (Lobby)', () => {
     } finally {
       delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
     }
+  })
+
+  it('logs out from ProfileModal, clears auth and room session, and returns to home', async () => {
+    mockedLogoutAccount.mockResolvedValue(undefined)
+    localStorage.setItem('maja.roomCode', '824613')
+    writeAuthSession('auth-tok-logout', {
+      userId: 'u_0011',
+      username: 'logout_user',
+      nickname: '下班雀友',
+      avatar: 'avatar-1',
+      exp: 10,
+      roundsPlayed: 5,
+      huWins: 2,
+      level: 1,
+      title: '纯血大冤种',
+      currentLevelExp: 0,
+      nextLevelExp: 30,
+      maxLevel: false,
+    })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '个人信息' }))
+    const dialog = screen.getByRole('dialog', { name: '个人信息与等级' })
+    const logoutBtn = dialog.querySelector('.df-profile-logout-btn') as HTMLButtonElement
+    expect(logoutBtn).toHaveTextContent('退出登录')
+    fireEvent.click(logoutBtn)
+    fireEvent.click(screen.getByRole('button', { name: '确认退出登录' }))
+
+    await waitFor(() => {
+      expect(mockedLogoutAccount).toHaveBeenCalled()
+    })
+    expect(localStorage.getItem('maja.authToken')).toBeNull()
+    expect(localStorage.getItem('maja.roomCode')).toBeNull()
+    expect(mockedNavigate).toHaveBeenCalledWith('/')
   })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Award, Check, KeyRound, Save, User, X } from 'lucide-react'
+import { Award, Check, KeyRound, LogOut, Save, User, X } from 'lucide-react'
 import * as api from '../../lib/api'
 import type { UserProfile } from '../../types/protocol'
 import { AvatarPicker } from './AvatarPicker'
@@ -13,9 +13,10 @@ type Props = {
   initialTab?: 'profile' | 'password' | 'levels'
   onClose: () => void
   onUpdated: (user: UserProfile) => void
+  onLogout?: () => void | Promise<void>
 }
 
-export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUpdated }: Props) {
+export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUpdated, onLogout }: Props) {
   const [tab, setTab] = useState<'profile' | 'password' | 'levels'>(initialTab)
   const [nickname, setNickname] = useState(user.nickname)
   const [avatar, setAvatar] = useState(user.avatar)
@@ -25,6 +26,7 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
   const [error, setError] = useState('')
   const [savedTip, setSavedTip] = useState('')
   const [saving, setSaving] = useState(false)
+  const [confirmingLogout, setConfirmingLogout] = useState(false)
 
   useEffect(() => {
     if (open) {
@@ -36,6 +38,7 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
       setConfirmPassword('')
       setError('')
       setSavedTip('')
+      setConfirmingLogout(false)
     }
   }, [initialTab, open, user.avatar, user.nickname])
 
@@ -202,6 +205,43 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
                 关闭
               </button>
             </div>
+            {onLogout ? (
+              <div className="df-profile-logout-bar">
+                {confirmingLogout ? (
+                  <>
+                    <span>确定要退出当前账号吗？</span>
+                    <div className="df-profile-logout-confirm">
+                      <button
+                        type="button"
+                        className="df-btn df-btn-danger df-profile-logout-btn"
+                        disabled={saving}
+                        onClick={() => void onLogout()}
+                      >
+                        <LogOut size={14} aria-hidden="true" />
+                        确认退出登录
+                      </button>
+                      <button
+                        type="button"
+                        className="df-btn df-btn-ghost df-profile-logout-btn"
+                        onClick={() => setConfirmingLogout(false)}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="df-btn df-btn-danger df-profile-logout-btn"
+                    disabled={saving}
+                    onClick={() => setConfirmingLogout(true)}
+                  >
+                    <LogOut size={14} aria-hidden="true" />
+                    退出登录
+                  </button>
+                )}
+              </div>
+            ) : null}
           </div>
         ) : null}
 

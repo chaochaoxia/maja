@@ -1,6 +1,6 @@
 import { readAuthToken } from '../app/auth-context'
 import { resolveApiUrl } from './server'
-import type { Room, RuleSet, UserProfile } from '../types/protocol'
+import type { ContinueVote, MatchSummary, Room, RuleSet, UserProfile } from '../types/protocol'
 
 type RoomEnvelope = {
   room: Room
@@ -178,7 +178,11 @@ export async function getRoom(roomCode: string): Promise<Room> {
 
 export type RoomProbeStatus = 'ok' | 'expired' | 'unreachable'
 
-export async function probeRoomStatus(roomCode: string, playerId?: string): Promise<RoomProbeStatus> {
+export async function probeRoomStatus(
+  roomCode: string,
+  playerId?: string,
+  options?: { allowFinished?: boolean },
+): Promise<RoomProbeStatus> {
   try {
     const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}`))
     if (response.status === 404 || response.status === 410) {
@@ -188,7 +192,7 @@ export async function probeRoomStatus(roomCode: string, playerId?: string): Prom
       return 'unreachable'
     }
     const room = (await response.json()) as Room
-    if (room.status === 'finished') {
+    if (room.status === 'finished' && !options?.allowFinished) {
       return 'expired'
     }
     if (playerId && Array.isArray(room.seats) && !room.seats.some((seat) => seat.playerId === playerId)) {
@@ -210,6 +214,70 @@ export async function leaveRoom(roomCode: string, playerToken: string): Promise<
 
 export async function startNextRound(roomCode: string, playerToken: string): Promise<Room> {
   return postRoomAction(roomCode, '/rounds/next', playerToken)
+}
+
+export async function transferOwner(roomCode: string, playerToken: string, targetSeatIndex: number): Promise<Room> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/transfer-owner`), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    },
+    body: JSON.stringify({ targetSeatIndex }),
+  })
+  return readJSONOrThrow<Room>(response)
+}
+
+export async function finishMatchEarly(roomCode: string, playerToken: string): Promise<MatchSummary> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/finish`), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${playerToken}`,
+    },
+  })
+  return readJSONOrThrow<MatchSummary>(response)
+}
+
+export async function proposeContinue(roomCode: string, playerToken: string, addedRounds: 4 | 8 | 16): Promise<ContinueVote> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/continue/propose`), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    },
+    body: JSON.stringify({ addedRounds }),
+  })
+  return readJSONOrThrow<ContinueVote>(response)
+}
+
+export async function respondContinue(
+  roomCode: string,
+  playerToken: string,
+  voteId: string,
+  decision: 'agree' | 'reject',
+): Promise<ContinueVote> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/continue/respond`), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    },
+    body: JSON.stringify({ voteId, decision }),
+  })
+  return readJSONOrThrow<ContinueVote>(response)
+}
+
+export async function leaveFinishedRoom(roomCode: string, playerToken: string): Promise<void> {
+  try {
+    await fetch(resolveApiUrl(`/api/rooms/${roomCode}/continue/leave`), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${playerToken}`,
+      },
+    })
+  } catch {
+    // best-effort notification when leaving match summary
+  }
 }
 
 export async function dismissRoom(roomCode: string, playerToken: string): Promise<void> {

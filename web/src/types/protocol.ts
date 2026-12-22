@@ -128,6 +128,34 @@ export type MatchSummary = {
     discardLossCount: number
     winRounds: number
   }>
+  endedEarly?: boolean
+  completedRounds?: number
+  totalRounds?: number
+}
+
+export type ContinueVoteStatus = 'pending' | 'approved' | 'rejected' | 'expired'
+
+export type ContinueVote = {
+  voteId: string
+  roomCode: string
+  proposerSeat: number
+  proposerName: string
+  addedRounds: number
+  status: ContinueVoteStatus
+  requiredSeats: number[]
+  decisions: Record<string, 'agree' | 'reject'>
+  rejectedByName?: string
+  expiresAt?: string
+}
+
+export type RoomSnapshotEvent = {
+  type: 'room.snapshot'
+  data: Room
+}
+
+export type ContinueVoteEvent = {
+  type: 'room.continue_vote'
+  data: ContinueVote
 }
 
 export type TableSnapshotEvent = {
@@ -173,7 +201,14 @@ export type TableChatEvent = {
   data: TableChatMessage
 }
 
-export type TableEvent = TableSnapshotEvent | MatchSummaryEvent | ActionRejectedEvent | RoomDismissedEvent | TableChatEvent
+export type TableEvent =
+  | RoomSnapshotEvent
+  | TableSnapshotEvent
+  | MatchSummaryEvent
+  | ContinueVoteEvent
+  | ActionRejectedEvent
+  | RoomDismissedEvent
+  | TableChatEvent
 
 export type TableStatePayload = {
   roomCode: string
