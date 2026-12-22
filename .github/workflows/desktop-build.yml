@@ -14,12 +14,12 @@ on:
           - windows
           - macos
       publish_release:
-        description: '构建完成后同步发布到 GitHub Releases（需填 release_tag，如 v0.1.0）'
+        description: '构建完成后同步发布到 GitHub Releases（需填 release_tag，如 v0.1.1）'
         required: false
         default: false
         type: boolean
       release_tag:
-        description: 'Release 版本号标签（仅勾选 publish_release 时生效）'
+        description: 'Release 版本号标签（须与 tauri.conf.json 中 version 一致，如 v0.1.1）'
         required: false
         default: 'v0.1.0'
         type: string
@@ -67,9 +67,11 @@ jobs:
       - name: Install frontend dependencies
         run: npm --prefix web ci
 
-      - name: Build Windows Tauri installers
+      - name: Build Windows Tauri installers & signed updater artifacts
         env:
           VITE_API_BASE_URL: ${{ secrets.DESKTOP_API_BASE_URL }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm --prefix web run desktop:build
 
       - name: Prepare standardized Windows release assets
@@ -78,6 +80,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
           $exe = Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter "*.exe" | Select-Object -First 1
           if ($exe) { Copy-Item $exe.FullName dist-windows/Maja-Windows-x64.exe }
+          $exeSig = Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter "*.exe.sig" | Select-Object -First 1
+          if ($exeSig) { Copy-Item $exeSig.FullName dist-windows/Maja-Windows-x64.exe.sig }
           $msi = Get-ChildItem -Path src-tauri/target/release/bundle/msi -Filter "*.msi" | Select-Object -First 1
           if ($msi) { Copy-Item $msi.FullName dist-windows/Maja-Windows-x64.msi }
           Get-ChildItem dist-windows
@@ -90,7 +94,7 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    name: Build macOS (.dmg)
+    name: Build macOS (.dmg & updater)
     if: github.event_name == 'push' || github.event.inputs.platform == 'macos' || github.event.inputs.platform == 'all'
     runs-on: macos-latest
     steps:
@@ -125,24 +129,36 @@ jobs:
       - name: Install frontend dependencies
         run: npm --prefix web ci
 
-      - name: Build macOS Tauri dmg
+      - name: Build macOS Tauri dmg & signed updater artifacts
         env:
           VITE_API_BASE_URL: ${{ secrets.DESKTOP_API_BASE_URL }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm --prefix web run desktop:build
 
-      - name: Prepare standardized macOS release asset
+      - name: Prepare standardized macOS release assets
         shell: bash
         run: |
           mkdir -p dist-macos
           DMG_FILE="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
-          cp "$DMG_FILE" dist-macos/Maja-macOS-arm64.dmg
+          if [ -n "$DMG_FILE" ]; then
+            cp "$DMG_FILE" dist-macos/Maja-macOS-arm64.dmg
+          fi
+          TAR_FILE="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app.tar.gz' | head -n 1)"
+          if [ -n "$TAR_FILE" ]; then
+            cp "$TAR_FILE" dist-macos/Maja-macOS-arm64.app.tar.gz
+          fi
+          SIG_FILE="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app.tar.gz.sig' | head -n 1)"
+          if [ -n "$SIG_FILE" ]; then
+            cp "$SIG_FILE" dist-macos/Maja-macOS-arm64.app.tar.gz.sig
+          fi
           ls -lh dist-macos
 
-      - name: Upload macOS dmg
+      - name: Upload macOS dmg & updater assets
         uses: actions/upload-artifact@v4
         with:
           name: maja-macos-arm64-dmg
-          path: dist-macos/*.dmg
+          path: dist-macos/*
           if-no-files-found: error
 
   build-android:
@@ -268,19 +284,19 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    name: Publish GitHub Release
+    name: Publish GitHub Release & Updater Manifest
     needs: [build-windows, build-macos, build-android]
     if: always() && (github.event_name == 'push' || github.event.inputs.publish_release == true) && !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download all built artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
-
-      - name: List release assets
-        run: ls -lh release-assets
 
       - name: Resolve release tag
         id: tag
@@ -291,6 +307,14 @@ jobs:
           else
             echo "value=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Generate Tauri updater latest.json
+        run: |
+          node scripts/generate-latest-json.mjs \
+            --dir release-assets \
+            --tag "${{ steps.tag.outputs.value }}" \
+            --repo "${{ github.repository }}"
+          ls -lh release-assets
 
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
