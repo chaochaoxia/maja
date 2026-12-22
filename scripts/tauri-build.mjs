@@ -68,6 +68,7 @@ if (isMain) {
   const fileEnv = readEnvFile(desktopEnvPath)
   const mergedEnv = { ...fileEnv, ...process.env }
   const endpoints = buildUpdaterEndpoints(mergedEnv)
+  const usesHttpEndpoint = endpoints.some((url) => url.startsWith('http://'))
   const overridePath = path.join(os.tmpdir(), `maja-tauri-updater-${process.pid}.json`)
 
   fs.writeFileSync(
@@ -76,6 +77,7 @@ if (isMain) {
       plugins: {
         updater: {
           endpoints,
+          ...(usesHttpEndpoint ? { dangerousInsecureTransportProtocol: true } : {}),
         },
       },
     }),
