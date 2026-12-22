@@ -269,6 +269,48 @@ func TestResolveHuMultiplierDetectsSpecialPatterns(t *testing.T) {
 			wantReason:  "qi_xiao_dui",
 		},
 		{
+			name: "hao hua qi dui (long qi dui)",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"3W", "3W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T", "3T", "3T", "3T", "3T"}, LatestDraw: domain.Tile("3T")}
+				return round
+			}(),
+			seatIndex:   1,
+			winningTile: domain.Tile("3T"),
+			selfDraw:    true,
+			wantMulti:   2,
+			wantReason:  "hao_hua_qi_dui",
+		},
+		{
+			name: "shuang long qi dui",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "3W", "5W", "5W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T"}, LatestDraw: domain.Tile("5W")}
+				return round
+			}(),
+			seatIndex:   1,
+			winningTile: domain.Tile("5W"),
+			selfDraw:    true,
+			wantMulti:   2,
+			wantReason:  "shuang_long_qi_dui",
+		},
+		{
+			name: "san long qi dui",
+			round: func() *domain.RoundState {
+				round := domain.NewRound(1, 0)
+				round.Hands[0].DiscardedTiles = []domain.Tile{"7W"}
+				round.Hands[1] = domain.HandState{ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "3W", "5W", "5W", "5W", "5W", "6W", "6W", "6W", "6W", "1B", "1B"}, LatestDraw: domain.Tile("6W")}
+				return round
+			}(),
+			seatIndex:   1,
+			winningTile: domain.Tile("6W"),
+			selfDraw:    true,
+			wantMulti:   2,
+			wantReason:  "san_long_qi_dui",
+		},
+		{
 			name: "hun yi se",
 			round: func() *domain.RoundState {
 				round := domain.NewRound(1, 0)

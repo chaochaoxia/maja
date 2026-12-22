@@ -131,3 +131,48 @@ func TestDiscardWinShowsTheClaimedTileWithoutRemovingItFromTheHand(t *testing.T)
 		t.Fatalf("expected claimed tile to stay out of the closed hand, got %+v", winner.Concealed)
 	}
 }
+
+func TestActingLuxurySevenPairsOffersBothHuAndAnKong(t *testing.T) {
+	room := &domain.Room{
+		RoomCode: "935814",
+		RuleSet:  domain.RuleSetClassic,
+		Seats: [4]domain.Seat{
+			{SeatIndex: 0, PlayerID: "self", Nickname: "回归基本功"},
+		},
+	}
+	round := domain.NewRound(1, 0)
+	round.SetActiveSeatIndices([]int{0})
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	round.RemainingTileCount = 66
+	round.Hands[0] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"3W", "3W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T", "3T", "3T", "3T", "3T"},
+		LatestDraw:     "3T",
+	}
+
+	snapshot, ok := BuildTableSnapshot(room, round, "self", runtime.TimeoutSnapshot{})
+	if !ok {
+		t.Fatal("expected table snapshot")
+	}
+	var hasHu, hasAnKong bool
+	for _, action := range snapshot.SelfActions {
+		if action.Type == string(domain.ActionHu) {
+			hasHu = true
+		}
+		if action.Type == string(domain.ActionAnKong) {
+			hasAnKong = true
+		}
+	}
+	if !hasHu || !hasAnKong {
+		t.Fatalf("expected both hu and an_kong actions for luxury seven pairs, got %+v", snapshot.SelfActions)
+	}
+	if got := multiplierReasonLabel("hao_hua_qi_dui"); got != "豪华七小对" {
+		t.Fatalf("expected 豪华七小对, got %s", got)
+	}
+	if got := multiplierReasonLabel("shuang_long_qi_dui"); got != "双龙七对" {
+		t.Fatalf("expected 双龙七对, got %s", got)
+	}
+	if got := multiplierReasonLabel("san_long_qi_dui"); got != "三龙七对" {
+		t.Fatalf("expected 三龙七对, got %s", got)
+	}
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { resolveEffectTiming } from '../components/dongfeng/CallEffectOverlay'
 import { DongfengTable, type TileFlyer } from '../components/dongfeng/DongfengTable'
 import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
 import { createSampleTable, sampleDeck, sampleDraw, sampleHand, sampleSelfDiscards } from '../components/dongfeng/sampleTable'
@@ -12,7 +13,7 @@ import {
   quickPhraseToChatKey,
   setBgmActive,
 } from '../lib/sound'
-import type { TableChatMessage } from '../types/protocol'
+import type { TableChatMessage, TableEffect } from '../types/protocol'
 
 type Flight = TileFlyer & {
   source: 'hand' | 'draw'
@@ -32,7 +33,9 @@ export function DongfengTablePage() {
   const [justDrawn, setJustDrawn] = useState(false)
   const [chatMessages, setChatMessages] = useState<TableChatMessage[]>([])
   const [chatBubbles, setChatBubbles] = useState<ChatBubbleMap>({})
+  const [activeEffect, setActiveEffect] = useState<TableEffect | null>(null)
   const bubbleTimerRef = useRef<number | null>(null)
+  const effectTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     preloadCoreVoices()
@@ -42,8 +45,22 @@ export function DongfengTablePage() {
       if (bubbleTimerRef.current !== null) {
         window.clearTimeout(bubbleTimerRef.current)
       }
+      if (effectTimerRef.current !== null) {
+        window.clearTimeout(effectTimerRef.current)
+      }
     }
   }, [])
+
+  const triggerDemoEffect = (effect: TableEffect) => {
+    if (effectTimerRef.current !== null) {
+      window.clearTimeout(effectTimerRef.current)
+    }
+    setActiveEffect(effect)
+    const { durationMs } = resolveEffectTiming(effect.actorLevel, effect.kind, 'fancy')
+    effectTimerRef.current = window.setTimeout(() => {
+      setActiveEffect((prev) => (prev?.id === effect.id ? null : prev))
+    }, durationMs)
+  }
 
   const handleDemoChat = (text: string, quick = false) => {
     const cleaned = text.trim()
@@ -163,10 +180,51 @@ export function DongfengTablePage() {
       onAction={(index) => {
         if (index === 0) {
           playCallSound('gang')
+          triggerDemoEffect({
+            id: `demo-gang-${Date.now()}`,
+            roomCode: 'hall',
+            kind: 'gang',
+            subLabel: '明杠',
+            actorSeat: 2,
+            actorName: '对家',
+            actorAvatar: 'avatar-3',
+            actorLevel: 9,
+            actorTitle: '人形自走挂',
+            sourceSeat: 0,
+            tile: '9万',
+          })
         } else if (index === 1) {
           playCallSound('peng')
+          triggerDemoEffect({
+            id: `demo-peng-${Date.now()}`,
+            roomCode: 'hall',
+            kind: 'peng',
+            actorSeat: 3,
+            actorName: '上家',
+            actorAvatar: 'avatar-4',
+            actorLevel: 7,
+            actorTitle: '牌桌土匪头',
+            sourceSeat: 1,
+            tile: '5万',
+          })
         } else if (index === 2) {
           playCallSound('zimo')
+          triggerDemoEffect({
+            id: `demo-zimo-${Date.now()}`,
+            roomCode: 'hall',
+            kind: 'zimo',
+            subLabel: '自摸',
+            actorSeat: 0,
+            actorName: '塞狗雀神',
+            actorAvatar: 'avatar-1',
+            actorLevel: 10,
+            actorTitle: '万物皆可胡',
+            tile: '中',
+            patternLabel: '碰碰胡',
+            multiplier: 2,
+          })
+        } else if (index === 3) {
+          setActiveEffect(null)
         }
       }}
       onFlyerEnd={() => {
@@ -182,6 +240,10 @@ export function DongfengTablePage() {
       chatBubbles={chatBubbles}
       chatMessages={chatMessages}
       onSendChat={handleDemoChat}
+      activeEffect={activeEffect}
+      selfSeat={0}
+      effectSkippable
+      onSkipEffect={() => setActiveEffect(null)}
     />
   )
 }

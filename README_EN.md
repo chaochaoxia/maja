@@ -39,24 +39,36 @@ Engineered with strict decoupling across its **dual ruleset engines, account & E
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/assets/table-3d-preview.png" alt="Pseudo-3D Table, Standing Side Hands & Live Chat Bubble" width="420" />
+      <img src="./docs/assets/table-3d-preview.png" alt="Pseudo-3D Table, Zero-Overlap Discard Rivers, Sculpted Seals & Voiced Chat Bubble" width="420" />
       <br />
-      <sub><b>Pseudo-3D Table · Standing Side Hands, Visual Tile Tenpai Hints & Chat Bubbles</b></sub>
+      <sub><b>Pseudo-3D Table · Compass-Hugging Discard Rivers, Sculpted Seals & Voiced Chat</b></sub>
     </td>
     <td align="center" width="50%">
       <img src="./docs/assets/landscape-preview.png" alt="Mobile Landscape 16:9 Adaptive 3D Table" width="420" />
       <br />
-      <sub><b>Mobile Landscape · 16:9 Widescreen Table & Floating Corner HUDs</b></sub>
+      <sub><b>Mobile Landscape · 16:9 12×2 + 6×4 Zero-Overlap Rivers & Floating HUDs</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/assets/lobby-preview.png" alt="Saigou Hongzhong Lobby & 3D Hero Tiles" width="420" />
+      <img src="./docs/assets/vfx-zimo-preview.png" alt="LV.10 Imperial Gold Self-Draw VFX with Title Banner & Golden Particles" width="420" />
       <br />
-      <sub><b>Game Lobby · 3D Hero Tiles, Ruleset Switcher & Avatar Preview</b></sub>
+      <sub><b>LV.10 Imperial Gold Self-Draw VFX · Title Banner, Sunbeams & Gold Foil Rain</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/assets/settlement-3d-preview.png" alt="Round Settlement Modal & Score Ledger" width="420" />
+      <img src="./docs/assets/vfx-gang-preview.png" alt="LV.9 Aurora Ming Kong VFX with Energy Ring & Hexagram" width="420" />
+      <br />
+      <sub><b>LV.9 Aurora Ming Kong VFX · Rotating Energy Halo, Hexagram & Tiered Seal</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/assets/lobby-preview.png" alt="Saigou Hongzhong Game Lobby & Dual Ruleset Switcher" width="420" />
+      <br />
+      <sub><b>Game Lobby · Classic Dongfeng / Hongzhong Wildcard Switcher & Client Downloads</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/assets/settlement-3d-preview.png" alt="Round Settlement Modal, Score Ledger & EXP Level-Up" width="420" />
       <br />
       <sub><b>Round Settlement · Open Hands, Bonus/Bird Tiles, 4-Column Ledger & EXP Level-Up</b></sub>
     </td>
@@ -194,25 +206,6 @@ curl http://127.0.0.1:1127/health
 ./deploy-web.sh
 sudo nginx -t && sudo nginx -s reload
 ```
-
----
-
-## 🗺️ Roadmap
-
-- [x] End-to-end Web multiplayer & solo gameplay
-- [x] Pseudo-3D adaptive table UI (desktop, mobile portrait & landscape) + hot-swappable themes
-- [x] **Dual Rulesets**: Classic Dongfeng (136 tiles) + Hongzhong Wildcard (112 tiles, self-draw only, 8 birds)
-- [x] **Account / Guest Auth**, Base64 avatar upload preview, profile/password management & read-only public player cards
-- [x] **LV.1–LV.10 Abstract Hilarious Title, Tiered Call/Win VFX & Sculpted Action Seals**
-- [x] **Logout, Owner Transfer, Early Match Finish & All-Player Continue Vote (`+4/+8/+16` rounds)**
-- [x] **Compass-Hugging Zero-Overlap Discard Rivers** (`12×2` + `6×4` landscape / `3×8` portrait & desktop)
-- [x] **Full Table Audio System**: Web Audio SFX, 3-dialect voice packs (Mandarin / Cantonese / Teochew), 3 seamless Guochao BGM tracks with auto-ducking & independent controls, and 10 voiced quick-chat banter phrases
-- [x] MySQL persistence (9 tables), restart recovery, action logs & 24h stale room cleanup
-- [x] **Cross-Platform Packaging & Dual-Source Auto-Updater (`v1.0.0`)**: macOS (`.dmg`), Windows (`.exe`/`.msi`), Android (signed `.apk`), iOS (standalone PWA + background auto-reconnect & expired-room prompt)
-- [x] Docker + Nginx production deployment & GitHub Actions cloud builds
-- [ ] Interactive match replay viewer powered by `/api/rooms/:roomCode/rounds/:roundIndex/log`
-- [ ] Hold-to-record free voice chat (requires HTTPS or native microphone permissions)
-- [ ] Native iOS `.ipa` / TestFlight distribution
 
 ---
 

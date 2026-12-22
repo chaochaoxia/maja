@@ -102,6 +102,30 @@ export const roundSettleExample: TableState = {
       { nickname: '阿强', score: -3 },
       { nickname: '阿发', score: -1 },
     ],
+    expRewards: [
+      {
+        seatIndex: 0,
+        userId: 'u-self',
+        nickname: '你',
+        gained: 2,
+        wonHu: true,
+        totalExp: 451,
+        levelBefore: 5,
+        levelAfter: 6,
+        titleAfter: '红中批发商',
+        leveledUp: true,
+      },
+      {
+        seatIndex: 1,
+        userId: 'u-1',
+        nickname: '林叔',
+        gained: 1,
+        totalExp: 185,
+        levelBefore: 4,
+        levelAfter: 4,
+        titleAfter: '已读乱胡王',
+      },
+    ],
   },
 }
 

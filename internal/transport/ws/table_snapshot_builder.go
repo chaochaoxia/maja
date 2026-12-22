@@ -458,6 +458,12 @@ func multiplierReasonLabel(reason string) string {
 		return "碰碰胡"
 	case "qi_xiao_dui":
 		return "七小对"
+	case "hao_hua_qi_dui":
+		return "豪华七小对"
+	case "shuang_long_qi_dui":
+		return "双龙七对"
+	case "san_long_qi_dui":
+		return "三龙七对"
 	case "hun_yi_se":
 		return "混一色"
 	case "si_xi":

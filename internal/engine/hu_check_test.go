@@ -82,3 +82,71 @@ func TestTwoKongsAndOnePungWinOnThreeOrFourBamboo(t *testing.T) {
 		}
 	}
 }
+
+func TestLuxurySevenPairsCanHuAndWait(t *testing.T) {
+	cases := []struct {
+		name        string
+		waiting     []domain.Tile
+		winningTile domain.Tile
+		wantReason  string
+	}{
+		{
+			name:        "long qi dui (luxury seven pairs with 1 quad)",
+			waiting:     []domain.Tile{"3W", "3W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T", "3T", "3T", "3T"},
+			winningTile: "3T",
+			wantReason:  "hao_hua_qi_dui",
+		},
+		{
+			name:        "shuang long qi dui (double dragon seven pairs with 2 quads)",
+			waiting:     []domain.Tile{"3W", "3W", "3W", "3W", "5W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T"},
+			winningTile: "5W",
+			wantReason:  "shuang_long_qi_dui",
+		},
+		{
+			name:        "san long qi dui (triple dragon seven pairs with 3 quads)",
+			waiting:     []domain.Tile{"3W", "3W", "3W", "3W", "5W", "5W", "5W", "5W", "6W", "6W", "6W", "1B", "1B"},
+			winningTile: "6W",
+			wantReason:  "san_long_qi_dui",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			waitHand := domain.HandState{ConcealedTiles: append([]domain.Tile{}, tc.waiting...)}
+			if !CanHu(waitHand, tc.winningTile, false) {
+				t.Fatalf("discard %s should win for %s", tc.winningTile, tc.name)
+			}
+
+			drawn := append(append([]domain.Tile{}, tc.waiting...), tc.winningTile)
+			drawHand := domain.HandState{ConcealedTiles: drawn, LatestDraw: tc.winningTile}
+			if !CanHu(drawHand, tc.winningTile, true) {
+				t.Fatalf("self draw %s should win for %s", tc.winningTile, tc.name)
+			}
+
+			round := domain.NewRound(1, 0)
+			round.Hands[0].DiscardedTiles = []domain.Tile{"9W"}
+			round.Hands[1] = waitHand
+			waits := ListWaits(round, 1)
+			found := false
+			for _, w := range waits {
+				if w.Tile == tc.winningTile {
+					found = true
+					if w.Reason != tc.wantReason || w.Multiplier != 2 {
+						t.Fatalf("expected wait %s to have reason %s and multiplier 2, got %+v", tc.winningTile, tc.wantReason, w)
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("expected ListWaits to include %s, got %+v", tc.winningTile, waits)
+			}
+		})
+	}
+
+	// 5 copies of a single tile must never satisfy seven pairs.
+	fiveOfAKind := domain.HandState{
+		ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "3W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T", "9T"},
+	}
+	if CanHu(fiveOfAKind, "3W", false) {
+		t.Fatal("five copies of 3W must not win")
+	}
+}

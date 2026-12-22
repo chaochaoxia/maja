@@ -41,26 +41,38 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/assets/table-3d-preview.png" alt="伪 3D 塞狗红中牌桌、立式侧手牌与实时聊天气泡" width="420" />
+      <img src="./docs/assets/table-3d-preview.png" alt="伪 3D 塞狗红中牌桌、紧贴罗盘零遮挡弃牌区、立体印章与语音聊天气泡" width="420" />
       <br />
-      <sub><b>伪 3D 牌桌 · 立式侧手牌、真实牌图听牌提示与实时聊天气泡</b></sub>
+      <sub><b>伪 3D 牌桌 · 紧贴罗盘零遮挡弃牌区、立体操作印章与语音聊天气泡</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/assets/landscape-preview.png" alt="手机横屏 16:9 自适应 3D 牌桌" width="420" />
+      <img src="./docs/assets/landscape-preview.png" alt="手机横屏 16:9 自适应 3D 牌桌与零遮挡弃牌布局" width="420" />
       <br />
-      <sub><b>手机横屏自适应 · 16:9 宽屏牌桌与悬浮四角 HUD</b></sub>
+      <sub><b>手机横屏自适应 · 16:9 宽屏 12×2 + 6×4 弃牌布局与悬浮 HUD</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/assets/lobby-preview.png" alt="塞狗红中大厅与 3D 牌面展示" width="420" />
+      <img src="./docs/assets/vfx-zimo-preview.png" alt="LV.10 至尊御金自摸全屏特效、称号横幅与流金粒子" width="420" />
       <br />
-      <sub><b>游戏大厅 · 3D 牌面展示、玩法模式切换与头像预览</b></sub>
+      <sub><b>LV.10 至尊御金自摸特效 · 全屏称号横幅、流金光束与粒子雨</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/assets/settlement-3d-preview.png" alt="单局结算弹窗、翻码/扎鸟与四维账单" width="420" />
+      <img src="./docs/assets/vfx-gang-preview.png" alt="LV.9 极光幻彩明杠特效、能量环与六芒光阵" width="420" />
       <br />
-      <sub><b>本局结算 · 四家摊牌、翻码/扎 8 码、四维账单与经验晋升</b></sub>
+      <sub><b>LV.9 极光幻彩明杠特效 · 专属能量光环、六芒阵与分级印章</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/assets/lobby-preview.png" alt="塞狗红中游戏大厅、双玩法切换与多端下载入口" width="420" />
+      <br />
+      <sub><b>塞狗红中大厅 · 经典东风 / 红中百变双玩法切换与多端下载入口</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/assets/settlement-3d-preview.png" alt="单局结算弹窗、翻码/扎鸟、四维账单与等级经验晋升" width="420" />
+      <br />
+      <sub><b>本局结算 · 四家摊牌、翻码计分、四维账单与等级经验晋升</b></sub>
     </td>
   </tr>
 </table>
@@ -302,25 +314,6 @@ maja/
 ├── Dockerfile / docker-compose.yml / deploy-web.sh / start.sh / start.bat
 └── README.md / README_EN.md      # 中英双语项目介绍
 ```
-
----
-
-## 🗺️ 开发路线图
-
-- [x] Web 端完整联机对战（建房 / 入房 / 候场 / 开局 / 实时牌桌 / 单局结算 / 整场总结）
-- [x] 全站伪 3D 自适应牌桌（桌面宽屏 / 手机竖屏 / 手机横屏）与多套桌布/牌背主题热切换
-- [x] **经典东风（136 张）+ 红中百变（112 张仅自摸、扎 8 码、四红中直胡）双玩法体系**
-- [x] **账号登录 / 游客进入 / 注册系统、Base64 头像上传预览、个人资料/改密与只读他人名片**
-- [x] **LV.1–LV.10 抽象搞笑称号、分级碰/杠/点炮/自摸动态特效与立体操作印章**
-- [x] **退出登录、房主转让、每小局提前解散与全体确认续局（+4/+8/+16 局累计总分）**
-- [x] **紧贴罗盘零遮挡四家弃牌区**（横屏 `12×2`+`6×4` / 竖屏 `12×2`+`3×8`）与竖屏零下拉交互优化
-- [x] **全链路牌桌音效与语音系统**：Web Audio 物理音效、普通话/粤语/潮汕话三语报牌与碰杠胡语音、3 首无缝循环国潮 BGM（自动闪避 + 独立开关）、10 条快捷语音语录与消息重播
-- [x] MySQL 持久化、服务重启现场恢复、全量局内操作日志与 24 小时过期清理
-- [x] **多端覆盖与双源自动更新（v1.0.0）**：macOS（`.dmg`）、Windows（`.exe`/`.msi`）、Android（已签名 `.apk`）、iOS（全屏 PWA + 切后台自动重连与房间超时提示），桌面端支持私人服务器优先 + GitHub 备用自动更新
-- [x] Docker + Nginx 一键部署与 GitHub Actions 云端自动打包
-- [ ] 对局录像可视化回放器（基于现有 `/rounds/:roundIndex/log` 接口）
-- [ ] 自由按住录音语音聊天（需 HTTPS 或原生客户端麦克风权限）
-- [ ] iOS 原生 `.ipa` / TestFlight 分发
 
 ---
 

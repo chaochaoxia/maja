@@ -82,6 +82,27 @@ func TestHongzhongCanHuWildcardCases(t *testing.T) {
 			wantWin: true,
 		},
 		{
+			name: "long qi dui without wildcards",
+			hand: domain.HandState{
+				ConcealedTiles: []domain.Tile{"3W", "3W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T", "3T", "3T", "3T", "3T"},
+			},
+			wantWin: true,
+		},
+		{
+			name: "shuang long qi dui without wildcards",
+			hand: domain.HandState{
+				ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "3W", "5W", "5W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T"},
+			},
+			wantWin: true,
+		},
+		{
+			name: "shuang long qi dui with one hongzhong wildcard",
+			hand: domain.HandState{
+				ConcealedTiles: []domain.Tile{"3W", "3W", "3W", "3W", "5W", "5W", "5W", "6W", "6W", "1B", "1B", "2T", "2T", "中"},
+			},
+			wantWin: true,
+		},
+		{
 			name: "four hongzhong instant win even with disconnected tiles",
 			hand: domain.HandState{
 				ConcealedTiles: []domain.Tile{"中", "中", "中", "中", "1W", "4W", "7W", "2T", "5T", "8T", "3B", "6B", "9B", "1B"},
