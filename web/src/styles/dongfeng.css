@@ -2580,7 +2580,7 @@ body:has(.df-stage) {
   padding: 1px 5px;
 }
 
-/* Reaction Action Buttons (杠 / 碰 / 胡 / 过) */
+/* Reaction Action Buttons (杠 / 碰 / 胡 / 过 — Sculpted Mahjong Emblems) */
 .df-actions {
   position: absolute;
   right: max(18px, calc(50% - 450px));
@@ -2588,64 +2588,186 @@ body:has(.df-stage) {
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(6, 18, 15, 0.72), rgba(4, 12, 10, 0.86));
+  border: 1px solid rgba(230, 198, 117, 0.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 215, 0.14),
+    0 14px 32px rgba(0, 0, 0, 0.56);
+  animation: df-actions-dock-in 0.24s cubic-bezier(0.18, 0.88, 0.28, 1) both;
+}
+
+@keyframes df-actions-dock-in {
+  0% { opacity: 0; transform: translateY(12px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .df-act {
   position: relative;
+  display: inline-grid;
+  place-items: center;
   min-width: 56px;
   height: 56px;
   padding: 0 14px;
-  border-radius: 50%;
+  border-radius: 999px;
   border: 2px solid var(--df-gold-bright);
   font-size: 20px;
-  font-weight: 900;
+  font-weight: 950;
+  letter-spacing: 0.04em;
   line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
   box-shadow:
-    inset 0 2px 2px rgba(255, 255, 255, 0.55),
-    0 4px 0 rgba(0, 0, 0, 0.42),
-    0 12px 24px rgba(0, 0, 0, 0.48);
-  transition: transform 0.14s ease, filter 0.14s ease;
+    inset 0 2px 3px rgba(255, 255, 255, 0.55),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.35),
+    0 4px 0 rgba(0, 0, 0, 0.48),
+    0 10px 22px rgba(0, 0, 0, 0.5);
+  transition: transform 0.14s cubic-bezier(0.2, 0.85, 0.25, 1), filter 0.14s ease, box-shadow 0.14s ease;
+  animation: df-act-pop 0.26s cubic-bezier(0.16, 0.88, 0.3, 1.15) both;
+}
+
+.df-act:nth-child(2) { animation-delay: 0.03s; }
+.df-act:nth-child(3) { animation-delay: 0.06s; }
+.df-act:nth-child(4) { animation-delay: 0.09s; }
+
+@keyframes df-act-pop {
+  0% { opacity: 0; transform: scale(0.65) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Inner carved filigree ring */
+.df-act::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 248, 224, 0.42);
+  pointer-events: none;
+}
+
+.df-act span {
+  position: relative;
+  z-index: 2;
 }
 
 .df-act:hover {
-  transform: translateY(-2px) scale(1.05);
+  transform: translateY(-3px) scale(1.06);
   filter: brightness(1.08);
 }
 
-.df-act.gang,
-.df-act.peng {
-  background: radial-gradient(circle at 32% 28%, #fff1be, #dfa738 56%, #8e5910 100%);
-  color: #3f1f04;
+.df-act:active {
+  transform: translateY(2px) scale(0.95);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.35),
+    0 1px 0 rgba(0, 0, 0, 0.45),
+    0 4px 10px rgba(0, 0, 0, 0.42);
 }
 
-.df-act.hu {
-  min-width: 64px;
-  height: 64px;
-  font-size: 24px;
-  background: radial-gradient(circle at 32% 28%, #ffb8a8, #d43829 56%, #7d1911 100%);
-  color: #fffaf5;
+/* 碰 — 翡翠玉印 (Jade Emerald Seal) */
+.df-act.peng {
+  border-color: #9bf3cf;
+  background: radial-gradient(circle at 32% 24%, #82f0c4 0%, #1d9a6d 52%, #0a4a33 100%);
+  color: #f4fff9;
+  text-shadow: 0 2px 4px rgba(5, 36, 24, 0.72);
   box-shadow:
-    inset 0 2px 3px rgba(255, 255, 255, 0.55),
-    0 0 22px rgba(226, 70, 52, 0.72),
-    0 5px 0 #58100a,
-    0 14px 28px rgba(0, 0, 0, 0.52);
-  animation: df-hu-glow 1.1s ease-in-out infinite;
+    inset 0 2px 3px rgba(220, 255, 240, 0.65),
+    inset 0 -3px 6px rgba(4, 34, 22, 0.48),
+    0 0 18px rgba(48, 214, 152, 0.45),
+    0 4px 0 #073323,
+    0 10px 22px rgba(0, 0, 0, 0.5);
+}
+
+/* 杠 — 鎏金琥珀印 (Imperial Amber-Gold Seal with Sheen) */
+.df-act.gang {
+  border-color: #fff0b3;
+  background: radial-gradient(circle at 32% 24%, #fff6cc 0%, #e5a328 52%, #7d4206 100%);
+  color: #3a1802;
+  text-shadow: 0 1px 0 rgba(255, 246, 204, 0.68);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 252, 232, 0.78),
+    inset 0 -3px 6px rgba(90, 44, 4, 0.45),
+    0 0 22px rgba(245, 192, 72, 0.55),
+    0 4px 0 #5b2e04,
+    0 10px 22px rgba(0, 0, 0, 0.5);
+}
+
+.df-act.gang::after,
+.df-act.hu::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, 0.55) 50%, transparent 64%);
+  transform: translateX(-140%);
+  animation: df-act-sheen 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes df-act-sheen {
+  0%, 40% { transform: translateX(-140%); }
+  75%, 100% { transform: translateX(140%); }
+}
+
+/* 胡 — 朱红御玺 · 烈焰金环 (Imperial Crimson Seal) */
+.df-act.hu {
+  min-width: 66px;
+  height: 66px;
+  font-size: 26px;
+  border: 2.5px solid #ffe799;
+  background: radial-gradient(circle at 32% 24%, #ffbaa0 0%, #df2c1e 50%, #6b0d07 100%);
+  color: #fffaf0;
+  text-shadow:
+    0 2px 5px rgba(72, 6, 2, 0.85),
+    0 0 12px rgba(255, 224, 138, 0.6);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 236, 210, 0.68),
+    inset 0 -4px 7px rgba(74, 8, 4, 0.55),
+    0 0 0 3px rgba(255, 216, 118, 0.28),
+    0 0 28px rgba(242, 66, 46, 0.85),
+    0 5px 0 #4d0a06,
+    0 14px 28px rgba(0, 0, 0, 0.58);
+  animation: df-act-pop 0.26s cubic-bezier(0.16, 0.88, 0.3, 1.15) both, df-hu-glow 1.2s ease-in-out 0.26s infinite;
+}
+
+.df-act.hu::before {
+  inset: 3.5px;
+  border-color: rgba(255, 232, 162, 0.68);
 }
 
 @keyframes df-hu-glow {
-  50% { transform: scale(1.06); box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.6), 0 0 32px rgba(255, 118, 92, 0.92), 0 5px 0 #58100a; }
+  50% {
+    transform: scale(1.065);
+    box-shadow:
+      inset 0 2px 4px rgba(255, 240, 215, 0.78),
+      inset 0 -4px 7px rgba(74, 8, 4, 0.55),
+      0 0 0 6px rgba(255, 216, 118, 0.38),
+      0 0 38px rgba(255, 98, 72, 0.96),
+      0 5px 0 #4d0a06,
+      0 16px 32px rgba(0, 0, 0, 0.62);
+  }
 }
 
+/* 过 — 墨玉素扣 (Muted Obsidian Coin) */
 .df-act.pass {
   min-width: 44px;
   width: 44px;
   height: 44px;
   padding: 0;
-  font-size: 15px;
-  border-color: rgba(255, 255, 255, 0.35);
-  background: radial-gradient(circle at 32% 28%, #6d8987, #2c4a49 62%, #172b2a 100%);
-  color: #edf7f6;
+  font-size: 14.5px;
+  font-weight: 800;
+  border: 1.5px solid rgba(212, 224, 220, 0.32);
+  background: radial-gradient(circle at 34% 26%, #455c5a 0%, #203231 62%, #101b1b 100%);
+  color: rgba(235, 244, 242, 0.88);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.25),
+    0 3px 0 rgba(0, 0, 0, 0.45),
+    0 8px 16px rgba(0, 0, 0, 0.4);
+}
+
+.df-act.pass::before {
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 /* Dramatic Event Stamp Overlay (碰 / 杠 / 胡 / 自摸) */
@@ -3973,26 +4095,27 @@ body:has(.df-stage) {
   .df-actions {
     right: 10px;
     bottom: 106px;
-    gap: 6px;
+    gap: 7px;
+    padding: 5px 9px;
   }
 
   .df-act {
-    min-width: 44px;
-    height: 44px;
-    padding: 0 10px;
-    font-size: 16px;
+    min-width: 46px;
+    height: 46px;
+    padding: 0 11px;
+    font-size: 16.5px;
   }
 
   .df-act.hu {
-    min-width: 50px;
-    height: 50px;
-    font-size: 19px;
+    min-width: 54px;
+    height: 54px;
+    font-size: 21px;
   }
 
   .df-act.pass {
-    min-width: 36px;
-    width: 36px;
-    height: 36px;
+    min-width: 38px;
+    width: 38px;
+    height: 38px;
     font-size: 13px;
   }
 
@@ -4863,26 +4986,27 @@ body:has(.df-stage) {
     right: max(124px, calc(50% - 310px));
     bottom: 68px;
     gap: 6px;
+    padding: 4px 8px;
   }
 
   .df-act {
-    min-width: 38px;
-    height: 38px;
-    padding: 0 8px;
-    font-size: 14px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 9px;
+    font-size: 14.5px;
   }
 
   .df-act.hu {
-    min-width: 44px;
-    height: 44px;
-    font-size: 17px;
+    min-width: 46px;
+    height: 46px;
+    font-size: 18px;
   }
 
   .df-act.pass {
-    min-width: 32px;
-    width: 32px;
-    height: 32px;
-    font-size: 11px;
+    min-width: 34px;
+    width: 34px;
+    height: 34px;
+    font-size: 11.5px;
   }
 
   .df-wait-hint {
@@ -5077,6 +5201,10 @@ body:has(.df-stage) {
   .df-tools button.bulb.is-lit,
   .df-avatar.is-turn,
   .df-turn-tip,
+  .df-actions,
+  .df-act,
+  .df-act.gang::after,
+  .df-act.hu::after,
   .df-act.hu,
   .df-discard-beacon,
   .df-event-stamp,
