@@ -129,7 +129,6 @@ export function DongfengTable({
     tile: string
     element: HTMLElement
   } | null>(null)
-  const prevWaitingLenRef = useRef(waiting.length)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [inspectedPlayer, setInspectedPlayer] = useState<PublicPlayerProfile | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
@@ -150,11 +149,8 @@ export function DongfengTable({
   useEffect(() => {
     if (!hasAnyTenpai) {
       setHintOpen(false)
-    } else if (prevWaitingLenRef.current === 0 && waiting.length > 0) {
-      setHintOpen(true)
     }
-    prevWaitingLenRef.current = waiting.length
-  }, [hasAnyTenpai, waiting.length])
+  }, [hasAnyTenpai])
 
   useEffect(() => {
     if (raisedTile && !discardWaits?.[raisedTile]) {
@@ -318,6 +314,17 @@ export function DongfengTable({
                 ) : (
                   <p>{waiting.length > 0 ? '听牌' : '出牌听牌'}</p>
                 )}
+                <button
+                  type="button"
+                  className="df-wait-close"
+                  aria-label="收起听牌提示"
+                  onClick={() => {
+                    setHintOpen(false)
+                    setRaisedTile(null)
+                  }}
+                >
+                  ×
+                </button>
               </div>
               {activeList.length > 0 ? (
                 <ul>
@@ -423,7 +430,15 @@ export function DongfengTable({
               onClick={() => setHintOpen((open) => !open)}
             >
               <Sparkles size={14} aria-hidden="true" />
-              {hasAnyTenpai ? <span>听</span> : null}
+              {hasAnyTenpai ? (
+                <span>
+                  {waiting.length > 0
+                    ? waiting.length === 1 && waiting[0].tile === '任意'
+                      ? '听·任意'
+                      : `听 ${waiting.length}`
+                    : '听'}
+                </span>
+              ) : null}
             </button>
             <button
               type="button"
