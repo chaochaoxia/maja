@@ -4,11 +4,11 @@ set -euo pipefail
 # 用法:
 #   ./deploy/sync-downloads.sh <release_tag> <server_origin> [target_dir]
 # 示例:
-#   ./deploy/sync-downloads.sh v0.1.1 http://你的服务器地址 /var/www/maja/downloads
+#   ./deploy/sync-downloads.sh v1.0.0 http://你的服务器地址 /var/www/maja/downloads
 
 if [ "$#" -lt 2 ]; then
   echo "Usage: $0 <release_tag> <server_origin> [target_dir]" >&2
-  echo "Example: $0 v0.1.1 http://example.com /var/www/maja/downloads" >&2
+  echo "Example: $0 v1.0.0 http://example.com /var/www/maja/downloads" >&2
   exit 1
 fi
 

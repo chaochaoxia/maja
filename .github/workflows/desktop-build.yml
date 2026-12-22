@@ -14,14 +14,14 @@ on:
           - windows
           - macos
       publish_release:
-        description: '构建完成后同步发布到 GitHub Releases（需填 release_tag，如 v0.1.1）'
+        description: '构建完成后同步发布到 GitHub Releases（需填 release_tag，如 v1.0.0）'
         required: false
         default: false
         type: boolean
       release_tag:
-        description: 'Release 版本号标签（须与 tauri.conf.json 中 version 一致，如 v0.1.1）'
+        description: 'Release 版本号标签（须与 tauri.conf.json 中 version 一致，如 v1.0.0）'
         required: false
-        default: 'v0.1.0'
+        default: 'v1.0.0'
         type: string
   push:
     tags:
