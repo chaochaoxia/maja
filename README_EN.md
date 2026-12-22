@@ -8,6 +8,7 @@
 
 [简体中文](./README.md) | **English**
 
+[![Release](https://img.shields.io/badge/Version-v1.0.0-D97706?style=flat)](https://github.com/chaochaoxia/maja/releases/tag/v1.0.0)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Gin](https://img.shields.io/badge/Gin-1.12-008ECF?logo=go&logoColor=white)](https://gin-gonic.com/)
 [![GORM](https://img.shields.io/badge/GORM-1.31-38BDF8)](https://gorm.io/)
@@ -18,7 +19,7 @@
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 
-[Overview](#-overview) · [Screenshots](#-screenshots) · [Key Features](#-key-features) · [Dual Rulesets](#-dual-gameplay-rules-snapshot) · [Level System](#-lv1lv10-level--abstract-title-system) · [Multi-Platform Builds](#-multi-platform-clients--packaging) · [Quick Start](#-quick-start) · [Deployment](#-production-deployment)
+[Overview](#-overview) · [v1.0.0 Highlights](#-v100-key-features) · [Screenshots](#-screenshots) · [Dual Rulesets](#-dual-gameplay-rules-snapshot) · [Level System](#-lv1lv10-level--abstract-title-system) · [Multi-Platform Builds](#-multi-platform-clients--packaging) · [Quick Start](#-quick-start) · [Deployment](#-production-deployment)
 
 </div>
 
@@ -65,24 +66,29 @@ Engineered with strict decoupling across its **dual ruleset engines, account & E
 
 ---
 
-## ✨ Key Features
+## ✨ v1.0.0 Key Features
 
 - **Dual Isolated Mahjong Engines (Classic Dongfeng & Hongzhong Wildcard)**
   - **Classic Dongfeng (136 tiles)**: Standard 136-tile wall (Characters/Bamboos/Dots + Winds + Dragons), **Pong & Kong only (no Chi)**, full Pong/Ming/An/Bu Kong, Self-Draw, Discard Win, Multi-Hu, Robbing Bu Kong (with automatic rollback & full compensation), Bonus Tile base score, First-Round Follow-Dealer, and big-hand multipliers.
   - **Hongzhong Wildcard (112 tiles · Self-Draw Only)**: Removes Winds, Green Dragon, and White Dragon, keeping 3 suits + 4 wildcard Red Dragons (`中`). Supports **4-Hongzhong instant win on your turn**, **secondary confirmation before discarding Hongzhong (never Pong/Kongable)**, **8-Bird draw (fresh 112-tile shuffle if wall < 8; hits on 1/5/9/Hongzhong)**, **1× with Hongzhong / 2× without Hongzhong**, and **`任意` (Any) Tenpai collapse**.
-  - **Visual Tile-Face Tenpai Hints & Acting-Phase Pass**: Selecting any tile in a 14-tile hand previews the exact resulting waits and remaining counts using **real Mahjong tile graphics**; players can also press **Pass (`过`)** during acting/self-draw win prompts.
-- **Dual Account & Guest Entry + LV.1–LV.10 Progression**
-  - **3-Action Welcome Screen**: `Login`, `Guest Entry`, and `Register`.
-  - **Custom Base64 Avatars & Live Preview Frame**: Registered players can upload local images (auto-cropped/compressed on client and validated ≤ 200KB Base64 in MySQL) or pick from 8 funny abstract preset avatars with live circular preview; registration enforces password confirmation; per-room unique avatar locks are removed so anyone can pick freely.
-  - **Self Profile Modal & Read-Only Public Player Cards**: Logged-in users can update nickname/avatar/password and inspect their **upgrade EXP progress bar** and **LV.1–LV.10 gallery** in the lobby. Clicking another player in the waiting room or at the table opens a **read-only public player card** displaying strictly their **avatar, nickname, level, and title**—zero private account or EXP details exposed.
-- **Pseudo-3D Adaptive Table UI, Hot-Swappable Themes & Live Chat**
-  - **Pseudo-3D Multi-Orientation Table**: Sculpted walnut rim, crisp porcelain SVG tiles, upright standing side hands, central digital compass, discard beacon, flying discard animations, and call stamp bursts—fluidly adapting across **desktop widescreen, mobile portrait, and mobile landscape**.
-  - **Hot-Swappable Themes**: Switch live between 3 table themes (`Emerald Jade`, `Vermilion Lacquer`, `Celadon Salon`) and 3 tile-back finishes (`Jade Green`, `Amber Gold`, `Azure Glaze`), paired with the unified **Saigou Hongzhong** brand icon.
-  - **Real-Time Table Chat**: WebSocket chat (`player.chat` / `table.chat`) with 10 quick Mahjong banter phrases, custom messages, history drawer, unread dot, and seat speech bubbles.
-- **Fault-Tolerant Runtime, Mobile Reconnect & Cross-Platform Delivery**
-  - **Per-Room Serialized Lock & Versioned Timers**: 30s auto-discard / 10s auto-pass, 9 MySQL tables (rooms, runtime, sessions, results, logs, users, auth sessions), full crash/restart recovery, and 24-hour stale room sweeping.
-  - **iOS Background Resume & Expired Room Guard**: Resilient WebSocket backoff reconnect + `visibilitychange`/`pageshow`/`online` foreground recovery; automatically probes expired/closed rooms to stop futile retries and display a **Room Expired (`房间已超时`)** prompt with a **Back Home** button.
-  - **Full Cross-Platform Packaging**: **Web SPA**, **iOS standalone PWA**, plus **Tauri 2.0** builds for **macOS (`.app`/`.dmg`)**, **Windows (`.exe`/`.msi`)**, and **Android (signed `.apk`)** with GitHub Actions one-click cloud builds.
+  - **Unobtrusive Tenpai Bulb & Live Discard Preview**: Lights up the Tenpai indicator with wait count without auto-popping overlays; selecting any tile in a 14-tile hand previews resulting waits using **real Mahjong tile graphics**, with acting-phase **Pass (`过`)** support.
+- **Dual Account & Guest Auth, Full Room Lifecycle & LV.1–LV.10 Progression**
+  - **Zero-Scroll Modal Auth & Logout**: Modal `Login / Guest Entry / Register` flows with zero portrait scroll, plus full logout support.
+  - **Owner Transfer, Early Match Finish & All-Player Continue Vote**: Room owners can **transfer ownership**, **finish a match early** after any round to view final rankings, and propose **+4 / +8 / +16 extra rounds** that resume immediately with cumulative scores once all seated players agree.
+  - **Custom Base64 Avatars & Read-Only Public Player Cards**: Upload cropped local images (≤ 200KB Base64) or pick from 8 funny abstract avatars with live circular preview; inspect other players via read-only cards exposing strictly avatar, nickname, level, and title.
+- **Zero-Overlap 3D Table, Tiered Call/Win VFX & Sculpted Action Seals**
+  - **Compass-Hugging Zero-Overlap Discard Rivers**: Adaptive 3×3 CSS grid (`12×2` top/bottom + `6×4` landscape sides / `3×8` portrait & desktop sides) growing outward from the center compass with enlarged, crisp discard tiles and zero overlap across every viewport.
+  - **LV.1–LV.10 Tiered Call & Win VFX**: 5 visual tiers (T0–T4 including LV.9 Aurora & LV.10 Imperial Gold beams, crisp Pong/Kong seals, full title banners on Discard Win / Self-Draw, tap-to-skip settlement delay, `Fancy / Simple / Off` quality toggle, and interactive **Preview VFX** in the Level Gallery) paired with sculpted jade/gold/crimson action buttons.
+  - **Hot-Swappable Themes**: Switch live between 3 table themes (`Emerald Jade`, `Vermilion Lacquer`, `Celadon Salon`) and 3 tile-back finishes (`Jade Green`, `Amber Gold`, `Azure Glaze`).
+- **Full Table Audio Engine: 3 Dialects, Guochao BGM & Voice Banter**
+  - **Web Audio Physical Table SFX**: Tile selection clicks, draw slides, mahogany discard slaps, Pong/Kong clacks, win fanfares, Tenpai chimes, and urgent countdown ticks.
+  - **3-Dialect Tile & Call Voice Packs**: Complete 39-clip packs for **Mandarin**, **Cantonese**, and **Teochew (Shantou accent with commanding deep-tail callouts)**, with iOS Safari/PWA gesture unlock.
+  - **3 Seamless Guochao BGM Tracks + Auto-Ducking**: **Saigou Feast (default)**, **Hongzhong War Drum**, and **Night Market Mahjong**—automatically ducking when voices speak, pausing when backgrounded, with **independent SFX & BGM toggles and volume sliders**.
+  - **10 Voiced Quick-Chat Phrases**: Expressive Mandarin & fast-paced Cantonese voice banter with animated speaker bubbles and history replay buttons.
+- **Fault-Tolerant Runtime, Mobile Reconnect & Dual-Source Auto-Updates**
+  - **Per-Room Serialized Lock & Versioned Timers**: 30s auto-discard / 10s auto-pass, 9 MySQL tables, full crash recovery, and 24-hour stale room sweeping.
+  - **iOS Background Resume & Expired Room Guard**: Resilient WebSocket backoff reconnect + foreground recovery + automatic expired-room detection.
+  - **Cross-Platform Packaging & Auto-Updater (`v1.0.0`)**: **Web SPA**, **iOS standalone PWA**, plus **Tauri 2.0** builds for **macOS (`.dmg`)**, **Windows (`.exe`/`.msi`)**, and **Android (signed `.apk`)**, with private-server-first `/downloads/latest.json` + GitHub Releases fallback auto-updating for desktop apps.
 
 ---
 
@@ -130,17 +136,17 @@ cp web/.env.desktop.example web/.env.desktop
 
 | Platform | Output | Build / Install |
 | --- | --- | --- |
-| **macOS** | `Maja.app` / `Maja_0.1.0_aarch64.dmg` | `npm --prefix web run desktop:build` (dev window: `npm --prefix web run desktop:dev`) |
-| **Windows** | `Maja_0.1.0_x64-setup.exe` (Simplified Chinese NSIS) / `.msi` | `npm --prefix web run desktop:build:win` on Windows, or GitHub Actions |
-| **Android** | Signed `Maja-0.1.0-android-arm64.apk` | `npm --prefix web run android:init` + `android:build`, or GitHub Actions |
+| **macOS** | `Maja.app` / `Maja_1.0.0_aarch64.dmg` | `npm --prefix web run desktop:build` (dev window: `npm --prefix web run desktop:dev`) |
+| **Windows** | `Maja_1.0.0_x64-setup.exe` (Simplified Chinese NSIS) / `.msi` | `npm --prefix web run desktop:build:win` on Windows, or GitHub Actions |
+| **Android** | Signed `Maja-1.0.0-android-arm64.apk` | `npm --prefix web run android:init` + `android:build`, or GitHub Actions |
 | **iOS** | Standalone PWA | Deploy web build → open in Safari → **Share → Add to Home Screen** |
 
-### GitHub Actions Cloud Build & Dual-Source Distribution
+### GitHub Actions Cloud Build & Dual-Source Auto-Updates (`v1.0.0`)
 The web Welcome & Lobby pages include a **Download Client** modal (automatically hidden inside native Tauri apps and standalone PWA) offering both **Nginx `/downloads/` direct download** and **GitHub Releases** mirror links:
 
-1. Add repository secret **`DESKTOP_API_BASE_URL`** under **Settings → Secrets and variables → Actions**.
-2. Open **Actions → App Build (Windows, macOS & Android) → Run workflow** (`all`, `android`, `windows`, or `macos`); check `publish_release` or push a `v*` tag to auto-publish standardized assets (`Maja-Android-arm64.apk`, `Maja-Windows-x64.exe`, `Maja-macOS-arm64.dmg`) to [GitHub Releases](https://github.com/chaochaoxia/maja/releases/latest).
-3. For fast direct hosting on your own server, upload those same 3 files into `/var/www/maja/downloads/` using the `location /downloads/` block in [deploy/nginx/maja.conf](./deploy/nginx/maja.conf).
+1. Add repository secrets **`DESKTOP_API_BASE_URL`**, optional **`DESKTOP_DOWNLOAD_BASE_URL`**, and **`TAURI_SIGNING_PRIVATE_KEY`** under **Settings → Secrets and variables → Actions**.
+2. Open **Actions → App Build (Windows, macOS & Android) → Run workflow** (`all`, `android`, `windows`, or `macos`); check `publish_release` (defaults to `v1.0.0`) or push a `v1.0.0` tag to auto-publish standardized assets and signed `latest.json` to [GitHub Releases (v1.0.0)](https://github.com/chaochaoxia/maja/releases/tag/v1.0.0).
+3. For fast direct hosting and private-server-first desktop auto-updates, run `./deploy/sync-downloads.sh v1.0.0 http://your-server /var/www/maja/downloads` alongside the `location /downloads/` block in [deploy/nginx/maja.conf](./deploy/nginx/maja.conf).
 
 ---
 
@@ -197,13 +203,15 @@ sudo nginx -t && sudo nginx -s reload
 - [x] Pseudo-3D adaptive table UI (desktop, mobile portrait & landscape) + hot-swappable themes
 - [x] **Dual Rulesets**: Classic Dongfeng (136 tiles) + Hongzhong Wildcard (112 tiles, self-draw only, 8 birds)
 - [x] **Account / Guest Auth**, Base64 avatar upload preview, profile/password management & read-only public player cards
-- [x] **LV.1–LV.10 Abstract Hilarious Title & Escalating Visual Tier System**
-- [x] Real-time table chat, visual tile-face Tenpai hints & acting-phase Pass
+- [x] **LV.1–LV.10 Abstract Hilarious Title, Tiered Call/Win VFX & Sculpted Action Seals**
+- [x] **Logout, Owner Transfer, Early Match Finish & All-Player Continue Vote (`+4/+8/+16` rounds)**
+- [x] **Compass-Hugging Zero-Overlap Discard Rivers** (`12×2` + `6×4` landscape / `3×8` portrait & desktop)
+- [x] **Full Table Audio System**: Web Audio SFX, 3-dialect voice packs (Mandarin / Cantonese / Teochew), 3 seamless Guochao BGM tracks with auto-ducking & independent controls, and 10 voiced quick-chat banter phrases
 - [x] MySQL persistence (9 tables), restart recovery, action logs & 24h stale room cleanup
-- [x] **Cross-Platform Packaging**: macOS (`.dmg`), Windows (`.exe`/`.msi`), Android (signed `.apk`), iOS (standalone PWA + background auto-reconnect & expired-room prompt)
+- [x] **Cross-Platform Packaging & Dual-Source Auto-Updater (`v1.0.0`)**: macOS (`.dmg`), Windows (`.exe`/`.msi`), Android (signed `.apk`), iOS (standalone PWA + background auto-reconnect & expired-room prompt)
 - [x] Docker + Nginx production deployment & GitHub Actions cloud builds
 - [ ] Interactive match replay viewer powered by `/api/rooms/:roomCode/rounds/:roundIndex/log`
-- [ ] Table sound effects & Pong / Kong / Hu voice callouts
+- [ ] Hold-to-record free voice chat (requires HTTPS or native microphone permissions)
 - [ ] Native iOS `.ipa` / TestFlight distribution
 
 ---
