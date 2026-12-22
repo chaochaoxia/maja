@@ -288,7 +288,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release & Updater Manifest
     needs: [build-windows, build-macos, build-android]
-    if: always() && (github.event_name == 'push' || github.event.inputs.publish_release == true) && !contains(needs.*.result, 'failure')
+    if: always() && (github.event_name == 'push' || inputs.publish_release == true || github.event.inputs.publish_release == 'true') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -307,7 +307,7 @@ jobs:
           if [ "${{ github.event_name }}" = "push" ]; then
             echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "value=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "value=${{ inputs.release_tag || github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Generate Tauri updater latest.json
