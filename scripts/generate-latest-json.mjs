@@ -12,15 +12,18 @@ function parseArg(flag, fallback = '') {
 const dir = path.resolve(parseArg('--dir', 'release-assets'))
 const tag = parseArg('--tag', '').trim()
 const repo = parseArg('--repo', 'chaochaoxia/maja').trim()
+const customBaseUrl = parseArg('--base-url', '').trim().replace(/\/+$/, '')
 const notes = parseArg('--notes', '').trim()
 
 if (!tag) {
-  console.error('Usage: node scripts/generate-latest-json.mjs --dir <dir> --tag <vX.Y.Z> [--repo owner/name]')
+  console.error(
+    'Usage: node scripts/generate-latest-json.mjs --dir <dir> --tag <vX.Y.Z> [--repo owner/name] [--base-url https://host/downloads]',
+  )
   process.exit(1)
 }
 
 const version = tag.replace(/^v/i, '')
-const baseDownloadUrl = `https://github.com/${repo}/releases/download/${tag}`
+const baseDownloadUrl = customBaseUrl || `https://github.com/${repo}/releases/download/${tag}`
 
 const platformSpecs = [
   {

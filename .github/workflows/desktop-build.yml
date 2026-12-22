@@ -70,6 +70,7 @@ jobs:
       - name: Build Windows Tauri installers & signed updater artifacts
         env:
           VITE_API_BASE_URL: ${{ secrets.DESKTOP_API_BASE_URL }}
+          DESKTOP_DOWNLOAD_BASE_URL: ${{ secrets.DESKTOP_DOWNLOAD_BASE_URL }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm --prefix web run desktop:build
@@ -132,6 +133,7 @@ jobs:
       - name: Build macOS Tauri dmg & signed updater artifacts
         env:
           VITE_API_BASE_URL: ${{ secrets.DESKTOP_API_BASE_URL }}
+          DESKTOP_DOWNLOAD_BASE_URL: ${{ secrets.DESKTOP_DOWNLOAD_BASE_URL }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm --prefix web run desktop:build
