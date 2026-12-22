@@ -201,6 +201,31 @@ export type TableChatEvent = {
   data: TableChatMessage
 }
 
+export type TableEffectKind = 'peng' | 'gang' | 'dianpao' | 'zimo'
+
+export type TableEffect = {
+  id: string
+  roomCode: string
+  kind: TableEffectKind
+  subLabel?: string
+  actorSeat: number
+  actorSeats?: number[]
+  actorName: string
+  actorAvatar?: string
+  actorLevel: number
+  actorTitle?: string
+  sourceSeat?: number
+  sourceName?: string
+  tile?: string
+  patternLabel?: string
+  multiplier?: number
+}
+
+export type TableEffectEvent = {
+  type: 'table.effect'
+  data: TableEffect
+}
+
 export type TableEvent =
   | RoomSnapshotEvent
   | TableSnapshotEvent
@@ -209,6 +234,7 @@ export type TableEvent =
   | ActionRejectedEvent
   | RoomDismissedEvent
   | TableChatEvent
+  | TableEffectEvent
 
 export type TableStatePayload = {
   roomCode: string

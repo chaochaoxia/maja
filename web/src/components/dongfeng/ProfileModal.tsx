@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Award, Check, KeyRound, LogOut, Save, User, X } from 'lucide-react'
+import { Award, Check, KeyRound, LogOut, RotateCcw, Save, Sparkles, User, X } from 'lucide-react'
 import * as api from '../../lib/api'
-import type { UserProfile } from '../../types/protocol'
+import type { TableEffect, TableEffectKind, UserProfile } from '../../types/protocol'
 import { AvatarPicker } from './AvatarPicker'
 import { avatarImageSrc } from './avatars'
+import { CallEffectOverlay } from './CallEffectOverlay'
 import { LevelBadge } from './LevelBadge'
 import { LEVEL_TIERS, levelClassName } from './levels'
+
+const PREVIEW_KINDS: Array<{ id: TableEffectKind; label: string; subLabel?: string; tile: string; pattern?: string; mult?: number }> = [
+  { id: 'peng', label: '碰', subLabel: '碰', tile: '5万' },
+  { id: 'gang', label: '杠', subLabel: '暗杠', tile: '中' },
+  { id: 'dianpao', label: '点炮', subLabel: '点炮胡', tile: '8筒', pattern: '碰碰胡', mult: 2 },
+  { id: 'zimo', label: '自摸', subLabel: '无红中自摸', tile: '中', pattern: '清一色', mult: 2 },
+]
 
 type Props = {
   open: boolean
@@ -27,6 +35,9 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
   const [savedTip, setSavedTip] = useState('')
   const [saving, setSaving] = useState(false)
   const [confirmingLogout, setConfirmingLogout] = useState(false)
+  const [previewLevel, setPreviewLevel] = useState<number | null>(null)
+  const [previewKind, setPreviewKind] = useState<TableEffectKind>('zimo')
+  const [previewNonce, setPreviewNonce] = useState(0)
 
   useEffect(() => {
     if (open) {
@@ -39,6 +50,7 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
       setError('')
       setSavedTip('')
       setConfirmingLogout(false)
+      setPreviewLevel(null)
     }
   }, [initialTab, open, user.avatar, user.nickname])
 
@@ -328,6 +340,67 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
         {tab === 'levels' ? (
           <div className="df-levels-body">
             <p className="df-levels-rule-tip">经验规则：登录用户每完成 1 小局 +1 EXP，胡牌额外 +1 EXP（胡牌局共 +2 EXP）</p>
+            {previewLevel !== null ? (() => {
+              const tierMeta = LEVEL_TIERS.find((item) => item.level === previewLevel) ?? LEVEL_TIERS[0]
+              const kindMeta = PREVIEW_KINDS.find((item) => item.id === previewKind) ?? PREVIEW_KINDS[3]
+              const previewEffect: TableEffect = {
+                id: `preview-lv${tierMeta.level}-${previewKind}-${previewNonce}`,
+                roomCode: 'preview',
+                kind: previewKind,
+                subLabel: kindMeta.subLabel,
+                actorSeat: 0,
+                actorName: nickname.trim() || user.nickname,
+                actorAvatar: avatar || user.avatar,
+                actorLevel: tierMeta.level,
+                actorTitle: tierMeta.title,
+                sourceSeat: previewKind === 'dianpao' || previewKind === 'peng' ? 2 : undefined,
+                sourceName: previewKind === 'dianpao' ? '对家' : undefined,
+                tile: kindMeta.tile,
+                patternLabel: kindMeta.pattern,
+                multiplier: kindMeta.mult,
+              }
+              return (
+                <div className="df-vfx-preview-wrap" aria-label="特效预览面板">
+                  <div className="df-vfx-preview-controls">
+                    <div className="df-vfx-preview-kinds" role="group" aria-label="切换预览动作">
+                      {PREVIEW_KINDS.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={previewKind === item.id ? 'df-vfx-preview-kind-btn is-active' : 'df-vfx-preview-kind-btn'}
+                          onClick={() => {
+                            setPreviewKind(item.id)
+                            setPreviewNonce((n) => n + 1)
+                          }}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="df-vfx-preview-kinds">
+                      <button
+                        type="button"
+                        className="df-level-preview-btn"
+                        onClick={() => setPreviewNonce((n) => n + 1)}
+                      >
+                        <RotateCcw size={11} aria-hidden="true" />
+                        重播
+                      </button>
+                      <button
+                        type="button"
+                        className="df-level-preview-btn"
+                        onClick={() => setPreviewLevel(null)}
+                      >
+                        收起
+                      </button>
+                    </div>
+                  </div>
+                  <div className="df-vfx-preview-stage">
+                    <CallEffectOverlay effect={previewEffect} selfSeat={0} quality="fancy" />
+                  </div>
+                </div>
+              )
+            })() : null}
             <ol className="df-levels-list">
               {LEVEL_TIERS.map((tier) => {
                 const unlocked = user.level >= tier.level
@@ -349,7 +422,21 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
                       <strong>{tier.styleName}</strong>
                       <small>{tier.perk}</small>
                     </div>
-                    <span className="df-level-row-exp">{current ? '当前等级' : `${tier.minExp} EXP`}</span>
+                    <div className="df-level-row-right">
+                      <span className="df-level-row-exp">{current ? '当前等级' : `${tier.minExp} EXP`}</span>
+                      <button
+                        type="button"
+                        className="df-level-preview-btn"
+                        aria-label={`预览 LV.${tier.level} 特效`}
+                        onClick={() => {
+                          setPreviewLevel(tier.level)
+                          setPreviewNonce((n) => n + 1)
+                        }}
+                      >
+                        <Sparkles size={11} aria-hidden="true" />
+                        预览特效
+                      </button>
+                    </div>
                   </li>
                 )
               })}

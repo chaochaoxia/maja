@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, Check, Palette, RefreshCw, X } from 'lucide-react'
-import { TABLE_THEMES, TILE_BACKS, useTheme } from '../../app/theme-context'
+import { TABLE_THEMES, TILE_BACKS, VFX_QUALITY_OPTIONS, useTheme } from '../../app/theme-context'
 import { isTauriDesktop, triggerDesktopUpdateCheck } from './DesktopUpdater'
 
 type Props = {
@@ -9,7 +9,7 @@ type Props = {
 }
 
 export function SettingsModal({ open, onClose }: Props) {
-  const { tableTheme, tileBack, setTableTheme, setTileBack } = useTheme()
+  const { tableTheme, tileBack, vfxQuality, setTableTheme, setTileBack, setVfxQuality } = useTheme()
   const [tab, setTab] = useState<'theme' | 'rules'>('theme')
   const desktopApp = isTauriDesktop()
 
@@ -75,6 +75,27 @@ export function SettingsModal({ open, onClose }: Props) {
                     >
                       <span className="df-back-dot" style={{ background: item.swatch }} />
                       <span>{item.name}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="df-settings-group">
+              <h3>牌桌特效</h3>
+              <div className="df-vfx-quality-grid" role="group" aria-label="牌桌特效强度">
+                {VFX_QUALITY_OPTIONS.map((item) => {
+                  const active = vfxQuality === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={active ? 'df-vfx-quality-chip is-active' : 'df-vfx-quality-chip'}
+                      aria-pressed={active}
+                      onClick={() => setVfxQuality(item.id)}
+                    >
+                      <strong>{item.name}</strong>
+                      <small>{item.desc}</small>
                     </button>
                   )
                 })}

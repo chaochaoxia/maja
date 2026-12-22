@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Check, Crown, Play, RotateCcw, Trash2, X } from 'lucide-react'
 import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
+import { useTheme } from '../app/theme-context'
+import { resolveEffectTiming } from '../components/dongfeng/CallEffectOverlay'
 import { DongfengTable, type LiveAction, type TileFlyer } from '../components/dongfeng/DongfengTable'
 import { type ChatBubbleMap } from '../components/dongfeng/TableCloth'
 import { toDongfengTable } from '../components/dongfeng/fromTableState'
@@ -22,6 +24,7 @@ import type {
   Seat,
   TableAction,
   TableChatMessage,
+  TableEffect,
   TableEvent,
   TableState,
   TableStatePayload,
@@ -258,11 +261,18 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const clickedTileRef = useRef<HTMLElement | null>(null)
   const motionTimerRef = useRef<number | null>(null)
   const bubbleTimersRef = useRef<Partial<Record<SeatDirection, number>>>({})
+  const { vfxQuality } = useTheme()
+  const vfxQualityRef = useRef(vfxQuality)
+  vfxQualityRef.current = vfxQuality
   const selfSeatRef = useRef(state?.selfPlayer.seatIndex ?? 0)
   const roomRef = useRef<Room | null>(null)
   const hasMatchSummaryRef = useRef(Boolean(state?.matchSummary))
+  const effectTimerRef = useRef<number | null>(null)
+  const settleDelayTimerRef = useRef<number | null>(null)
   const mountedRef = useRef(true)
   const [tableState, setTableState] = useState<TableState | null>(state ?? null)
+  const [activeEffect, setActiveEffect] = useState<TableEffect | null>(null)
+  const [holdingSettlement, setHoldingSettlement] = useState(false)
   const [roomSeats, setRoomSeats] = useState<Seat[]>([])
   const [continueVote, setContinueVote] = useState<ContinueVote | null>(null)
   const [selectedContinueRounds, setSelectedContinueRounds] = useState<4 | 8 | 16>(8)
@@ -289,6 +299,12 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       mountedRef.current = false
       if (motionTimerRef.current !== null) {
         window.clearTimeout(motionTimerRef.current)
+      }
+      if (effectTimerRef.current !== null) {
+        window.clearTimeout(effectTimerRef.current)
+      }
+      if (settleDelayTimerRef.current !== null) {
+        window.clearTimeout(settleDelayTimerRef.current)
       }
       for (const timer of Object.values(bubbleTimersRef.current)) {
         if (timer !== undefined) {
@@ -394,6 +410,39 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           setContinueVote(payload.data.status === 'approved' ? null : payload.data)
           return
         }
+        if (payload.type === 'table.effect') {
+          const effect = payload.data
+          const { durationMs, settleDelayMs } = resolveEffectTiming(effect.actorLevel, effect.kind, vfxQualityRef.current)
+          if (effectTimerRef.current !== null) {
+            window.clearTimeout(effectTimerRef.current)
+            effectTimerRef.current = null
+          }
+          if (settleDelayTimerRef.current !== null) {
+            window.clearTimeout(settleDelayTimerRef.current)
+            settleDelayTimerRef.current = null
+          }
+          if (durationMs > 0) {
+            setActiveEffect(effect)
+            effectTimerRef.current = window.setTimeout(() => {
+              if (!mountedRef.current) {
+                return
+              }
+              setActiveEffect((current) => (current?.id === effect.id ? null : current))
+              effectTimerRef.current = null
+            }, durationMs)
+            if (settleDelayMs > 0) {
+              setHoldingSettlement(true)
+              settleDelayTimerRef.current = window.setTimeout(() => {
+                if (!mountedRef.current) {
+                  return
+                }
+                setHoldingSettlement(false)
+                settleDelayTimerRef.current = null
+              }, settleDelayMs)
+            }
+          }
+          return
+        }
         if (payload.type === 'table.snapshot') {
           const phone = phoneRef.current
           if (phone) {
@@ -458,6 +507,13 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           setFinishConfirmOpen(false)
           setFinishingMatch(false)
           setContinueVote(null)
+          if (!payload.data.roundResult) {
+            setHoldingSettlement(false)
+            if (settleDelayTimerRef.current !== null) {
+              window.clearTimeout(settleDelayTimerRef.current)
+              settleDelayTimerRef.current = null
+            }
+          }
           hasMatchSummaryRef.current = false
           setTableState((current) => {
             const next = withNetworkStatus(payload.data, '网络正常', current ?? undefined)
@@ -472,6 +528,8 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           setStartingNextRound(false)
           setFinishConfirmOpen(false)
           setFinishingMatch(false)
+          setHoldingSettlement(false)
+          setActiveEffect(null)
           hasMatchSummaryRef.current = true
           setTableState((current) => {
             const base = current ?? buildSummaryFallbackTableState(roomRef.current, session?.playerId, roomCode)
@@ -908,12 +966,25 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       </Link>
     </nav>
   ) : null
+  const handleSkipEffect = () => {
+    if (effectTimerRef.current !== null) {
+      window.clearTimeout(effectTimerRef.current)
+      effectTimerRef.current = null
+    }
+    if (settleDelayTimerRef.current !== null) {
+      window.clearTimeout(settleDelayTimerRef.current)
+      settleDelayTimerRef.current = null
+    }
+    setActiveEffect(null)
+    setHoldingSettlement(false)
+  }
+
   const sheet = currentState.matchSummary ? (
     <div className="df-sheet">
       {exampleNav}
       <MatchSummaryPage summary={currentState.matchSummary} footer={summaryFooter} />
     </div>
-  ) : currentState.roundResult ? (
+  ) : currentState.roundResult && !holdingSettlement ? (
     <div className="df-sheet">
       {exampleNav}
       <RoundResultModal open result={currentState.roundResult} footer={nextRoundButton} />
@@ -1052,6 +1123,10 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         chatBubbles={chatBubbles}
         chatMessages={chatMessages}
         onSendChat={handleSendChat}
+        activeEffect={activeEffect}
+        selfSeat={currentState.selfPlayer.seatIndex}
+        effectSkippable={holdingSettlement && Boolean(currentState.roundResult)}
+        onSkipEffect={handleSkipEffect}
         extras={liveExtras}
         overlay={
           roomExpired || socketDisconnected ? (
