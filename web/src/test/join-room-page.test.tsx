@@ -60,6 +60,7 @@ describe('WelcomePage', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '游客进入' }))
+    expect(screen.getByRole('dialog', { name: '游客进入' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '游客阿强' } })
     fireEvent.click(screen.getByRole('button', { name: '进入大厅' }))
 
@@ -95,6 +96,7 @@ describe('WelcomePage', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '注册' }))
+    expect(screen.getByRole('dialog', { name: '注册账号' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '雀神小王' } })
     fireEvent.change(screen.getByLabelText('账号'), { target: { value: 'maja_vip' } })
     fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'pass1234' } })
@@ -148,6 +150,7 @@ describe('WelcomePage', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '玩家登录' }))
+    expect(screen.getByRole('dialog', { name: '玩家登录' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('账号'), { target: { value: 'old_player' } })
     fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'pass1234' } })
     fireEvent.click(screen.getByRole('button', { name: '立即登录' }))
@@ -156,6 +159,29 @@ describe('WelcomePage', () => {
       expect(mockedLoginAccount).toHaveBeenCalledWith({ username: 'old_player', password: 'pass1234' })
     })
     expect(mockedNavigate).toHaveBeenCalledWith('/lobby')
+  })
+
+  it('switches between auth modals and closes via close button or Escape', () => {
+    render(
+      <MemoryRouter>
+        <WelcomePage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '玩家登录' }))
+    expect(screen.getByRole('dialog', { name: '玩家登录' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '去注册' }))
+    expect(screen.getByRole('dialog', { name: '注册账号' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '去登录' }))
+    expect(screen.getByRole('dialog', { name: '玩家登录' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '先游客试玩' }))
+    expect(screen.getByRole('dialog', { name: '游客进入' })).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
 
