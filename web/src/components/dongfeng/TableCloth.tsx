@@ -198,11 +198,13 @@ export function TableCloth({
         <div className="df-board">
           <div className="df-table-rim" aria-hidden="true" />
           <div className="df-cloth">
-            <div className="df-above">
+            <div className={model.top.melds.length > 0 ? 'df-above has-melds' : 'df-above'}>
               <ConcealedHand count={model.top.concealed} label="对家手牌" className="df-opp-hand df-opp-hand-across" />
-              <div className="df-opp df-opp-top">
-                <MeldGroups groups={model.top.melds} />
-              </div>
+              {model.top.melds.length > 0 ? (
+                <div className="df-opp df-opp-top">
+                  <MeldGroups groups={model.top.melds} />
+                </div>
+              ) : null}
             </div>
 
             <ConcealedHand count={model.left.concealed} label="上家手牌" className="df-opp-hand df-opp-hand-side df-opp-hand-left" />

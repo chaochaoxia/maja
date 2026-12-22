@@ -46,7 +46,7 @@ export function PlayerAvatar({
   const label = badgeFirst ? (
     <span className="df-seat-label">
       <strong className="df-seat-name-row">
-        {name}
+        <span className="df-seat-name-text">{name}</span>
         {badge ? <em className="df-seat-chip">{badge}</em> : null}
         {level ? <LevelBadge level={level} title={title} size="xs" /> : null}
       </strong>
@@ -55,7 +55,7 @@ export function PlayerAvatar({
   ) : showName ? (
     <span className="df-seat-label">
       <strong className="df-seat-name-row">
-        {name}
+        <span className="df-seat-name-text">{name}</span>
         {level ? <LevelBadge level={level} title={title} size="xs" /> : null}
       </strong>
       {score ? <small className={isNegative ? 'is-down' : undefined}>{score}</small> : null}
@@ -63,7 +63,7 @@ export function PlayerAvatar({
   ) : (
     <span className="df-seat-label">
       <strong className="df-seat-name-row">
-        {name}
+        <span className="df-seat-name-text">{name}</span>
         {badge ? <em className="df-seat-chip">{badge}</em> : null}
         {level ? <LevelBadge level={level} title={title} size="xs" /> : null}
       </strong>

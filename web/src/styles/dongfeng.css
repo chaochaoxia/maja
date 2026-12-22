@@ -1963,18 +1963,30 @@ body:has(.df-stage) {
 
 .df-above {
   position: absolute;
-  left: 50%;
+  left: 10px;
+  right: 10px;
   top: 6px;
   z-index: 3;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 5px;
-  transform: translateX(-50%);
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.df-above.has-melds {
+  justify-content: flex-end;
+}
+
+.df-above.has-melds .df-opp-hand-across,
+.df-above.has-melds .df-opp-top {
+  margin-left: auto;
 }
 
 .df-opp-hand {
   display: flex;
+  flex-shrink: 0;
   gap: 1.5px;
 }
 
@@ -2142,6 +2154,8 @@ body:has(.df-stage) {
 
 .df-above .df-opp-top {
   position: static;
+  flex-shrink: 0;
+  align-items: center;
   gap: 5px;
 }
 
@@ -2378,9 +2392,6 @@ body:has(.df-stage) {
   color: #fffaf0;
   font-size: 12px;
   font-weight: 750;
-  max-width: 84px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -2388,6 +2399,14 @@ body:has(.df-stage) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.df-seat-name-text {
+  display: inline-block;
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .df-seat-chip {
@@ -3992,17 +4011,18 @@ body:has(.df-stage) {
   }
 
   .df-table-perspective {
-    inset: 84px 0 212px 0;
+    inset: 54px 55px 196px 55px;
   }
 
   .df-board {
-    --df-dw: clamp(14.5px, 4.35cqi, 19.5px);
-    width: min(calc(100cqi - 12px), 66cqh);
-    aspect-ratio: 1;
+    --df-dw: clamp(12.5px, 4.85cqi, 15.6px);
+    width: 100%;
+    height: min(100%, 420px);
+    aspect-ratio: auto;
   }
 
   .df-table-rim {
-    inset: -8px;
+    inset: -6px;
     border-radius: 14px;
     box-shadow:
       inset 0 1px 0 rgba(255, 232, 184, 0.22),
@@ -4010,16 +4030,37 @@ body:has(.df-stage) {
       0 18px 34px rgba(0, 0, 0, 0.62);
   }
 
+  .df-opp-hand-left {
+    left: 4px;
+  }
+
+  .df-opp-hand-right {
+    right: 4px;
+  }
+
+  .df-opp-left {
+    left: calc(var(--df-dw) * 0.68 + 8px);
+  }
+
+  .df-opp-right {
+    right: calc(var(--df-dw) * 0.68 + 8px);
+  }
+
   .df-river-frame {
-    top: 10.5%;
+    top: 9%;
     bottom: 3.5%;
-    left: 7%;
-    right: 7%;
+    left: 11%;
+    right: 11%;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
-    column-gap: 9px;
+    column-gap: 6px;
     row-gap: 8px;
-    padding: 5px;
+    padding: 4px;
+  }
+
+  .df-compass-console {
+    width: calc(var(--df-dw) * 3.25);
+    height: calc(var(--df-dw) * 3.25);
   }
 
   .df-seat-top {
@@ -4027,21 +4068,71 @@ body:has(.df-stage) {
   }
 
   .df-corner-nw {
-    left: 8px;
-    top: 48px;
-    transform: none;
+    left: 3px;
+    top: 40%;
+    transform: translateY(-50%);
   }
 
   .df-corner-se {
-    right: 8px;
-    top: 48px;
+    right: 3px;
+    top: 40%;
     bottom: auto;
-    transform: none;
+    transform: translateY(-50%);
   }
 
   .df-player-pill {
     gap: 6px;
     padding: 3px 8px 3px 4px;
+  }
+
+  .df-corner-nw .df-player-pill,
+  .df-corner-se .df-player-pill {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    padding: 5px 2px 5px;
+    gap: 3px;
+    border-radius: 14px;
+  }
+
+  .df-corner-nw .df-seat-label,
+  .df-corner-se .df-seat-label {
+    justify-items: center;
+    text-align: center;
+    gap: 2px;
+    width: 100%;
+  }
+
+  .df-corner-nw .df-seat-name-row,
+  .df-corner-se .df-seat-name-row {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+  }
+
+  .df-corner-nw .df-seat-name-text,
+  .df-corner-se .df-seat-name-text {
+    max-width: 40px;
+    font-size: 10px;
+  }
+
+  .df-corner-nw .df-seat-chip,
+  .df-corner-se .df-seat-chip {
+    display: none;
+  }
+
+  .df-corner-nw .df-lv-badge,
+  .df-corner-se .df-lv-badge {
+    padding: 0 4px;
+    font-size: 8.5px;
+    line-height: 1.35;
+  }
+
+  .df-corner-nw .df-seat-label small,
+  .df-corner-se .df-seat-label small {
+    font-size: 9.5px;
   }
 
   .df-avatar {
@@ -4060,6 +4151,9 @@ body:has(.df-stage) {
 
   .df-seat-label strong {
     font-size: 11px;
+  }
+
+  .df-seat-name-text {
     max-width: 64px;
   }
 
@@ -4209,27 +4303,27 @@ body:has(.df-stage) {
   }
 
   .df-chat-bubble-left {
-    left: 0;
-    top: calc(100% + 8px);
-    transform: none;
+    left: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
   }
 
   .df-chat-bubble-left::after {
-    left: 16px;
-    top: -6px;
-    transform: rotate(-135deg);
+    left: -6px;
+    top: 50%;
+    transform: translateY(-50%) rotate(135deg);
   }
 
   .df-chat-bubble-right {
-    right: 0;
-    top: calc(100% + 8px);
-    transform: none;
+    right: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
   }
 
   .df-chat-bubble-right::after {
-    right: 16px;
-    top: -6px;
-    transform: rotate(-135deg);
+    right: -6px;
+    top: 50%;
+    transform: translateY(-50%) rotate(-45deg);
   }
 
   .df-self-name {
@@ -4648,7 +4742,7 @@ body:has(.df-stage) {
 
   /* Wide 16:9 Pseudo-3D Table Centerpiece */
   .df-table-perspective {
-    inset: 42px max(124px, calc(env(safe-area-inset-right) + 114px)) 64px max(124px, calc(env(safe-area-inset-left) + 114px));
+    inset: 42px max(132px, calc(env(safe-area-inset-right) + 122px)) 64px max(132px, calc(env(safe-area-inset-left) + 122px));
   }
 
   .df-board {
@@ -4670,8 +4764,10 @@ body:has(.df-stage) {
   }
 
   .df-above {
-    top: 3px;
-    gap: 3px;
+    top: 4px;
+    left: 10px;
+    right: 10px;
+    gap: 6px;
   }
 
   .df-opp-hand.df-opp-hand-across i {
@@ -4780,9 +4876,9 @@ body:has(.df-stage) {
   }
 
   .df-player-pill {
-    max-width: 112px;
-    gap: 5px;
-    padding: 3px 7px 3px 4px;
+    max-width: 118px;
+    gap: 4px;
+    padding: 3px 6px 3px 3px;
   }
 
   .df-avatar {
@@ -4808,7 +4904,10 @@ body:has(.df-stage) {
 
   .df-seat-label strong {
     font-size: 11px;
-    max-width: 62px;
+  }
+
+  .df-seat-name-text {
+    max-width: 56px;
   }
 
   .df-seat-label small {
