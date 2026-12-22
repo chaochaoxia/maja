@@ -106,40 +106,57 @@ func (h *Handler) Handle(c *gin.Context) {
 		_ = conn.Close()
 		return
 	}
-	if snapshotState, ok := h.hub.LatestTableState(room.RoomCode); ok {
-		snapshot, ok := BuildTableSnapshotWithScores(room, snapshotState.Round, playerID, snapshotState.Scores, snapshotState.Timeout)
-		if ok {
-			if err := client.Send(Event{Type: EventTableSnapshot, Data: snapshot}); err != nil {
-				_ = conn.Close()
-				return
-			}
-		}
-	} else if room.Status == domain.RoomStatusPlaying {
-		round, err := h.rooms.GetCurrentRound(room.RoomCode)
-		if err == nil {
-			timeout := h.rooms.GetRoundTimeout(room.RoomCode)
-			if snapshot, ok := BuildTableSnapshot(room, round, playerID, timeout); ok {
+	if room.Status == domain.RoomStatusPlaying {
+		if snapshotState, ok := h.hub.LatestTableState(room.RoomCode); ok {
+			snapshot, ok := BuildTableSnapshotWithScores(room, snapshotState.Round, playerID, snapshotState.Scores, snapshotState.Timeout)
+			if ok {
 				if err := client.Send(Event{Type: EventTableSnapshot, Data: snapshot}); err != nil {
 					_ = conn.Close()
 					return
 				}
 			}
+		} else {
+			round, err := h.rooms.GetCurrentRound(room.RoomCode)
+			if err == nil {
+				timeout := h.rooms.GetRoundTimeout(room.RoomCode)
+				if snapshot, ok := BuildTableSnapshot(room, round, playerID, timeout); ok {
+					if err := client.Send(Event{Type: EventTableSnapshot, Data: snapshot}); err != nil {
+						_ = conn.Close()
+						return
+					}
+				}
+			}
 		}
 	}
-	if summary, ok := h.hub.LatestMatchSummary(room.RoomCode); ok {
-		if err := client.Send(summary); err != nil {
-			_ = conn.Close()
-			return
-		}
-	} else if room.Status == domain.RoomStatusFinished {
-		summary, err := h.rooms.GetMatchSummary(room.RoomCode)
-		if err == nil {
-			if err := client.Send(Event{Type: EventMatchSummary, Data: MatchSummarySnapshot{
-				RoomCode: room.RoomCode,
-				Summary:  summary,
-			}}); err != nil {
+	if room.Status == domain.RoomStatusFinished {
+		if summary, ok := h.hub.LatestMatchSummary(room.RoomCode); ok {
+			if err := client.Send(summary); err != nil {
 				_ = conn.Close()
 				return
+			}
+		} else {
+			summary, err := h.rooms.GetMatchSummary(room.RoomCode)
+			if err == nil {
+				if err := client.Send(Event{Type: EventMatchSummary, Data: MatchSummarySnapshot{
+					RoomCode: room.RoomCode,
+					Summary:  summary,
+				}}); err != nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		if voteEvent, ok := h.hub.LatestContinueVote(room.RoomCode); ok {
+			if err := client.Send(voteEvent); err != nil {
+				_ = conn.Close()
+				return
+			}
+		} else if h.roomService != nil {
+			if vote := h.roomService.GetContinueVote(room.RoomCode); vote != nil {
+				if err := client.Send(Event{Type: EventContinueVote, Data: vote}); err != nil {
+					_ = conn.Close()
+					return
+				}
 			}
 		}
 	}

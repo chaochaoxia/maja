@@ -42,6 +42,12 @@ type RoundResult struct {
 type MatchSummary struct {
 	// Rankings 表示整场对局最终的玩家排名列表。
 	Rankings []PlayerRanking `json:"rankings"`
+	// EndedEarly 表示本场是否由房主在小局结算后提前解散结束。
+	EndedEarly bool `json:"endedEarly,omitempty"`
+	// CompletedRounds 表示本场实际已完成的小局数量。
+	CompletedRounds int `json:"completedRounds,omitempty"`
+	// TotalRounds 表示本场原定的总局数。
+	TotalRounds int `json:"totalRounds,omitempty"`
 }
 
 // PlayerRanking 表示整场排名中的单个玩家条目。

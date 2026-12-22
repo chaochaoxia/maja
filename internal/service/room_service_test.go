@@ -2062,3 +2062,7 @@ func (r *recordingRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *dom
 func (r *recordingRoomBroadcaster) PublishRoomDismissed(_ string) {
 	r.eventTypes = append(r.eventTypes, "room.dismissed")
 }
+
+func (r *recordingRoomBroadcaster) PublishContinueVote(_ string, _ *domain.ContinueVote) {
+	r.eventTypes = append(r.eventTypes, "room.continue_vote")
+}

@@ -106,3 +106,37 @@ type Room struct {
 	// Seats 表示房间内四个固定座位的占用情况。
 	Seats [4]Seat `json:"seats"`
 }
+
+// ContinueVoteStatus 表示整场结束后续局投票的状态。
+type ContinueVoteStatus string
+
+const (
+	ContinueVotePending  ContinueVoteStatus = "pending"
+	ContinueVoteApproved ContinueVoteStatus = "approved"
+	ContinueVoteRejected ContinueVoteStatus = "rejected"
+	ContinueVoteExpired  ContinueVoteStatus = "expired"
+)
+
+// ContinueVote 表示整场结束后房主发起的续局全员确认状态。
+type ContinueVote struct {
+	// VoteID 表示本次续局提案的唯一标识。
+	VoteID string `json:"voteId"`
+	// RoomCode 表示所属房间编码。
+	RoomCode string `json:"roomCode"`
+	// ProposerSeat 表示发起续局的房主座位索引。
+	ProposerSeat int `json:"proposerSeat"`
+	// ProposerName 表示发起续局的房主昵称。
+	ProposerName string `json:"proposerName"`
+	// AddedRounds 表示本次拟续打的小局数（4 / 8 / 16）。
+	AddedRounds int `json:"addedRounds"`
+	// Status 表示当前投票状态（pending / approved / rejected / expired）。
+	Status ContinueVoteStatus `json:"status"`
+	// RequiredSeats 表示需要确认续局的全部已入座玩家座位索引。
+	RequiredSeats []int `json:"requiredSeats"`
+	// Decisions 表示各座位已提交的表态（"agree" 或 "reject"）。
+	Decisions map[int]string `json:"decisions"`
+	// RejectedByName 表示拒绝或离场导致续局取消的玩家昵称。
+	RejectedByName string `json:"rejectedByName,omitempty"`
+	// ExpiresAt 表示本次投票自动失效的截止时间（RFC3339）。
+	ExpiresAt string `json:"expiresAt,omitempty"`
+}

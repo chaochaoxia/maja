@@ -24,6 +24,7 @@ type roomBroadcaster interface {
 	PublishTableSnapshotForRoom(room *domain.Room, round *domain.RoundState, scores map[int]int)
 	PublishTableSnapshotWithTimeoutForRoom(room *domain.Room, round *domain.RoundState, scores map[int]int, timeout runtime.TimeoutSnapshot)
 	PublishRoomDismissed(roomCode string)
+	PublishContinueVote(roomCode string, vote *domain.ContinueVote)
 }
 
 // noopRoomBroadcaster 表示默认不发消息的房间广播器。
@@ -47,6 +48,8 @@ func (noopRoomBroadcaster) PublishTableSnapshotWithTimeoutForRoom(_ *domain.Room
 }
 
 func (noopRoomBroadcaster) PublishRoomDismissed(_ string) {}
+
+func (noopRoomBroadcaster) PublishContinueVote(_ string, _ *domain.ContinueVote) {}
 
 // RoomService 负责房间创建、入房和基础房间状态维护。
 type RoomService struct {
@@ -84,6 +87,22 @@ type RoomService struct {
 	openings map[string]store.RoundOpeningModel
 	// memoryActions 表示未接数据库时按房间和小局保存的操作日志。
 	memoryActions map[string][]store.RoundActionLogModel
+	// savedRoundIndices 记录每个房间已经写入 roundResults 的小局序号，避免重复计分。
+	savedRoundIndices map[string]map[int]bool
+	// lastRoundDealer 记录整场结束时下一局应轮转的庄家座位，供续局无缝衔接。
+	lastRoundDealer map[string]int
+	// lastActiveSeats 记录整场结束时的有效参与座位列表，供续局无缝衔接。
+	lastActiveSeats map[string][]int
+	// voteMu 保护续局投票状态和定时器。
+	voteMu sync.Mutex
+	// continueVotes 记录每个房间当前的续局投票状态。
+	continueVotes map[string]*domain.ContinueVote
+	// continueVoteTimers 记录每个房间当前生效的续局超时定时器。
+	continueVoteTimers map[string]*time.Timer
+	// continueVoteTimeout 表示续局投票的默认有效期。
+	continueVoteTimeout time.Duration
+	// nextVoteSeq 表示续局投票 ID 的递增序号。
+	nextVoteSeq int64
 }
 
 const (
@@ -91,6 +110,8 @@ const (
 	actingTimeoutSeconds = 30
 	// respondingTimeoutSeconds 表示响应阶段自动 pass 的固定超时时长。
 	respondingTimeoutSeconds = 10
+	// defaultContinueVoteTimeout 表示续局投票的默认确认超时时间。
+	defaultContinueVoteTimeout = 60 * time.Second
 	// roomOpenLimit 表示房间未关闭时允许保留的最长时间。
 	roomOpenLimit = 24 * time.Hour
 	// roomExpiryCheckInterval 表示检查超时房间的间隔。
@@ -120,13 +141,30 @@ func NewRoomService(sessions *SessionService, repo store.Repository, broadcaster
 		games:             NewGameService(nil, nil),
 		repo:              repo,
 		broadcaster:       broadcaster,
-		rooms:             map[string]*domain.Room{},
-		joinCodes:         map[string]string{},
-		roundResults:      map[string][]domain.RoundResult{},
-		summaries:         map[string]domain.MatchSummary{},
-		roomCodeGenerator: newSnowflakeRoomCodeGenerator(),
-		nextPlayer:        1,
+		rooms:               map[string]*domain.Room{},
+		joinCodes:           map[string]string{},
+		roundResults:        map[string][]domain.RoundResult{},
+		summaries:           map[string]domain.MatchSummary{},
+		savedRoundIndices:   map[string]map[int]bool{},
+		lastRoundDealer:     map[string]int{},
+		lastActiveSeats:     map[string][]int{},
+		continueVotes:       map[string]*domain.ContinueVote{},
+		continueVoteTimers:  map[string]*time.Timer{},
+		continueVoteTimeout: defaultContinueVoteTimeout,
+		roomCodeGenerator:   newSnowflakeRoomCodeGenerator(),
+		nextPlayer:          1,
 	}
+}
+
+// SetContinueVoteTimeout 覆盖续局投票超时时间（主要用于测试）。
+func (s *RoomService) SetContinueVoteTimeout(timeout time.Duration) {
+	s.voteMu.Lock()
+	defer s.voteMu.Unlock()
+	if timeout <= 0 {
+		s.continueVoteTimeout = defaultContinueVoteTimeout
+		return
+	}
+	s.continueVoteTimeout = timeout
 }
 
 // SetRoomCodeGenerator 使用指定生成函数覆盖默认房号生成策略。
@@ -461,6 +499,459 @@ func (s *RoomService) DismissRoomByToken(roomCode string, token string) error {
 	return s.dismissRoom(roomCode, playerID)
 }
 
+// TransferOwnerByToken 允许当前房主将房主权限转让给房内另一位已入座玩家。
+func (s *RoomService) TransferOwnerByToken(roomCode string, token string, targetSeatIndex int) (*domain.Room, error) {
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return nil, fmt.Errorf("invalid token")
+	}
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return nil, fmt.Errorf("room not found")
+	}
+	if room.Solo {
+		return nil, fmt.Errorf("cannot transfer owner in solo room")
+	}
+	if room.Status != domain.RoomStatusWaiting && room.Status != domain.RoomStatusPlaying && room.Status != domain.RoomStatusFinished {
+		return nil, fmt.Errorf("room is closed")
+	}
+	if room.OwnerPlayerID != playerID {
+		return nil, fmt.Errorf("only owner can transfer ownership")
+	}
+	if targetSeatIndex < 0 || targetSeatIndex >= len(room.Seats) {
+		return nil, fmt.Errorf("invalid seat index")
+	}
+	target := room.Seats[targetSeatIndex]
+	if target.PlayerID == "" {
+		return nil, fmt.Errorf("target seat is empty")
+	}
+	if target.PlayerID == playerID {
+		return nil, fmt.Errorf("cannot transfer ownership to self")
+	}
+
+	s.voteMu.Lock()
+	if existing, ok := s.continueVotes[room.RoomCode]; ok && existing != nil && existing.Status == domain.ContinueVotePending {
+		s.voteMu.Unlock()
+		return nil, fmt.Errorf("continue vote in progress")
+	}
+	s.voteMu.Unlock()
+
+	room.OwnerPlayerID = target.PlayerID
+	for i := range room.Seats {
+		room.Seats[i].Owner = room.Seats[i].PlayerID == target.PlayerID
+	}
+	if err := s.saveRoom(room); err != nil {
+		return nil, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	if room.Status == domain.RoomStatusPlaying {
+		if round := s.runtimes.GetOrCreate(room.RoomCode).SnapshotRound(); round != nil {
+			timeout := s.runtimes.GetOrCreate(room.RoomCode).SnapshotTimeout()
+			s.publishTableSnapshotWithTimeout(room, round, timeout)
+		}
+	}
+	return room, nil
+}
+
+// FinishMatchEarlyByToken 允许房主在每小局结算阶段提前解散房间，结束整场对局并展示整场比分。
+func (s *RoomService) FinishMatchEarlyByToken(roomCode string, token string) (domain.MatchSummary, error) {
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return domain.MatchSummary{}, fmt.Errorf("invalid token")
+	}
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return domain.MatchSummary{}, fmt.Errorf("room not found")
+	}
+	if room.OwnerPlayerID != playerID {
+		return domain.MatchSummary{}, fmt.Errorf("only owner can finish match")
+	}
+	if room.Status != domain.RoomStatusPlaying {
+		return domain.MatchSummary{}, fmt.Errorf("room not playing")
+	}
+
+	currentRound := s.runtimes.GetOrCreate(room.RoomCode).SnapshotRound()
+	if currentRound == nil {
+		return domain.MatchSummary{}, fmt.Errorf("round not found")
+	}
+	if currentRound.Phase != domain.RoundPhaseSettling {
+		return domain.MatchSummary{}, fmt.Errorf("round is not settled")
+	}
+	if currentRound.Result == nil {
+		return domain.MatchSummary{}, fmt.Errorf("round result not found")
+	}
+	if err := s.saveRoundResultOnce(room.RoomCode, currentRound); err != nil {
+		return domain.MatchSummary{}, err
+	}
+
+	s.lastRoundDealer[room.RoomCode] = nextDealerSeat(currentRound)
+	s.lastActiveSeats[room.RoomCode] = append([]int(nil), currentRound.GetActiveSeatIndices()...)
+
+	summary, err := s.buildMatchSummary(room, true)
+	if err != nil {
+		return domain.MatchSummary{}, err
+	}
+	if err := s.saveMatchSummary(room.RoomCode, summary); err != nil {
+		return domain.MatchSummary{}, err
+	}
+	room.Status = domain.RoomStatusFinished
+	if err := s.saveRoom(room); err != nil {
+		return domain.MatchSummary{}, err
+	}
+	s.runtimes.Delete(room.RoomCode)
+	if err := s.deleteRoomRuntime(room.RoomCode); err != nil {
+		return domain.MatchSummary{}, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	s.broadcaster.PublishMatchSummary(room.RoomCode, summary)
+	return summary, nil
+}
+
+// GetContinueVote 返回指定房间当前的续局投票状态副本。
+func (s *RoomService) GetContinueVote(roomCode string) *domain.ContinueVote {
+	room, ok := s.resolveRoom(roomCode)
+	if !ok || room.Status != domain.RoomStatusFinished {
+		return nil
+	}
+	s.voteMu.Lock()
+	defer s.voteMu.Unlock()
+	return cloneContinueVote(s.continueVotes[room.RoomCode])
+}
+
+// ProposeContinueByToken 由房主在整场结束后发起续局（4/8/16 局），单人房直接生效，多人房需全员确认。
+func (s *RoomService) ProposeContinueByToken(roomCode string, token string, addedRounds int) (*domain.ContinueVote, error) {
+	if addedRounds != 4 && addedRounds != 8 && addedRounds != 16 {
+		return nil, fmt.Errorf("invalid continue rounds")
+	}
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return nil, fmt.Errorf("invalid token")
+	}
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return nil, fmt.Errorf("room not found")
+	}
+	if room.Status != domain.RoomStatusFinished {
+		return nil, fmt.Errorf("room not finished")
+	}
+	if room.OwnerPlayerID != playerID {
+		return nil, fmt.Errorf("only owner can propose continue")
+	}
+
+	proposerSeat := -1
+	proposerName := ""
+	for _, seat := range room.Seats {
+		if seat.PlayerID == playerID {
+			proposerSeat = seat.SeatIndex
+			proposerName = seat.Nickname
+			break
+		}
+	}
+	if proposerSeat == -1 {
+		return nil, fmt.Errorf("player not in room")
+	}
+
+	requiredSeats := occupiedSeatIndices(room)
+	if len(requiredSeats) == 0 {
+		return nil, fmt.Errorf("no players in room")
+	}
+
+	s.voteMu.Lock()
+	if existing := s.continueVotes[room.RoomCode]; existing != nil && existing.Status == domain.ContinueVotePending {
+		s.voteMu.Unlock()
+		return nil, fmt.Errorf("continue vote already pending")
+	}
+	s.stopContinueVoteTimerLocked(room.RoomCode)
+	s.nextVoteSeq++
+	voteID := fmt.Sprintf("cv_%d_%d", time.Now().UnixMilli(), s.nextVoteSeq)
+	timeout := s.continueVoteTimeout
+	if timeout <= 0 {
+		timeout = defaultContinueVoteTimeout
+	}
+	vote := &domain.ContinueVote{
+		VoteID:        voteID,
+		RoomCode:      room.RoomCode,
+		ProposerSeat:  proposerSeat,
+		ProposerName:  proposerName,
+		AddedRounds:   addedRounds,
+		Status:        domain.ContinueVotePending,
+		RequiredSeats: append([]int(nil), requiredSeats...),
+		Decisions: map[int]string{
+			proposerSeat: "agree",
+		},
+		ExpiresAt: time.Now().Add(timeout).UTC().Format(time.RFC3339),
+	}
+
+	if allSeatsAgreed(vote) {
+		vote.Status = domain.ContinueVoteApproved
+		approvedSnapshot := cloneContinueVote(vote)
+		delete(s.continueVotes, room.RoomCode)
+		s.voteMu.Unlock()
+
+		s.broadcaster.PublishContinueVote(room.RoomCode, approvedSnapshot)
+		if _, err := s.startContinuedMatch(room, addedRounds); err != nil {
+			return nil, err
+		}
+		return approvedSnapshot, nil
+	}
+
+	s.continueVotes[room.RoomCode] = vote
+	targetRoomCode := room.RoomCode
+	s.continueVoteTimers[targetRoomCode] = time.AfterFunc(timeout, func() {
+		s.expireContinueVote(targetRoomCode, voteID)
+	})
+	snapshot := cloneContinueVote(vote)
+	s.voteMu.Unlock()
+
+	s.broadcaster.PublishContinueVote(room.RoomCode, snapshot)
+	return snapshot, nil
+}
+
+// RespondContinueByToken 允许局内玩家对房主发起的续局提案表态（agree 或 reject）。
+func (s *RoomService) RespondContinueByToken(roomCode string, token string, voteID string, decision string) (*domain.ContinueVote, error) {
+	if decision != "agree" && decision != "reject" {
+		return nil, fmt.Errorf("invalid decision")
+	}
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return nil, fmt.Errorf("invalid token")
+	}
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return nil, fmt.Errorf("room not found")
+	}
+	if room.Status != domain.RoomStatusFinished {
+		return nil, fmt.Errorf("room not finished")
+	}
+
+	seatIndex := -1
+	seatNickname := ""
+	for _, seat := range room.Seats {
+		if seat.PlayerID == playerID {
+			seatIndex = seat.SeatIndex
+			seatNickname = seat.Nickname
+			break
+		}
+	}
+	if seatIndex == -1 {
+		return nil, fmt.Errorf("player not in room")
+	}
+
+	s.voteMu.Lock()
+	vote := s.continueVotes[room.RoomCode]
+	if vote == nil || vote.Status != domain.ContinueVotePending {
+		s.voteMu.Unlock()
+		return nil, fmt.Errorf("no pending continue vote")
+	}
+	if voteID != "" && vote.VoteID != voteID {
+		s.voteMu.Unlock()
+		return nil, fmt.Errorf("stale continue vote")
+	}
+	if !containsInt(vote.RequiredSeats, seatIndex) {
+		s.voteMu.Unlock()
+		return nil, fmt.Errorf("player not required in vote")
+	}
+
+	vote.Decisions[seatIndex] = decision
+	if decision == "reject" {
+		vote.Status = domain.ContinueVoteRejected
+		vote.RejectedByName = seatNickname
+		s.stopContinueVoteTimerLocked(room.RoomCode)
+		snapshot := cloneContinueVote(vote)
+		s.voteMu.Unlock()
+
+		s.broadcaster.PublishContinueVote(room.RoomCode, snapshot)
+		return snapshot, nil
+	}
+
+	if allSeatsAgreed(vote) {
+		vote.Status = domain.ContinueVoteApproved
+		addedRounds := vote.AddedRounds
+		s.stopContinueVoteTimerLocked(room.RoomCode)
+		approvedSnapshot := cloneContinueVote(vote)
+		delete(s.continueVotes, room.RoomCode)
+		s.voteMu.Unlock()
+
+		s.broadcaster.PublishContinueVote(room.RoomCode, approvedSnapshot)
+		if _, err := s.startContinuedMatch(room, addedRounds); err != nil {
+			return nil, err
+		}
+		return approvedSnapshot, nil
+	}
+
+	snapshot := cloneContinueVote(vote)
+	s.voteMu.Unlock()
+
+	s.broadcaster.PublishContinueVote(room.RoomCode, snapshot)
+	return snapshot, nil
+}
+
+// LeaveFinishedRoomByToken 玩家在整场结束界面主动离场时，若存在待确认续局提案则立即取消并广播。
+func (s *RoomService) LeaveFinishedRoomByToken(roomCode string, token string) error {
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return fmt.Errorf("invalid token")
+	}
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return nil
+	}
+	seatIndex := -1
+	seatNickname := ""
+	for _, seat := range room.Seats {
+		if seat.PlayerID == playerID {
+			seatIndex = seat.SeatIndex
+			seatNickname = seat.Nickname
+			break
+		}
+	}
+	if seatIndex == -1 {
+		return nil
+	}
+
+	s.voteMu.Lock()
+	vote := s.continueVotes[room.RoomCode]
+	if vote == nil || vote.Status != domain.ContinueVotePending || !containsInt(vote.RequiredSeats, seatIndex) {
+		s.voteMu.Unlock()
+		return nil
+	}
+	vote.Decisions[seatIndex] = "reject"
+	vote.Status = domain.ContinueVoteRejected
+	vote.RejectedByName = seatNickname
+	s.stopContinueVoteTimerLocked(room.RoomCode)
+	snapshot := cloneContinueVote(vote)
+	s.voteMu.Unlock()
+
+	s.broadcaster.PublishContinueVote(room.RoomCode, snapshot)
+	return nil
+}
+
+func (s *RoomService) expireContinueVote(roomCode string, voteID string) {
+	s.voteMu.Lock()
+	vote := s.continueVotes[roomCode]
+	if vote == nil || vote.VoteID != voteID || vote.Status != domain.ContinueVotePending {
+		s.voteMu.Unlock()
+		return
+	}
+	vote.Status = domain.ContinueVoteExpired
+	s.stopContinueVoteTimerLocked(roomCode)
+	snapshot := cloneContinueVote(vote)
+	s.voteMu.Unlock()
+
+	s.broadcaster.PublishContinueVote(roomCode, snapshot)
+}
+
+func (s *RoomService) stopContinueVoteTimerLocked(roomCode string) {
+	if timer, ok := s.continueVoteTimers[roomCode]; ok && timer != nil {
+		timer.Stop()
+	}
+	delete(s.continueVoteTimers, roomCode)
+}
+
+func (s *RoomService) startContinuedMatch(room *domain.Room, addedRounds int) (*domain.RoundState, error) {
+	if room == nil {
+		return nil, fmt.Errorf("room not found")
+	}
+	activeSeats := append([]int(nil), s.lastActiveSeats[room.RoomCode]...)
+	if len(activeSeats) == 0 {
+		activeSeats = occupiedSeatIndices(room)
+	}
+	if len(activeSeats) == 0 {
+		return nil, fmt.Errorf("no active players")
+	}
+	dealerSeatIndex, ok := s.lastRoundDealer[room.RoomCode]
+	if !ok || !containsInt(activeSeats, dealerSeatIndex) {
+		dealerSeatIndex = activeSeats[0]
+	}
+
+	nextRoundIndex := room.CurrentRound + 1
+	nextRound := domain.NewRound(nextRoundIndex, dealerSeatIndex)
+	nextRound.RuleSet = domain.NormalizeRuleSet(room.RuleSet)
+	nextRound.SetActiveSeatIndices(activeSeats)
+	if err := s.engine.StartRound(nextRound); err != nil {
+		return nil, err
+	}
+
+	runtimeState := s.runtimes.GetOrCreate(room.RoomCode)
+	runtimeState.SetTimeoutHandler(func(version int64) {
+		_ = s.ProcessRoundTimeout(room.RoomCode, version)
+	})
+	runtimeState.SetCurrentRound(nextRound)
+	if _, _, err := runtimeState.MutateCurrentRound(func(current *domain.RoundState) error {
+		return nil
+	}, s.nextTimeoutPlan); err != nil {
+		return nil, err
+	}
+
+	room.TotalRounds = room.CurrentRound + addedRounds
+	room.CurrentRound = nextRoundIndex
+	room.Status = domain.RoomStatusPlaying
+	delete(s.summaries, room.RoomCode)
+
+	if err := s.saveRoom(room); err != nil {
+		return nil, err
+	}
+	timeout := runtimeState.SnapshotTimeout()
+	if err := s.saveRoomRuntime(room.RoomCode, nextRound, timeout); err != nil {
+		return nil, err
+	}
+	if err := s.saveRoundOpening(room, nextRound); err != nil {
+		return nil, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	s.publishTableSnapshotWithTimeout(room, nextRound, timeout)
+	return nextRound, nil
+}
+
+func allSeatsAgreed(vote *domain.ContinueVote) bool {
+	if vote == nil || len(vote.RequiredSeats) == 0 {
+		return false
+	}
+	for _, seat := range vote.RequiredSeats {
+		if vote.Decisions[seat] != "agree" {
+			return false
+		}
+	}
+	return true
+}
+
+func containsInt(list []int, target int) bool {
+	for _, item := range list {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}
+
+func cloneContinueVote(vote *domain.ContinueVote) *domain.ContinueVote {
+	if vote == nil {
+		return nil
+	}
+	copied := *vote
+	copied.RequiredSeats = append([]int(nil), vote.RequiredSeats...)
+	copied.Decisions = make(map[int]string, len(vote.Decisions))
+	for k, v := range vote.Decisions {
+		copied.Decisions[k] = v
+	}
+	return &copied
+}
+
+func nextDealerSeat(currentRound *domain.RoundState) int {
+	if currentRound == nil {
+		return 0
+	}
+	dealerSeatIndex := currentRound.DealerSeatIndex
+	if currentRound.Result != nil {
+		if len(currentRound.Result.WinnerSeats) > 1 && currentRound.Result.WinType == "discard_hu" {
+			dealerSeatIndex = currentRound.Result.SourceSeat
+		} else if len(currentRound.Result.WinnerSeats) > 0 {
+			dealerSeatIndex = currentRound.Result.WinnerSeats[0]
+		}
+	}
+	return dealerSeatIndex
+}
+
 // MarkSeatOnline 将指定玩家所在座位标记为在线，并在状态变化时广播房间快照。
 func (s *RoomService) MarkSeatOnline(roomCode string, playerID string) (*domain.Room, bool, error) {
 	return s.setSeatOnline(roomCode, playerID, true)
@@ -552,6 +1043,13 @@ func (s *RoomService) removeRoom(roomCode string) error {
 	}
 	delete(s.roundResults, roomCode)
 	delete(s.summaries, roomCode)
+	delete(s.savedRoundIndices, roomCode)
+	delete(s.lastRoundDealer, roomCode)
+	delete(s.lastActiveSeats, roomCode)
+	s.voteMu.Lock()
+	s.stopContinueVoteTimerLocked(roomCode)
+	delete(s.continueVotes, roomCode)
+	s.voteMu.Unlock()
 	s.runtimes.Delete(roomCode)
 	s.broadcaster.PublishRoomDismissed(roomCode)
 	if s.repo == nil {
@@ -592,6 +1090,13 @@ func (s *RoomService) closeExpiredRoom(roomCode string) error {
 	}
 	delete(s.roundResults, roomCode)
 	delete(s.summaries, roomCode)
+	delete(s.savedRoundIndices, roomCode)
+	delete(s.lastRoundDealer, roomCode)
+	delete(s.lastActiveSeats, roomCode)
+	s.voteMu.Lock()
+	s.stopContinueVoteTimerLocked(roomCode)
+	delete(s.continueVotes, roomCode)
+	s.voteMu.Unlock()
 	s.runtimes.Delete(roomCode)
 	s.broadcaster.PublishRoomDismissed(roomCode)
 	return nil
@@ -953,13 +1458,15 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 	if currentRound.Result == nil {
 		return nil, fmt.Errorf("round result not found")
 	}
-	if err := s.saveRoundResult(roomCode, currentRound); err != nil {
+	if err := s.saveRoundResultOnce(roomCode, currentRound); err != nil {
 		return nil, err
 	}
 
 	nextRoundIndex := room.CurrentRound + 1
 	if nextRoundIndex > room.TotalRounds {
-		summary, err := s.buildMatchSummary(room)
+		s.lastRoundDealer[roomCode] = nextDealerSeat(currentRound)
+		s.lastActiveSeats[roomCode] = append([]int(nil), currentRound.GetActiveSeatIndices()...)
+		summary, err := s.buildMatchSummary(room, false)
 		if err != nil {
 			return nil, err
 		}
@@ -970,6 +1477,7 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 		if err := s.saveRoom(room); err != nil {
 			return nil, err
 		}
+		s.runtimes.Delete(roomCode)
 		if err := s.deleteRoomRuntime(roomCode); err != nil {
 			return nil, err
 		}
@@ -978,12 +1486,7 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 		return nil, nil
 	}
 
-	dealerSeatIndex := currentRound.DealerSeatIndex
-	if len(currentRound.Result.WinnerSeats) > 1 && currentRound.Result.WinType == "discard_hu" {
-		dealerSeatIndex = currentRound.Result.SourceSeat
-	} else if len(currentRound.Result.WinnerSeats) > 0 {
-		dealerSeatIndex = currentRound.Result.WinnerSeats[0]
-	}
+	dealerSeatIndex := nextDealerSeat(currentRound)
 
 	nextRound := domain.NewRound(nextRoundIndex, dealerSeatIndex)
 	nextRound.RuleSet = domain.NormalizeRuleSet(room.RuleSet)
@@ -1190,6 +1693,27 @@ func (s *RoomService) advanceSeedsFromRoom(room *domain.Room) {
 	}
 }
 
+// saveRoundResultOnce 幂等保存指定小局的结算结果，避免提前结束或重复提交导致重复计分。
+func (s *RoomService) saveRoundResultOnce(roomCode string, round *domain.RoundState) error {
+	if round == nil || round.Result == nil {
+		return nil
+	}
+	if s.savedRoundIndices == nil {
+		s.savedRoundIndices = map[string]map[int]bool{}
+	}
+	if s.savedRoundIndices[roomCode] == nil {
+		s.savedRoundIndices[roomCode] = map[int]bool{}
+	}
+	if s.savedRoundIndices[roomCode][round.RoundIndex] {
+		return nil
+	}
+	if err := s.saveRoundResult(roomCode, round); err != nil {
+		return err
+	}
+	s.savedRoundIndices[roomCode][round.RoundIndex] = true
+	return nil
+}
+
 // saveRoundResult 将当前已结算小局结果持久化保存。
 func (s *RoomService) saveRoundResult(roomCode string, round *domain.RoundState) error {
 	if round == nil || round.Result == nil {
@@ -1227,7 +1751,8 @@ func (s *RoomService) saveMatchSummary(roomCode string, summary domain.MatchSumm
 }
 
 // buildMatchSummary 聚合同一房间所有已保存小局结果生成整场汇总。
-func (s *RoomService) buildMatchSummary(room *domain.Room) (domain.MatchSummary, error) {
+func (s *RoomService) buildMatchSummary(room *domain.Room, endedEarlyFlag ...bool) (domain.MatchSummary, error) {
+	endedEarly := len(endedEarlyFlag) > 0 && endedEarlyFlag[0]
 	results := make([]domain.RoundResult, 0)
 	if s.repo != nil {
 		models, err := s.repo.ListRoundResults(room.RoomCode)
@@ -1287,7 +1812,12 @@ func (s *RoomService) buildMatchSummary(room *domain.Room) (domain.MatchSummary,
 		rankings[i].Rank = i + 1
 	}
 
-	return domain.MatchSummary{Rankings: rankings}, nil
+	return domain.MatchSummary{
+		Rankings:        rankings,
+		EndedEarly:      endedEarly,
+		CompletedRounds: room.CurrentRound,
+		TotalRounds:     room.TotalRounds,
+	}, nil
 }
 
 // countSeat 返回目标座位在给定座位列表中出现的次数。

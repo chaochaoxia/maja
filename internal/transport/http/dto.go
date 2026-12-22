@@ -43,3 +43,19 @@ type selectSeatRequest struct {
 type selectAvatarRequest struct {
 	Avatar string `json:"avatar"`
 }
+
+// transferOwnerRequest 表示房主转让请求体。
+type transferOwnerRequest struct {
+	TargetSeatIndex int `json:"targetSeatIndex"`
+}
+
+// proposeContinueRequest 表示整场结束后房主发起续局的请求体。
+type proposeContinueRequest struct {
+	AddedRounds int `json:"addedRounds"`
+}
+
+// respondContinueRequest 表示局内玩家确认或拒绝续局的请求体。
+type respondContinueRequest struct {
+	VoteID   string `json:"voteId"`
+	Decision string `json:"decision"`
+}
