@@ -107,43 +107,64 @@ function ReplaySeatBadge({
 function ReplayOpenHand({
   seat,
   variant = 'mini',
-  vertical = false,
+  position,
 }: {
   seat: AdminReplaySeatState
   variant?: 'mini' | 'flat'
-  vertical?: boolean
+  position: 'bottom' | 'top' | 'left' | 'right'
 }) {
   const concealed = Array.isArray(seat.concealedTiles) ? seat.concealedTiles : []
   const melds = Array.isArray(seat.melds) ? seat.melds : []
   const sorted = sortTiles(concealed)
   const drawIdx = seat.latestDraw ? sorted.lastIndexOf(seat.latestDraw) : -1
+  const vertical = position === 'left' || position === 'right'
+  const meldsAfter = position === 'top' || position === 'right'
+
+  const meldsNode =
+    melds.length > 0 ? (
+      <div className="adm-tbl-melds">
+        {melds.map((group, gIdx) => {
+          const grp = Array.isArray(group) ? group : []
+          return (
+            <span key={`${gIdx}-${grp.join('-')}`} className="adm-tbl-meld-group">
+              {grp.map((tile, tIdx) => (
+                <Face key={`${tile}-${tIdx}`} tile={tile} variant="mini" />
+              ))}
+            </span>
+          )
+        })}
+      </div>
+    ) : null
+
+  const concealedNode = (
+    <div className="adm-tbl-concealed">
+      {sorted.map((tile, tIdx) => (
+        <span
+          key={`${tile}-${tIdx}`}
+          className={tIdx === drawIdx ? 'adm-tile-wrap is-draw' : 'adm-tile-wrap'}
+        >
+          <Face tile={tile} variant={variant} />
+        </span>
+      ))}
+    </div>
+  )
 
   return (
-    <div className={`adm-tbl-hand${vertical ? ' is-vertical' : ''}`} aria-label={`${seat.nickname} 明牌手牌`}>
-      {melds.length > 0 ? (
-        <div className="adm-tbl-melds">
-          {melds.map((group, gIdx) => {
-            const grp = Array.isArray(group) ? group : []
-            return (
-              <span key={`${gIdx}-${grp.join('-')}`} className="adm-tbl-meld-group">
-                {grp.map((tile, tIdx) => (
-                  <Face key={`${tile}-${tIdx}`} tile={tile} variant="mini" />
-                ))}
-              </span>
-            )
-          })}
-        </div>
-      ) : null}
-      <div className="adm-tbl-concealed">
-        {sorted.map((tile, tIdx) => (
-          <span
-            key={`${tile}-${tIdx}`}
-            className={tIdx === drawIdx ? 'adm-tile-wrap is-draw' : 'adm-tile-wrap'}
-          >
-            <Face tile={tile} variant={variant} />
-          </span>
-        ))}
-      </div>
+    <div
+      className={`adm-tbl-hand is-${position}${vertical ? ' is-vertical' : ''}`}
+      aria-label={`${seat.nickname} 明牌手牌`}
+    >
+      {meldsAfter ? (
+        <>
+          {concealedNode}
+          {meldsNode}
+        </>
+      ) : (
+        <>
+          {meldsNode}
+          {concealedNode}
+        </>
+      )}
     </div>
   )
 }
@@ -326,7 +347,7 @@ export function ReplayPlayer({ replay, onClose }: Props) {
                     isError={frame.seatIndex === seatTop.seatIndex && !frame.accepted}
                     onSelectPerspective={() => setPerspectiveSeat(seatTop.seatIndex)}
                   />
-                  <ReplayOpenHand seat={seatTop} variant="mini" />
+                  <ReplayOpenHand seat={seatTop} variant="mini" position="top" />
                 </div>
               </div>
 
@@ -340,7 +361,7 @@ export function ReplayPlayer({ replay, onClose }: Props) {
                     isError={frame.seatIndex === seatLeft.seatIndex && !frame.accepted}
                     onSelectPerspective={() => setPerspectiveSeat(seatLeft.seatIndex)}
                   />
-                  <ReplayOpenHand seat={seatLeft} variant="mini" vertical />
+                  <ReplayOpenHand seat={seatLeft} variant="mini" position="left" />
                 </div>
 
                 <div className="adm-tbl-center-arena">
@@ -399,7 +420,7 @@ export function ReplayPlayer({ replay, onClose }: Props) {
                     isError={frame.seatIndex === seatRight.seatIndex && !frame.accepted}
                     onSelectPerspective={() => setPerspectiveSeat(seatRight.seatIndex)}
                   />
-                  <ReplayOpenHand seat={seatRight} variant="mini" vertical />
+                  <ReplayOpenHand seat={seatRight} variant="mini" position="right" />
                 </div>
               </div>
 
@@ -412,7 +433,7 @@ export function ReplayPlayer({ replay, onClose }: Props) {
                   isError={frame.seatIndex === seatBottom.seatIndex && !frame.accepted}
                   isMainPerspective
                 />
-                <ReplayOpenHand seat={seatBottom} variant="flat" />
+                <ReplayOpenHand seat={seatBottom} variant="flat" position="bottom" />
               </div>
             </div>
           </div>

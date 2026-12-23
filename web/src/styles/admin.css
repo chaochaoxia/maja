@@ -559,10 +559,10 @@
 
 .adm-tbl-middle {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) 112px;
+  grid-template-columns: 92px minmax(0, 1fr) 92px;
   gap: 8px;
   align-items: center;
-  min-height: 290px;
+  min-height: 360px;
 }
 
 .adm-tbl-left,
@@ -575,7 +575,7 @@
 
 .adm-tbl-center-arena {
   border-radius: 12px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 1px solid rgba(229, 196, 112, 0.22);
   background: rgba(5, 32, 24, 0.34);
   display: flex;
@@ -583,7 +583,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 270px;
+  min-height: 260px;
 }
 
 .adm-tbl-center-mid {
@@ -595,8 +595,14 @@
 }
 
 .adm-tbl-compass-wrap {
-  transform: scale(0.84);
+  --compass: 96px;
+  transform: scale(0.92);
   transform-origin: center;
+}
+
+.adm-tbl-compass-wrap .df-compass-console {
+  width: 96px;
+  height: 96px;
 }
 
 .adm-tbl-bottom {
@@ -605,7 +611,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid rgba(229, 196, 112, 0.16);
 }
 
@@ -737,12 +743,28 @@
   border-right: 1px dashed rgba(229, 196, 112, 0.35);
 }
 
+.adm-tbl-hand.is-top .adm-tbl-melds {
+  padding-right: 0;
+  padding-left: 6px;
+  border-right: none;
+  border-left: 1px dashed rgba(229, 196, 112, 0.35);
+}
+
 .adm-tbl-hand.is-vertical .adm-tbl-melds {
+  flex-direction: column;
   padding-right: 0;
   padding-bottom: 4px;
   border-right: none;
   border-bottom: 1px dashed rgba(229, 196, 112, 0.35);
   justify-content: center;
+  align-items: center;
+}
+
+.adm-tbl-hand.is-right .adm-tbl-melds {
+  padding-bottom: 0;
+  padding-top: 4px;
+  border-bottom: none;
+  border-top: 1px dashed rgba(229, 196, 112, 0.35);
 }
 
 .adm-tbl-meld-group {
@@ -755,20 +777,117 @@
 
 .adm-tbl-concealed {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
   gap: 2px;
 }
 
+/* 上家（左）/ 下家（右）：还原真实牌桌的单列竖排手牌顺序 */
 .adm-tbl-hand.is-vertical .adm-tbl-concealed {
-  max-width: 106px;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1px;
+}
+
+.adm-tbl-hand.is-right .adm-tbl-concealed {
+  flex-direction: column-reverse;
+}
+
+.adm-tbl-hand.is-top .adm-tbl-concealed {
+  flex-direction: row-reverse;
+}
+
+.adm-tbl-hand.is-vertical .adm-tbl-concealed .adm-tile-wrap {
+  width: 32px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+}
+
+.adm-tbl-hand.is-vertical .adm-tbl-concealed .adm-tile-wrap .df-tile-3d {
+  width: 23px;
+  height: 32px;
+}
+
+/* 与游戏内牌桌一致的四方位牌面朝向 */
+.adm-tbl-top .adm-tbl-concealed .df-tile-3d,
+.adm-tbl-top .adm-tbl-meld-group .df-tile-3d,
+.adm-tbl-river.is-top .df-tile-3d {
+  transform: rotate(180deg);
+}
+
+.adm-tbl-left .adm-tbl-concealed .df-tile-3d,
+.adm-tbl-left .adm-tbl-meld-group .df-tile-3d,
+.adm-tbl-river.is-left .df-tile-3d {
+  transform: rotate(90deg);
+}
+
+.adm-tbl-right .adm-tbl-concealed .df-tile-3d,
+.adm-tbl-right .adm-tbl-meld-group .df-tile-3d,
+.adm-tbl-river.is-right .df-tile-3d {
+  transform: rotate(-90deg);
+}
+
+.adm-tbl-hand.is-vertical .adm-tbl-meld-group {
+  flex-direction: column;
+  align-items: center;
+}
+
+.adm-tbl-hand.is-vertical .adm-tbl-meld-group .df-tile-3d {
+  width: 22px;
+  height: 30px;
+  margin: -3px 4px;
+}
+
+.adm-tbl-river.is-left,
+.adm-tbl-river.is-right {
+  flex-direction: column;
+  max-height: 220px;
+  align-content: flex-end;
+}
+
+.adm-tbl-river.is-right {
+  align-content: flex-start;
+}
+
+.adm-tbl-river.is-left .adm-tile-wrap,
+.adm-tbl-river.is-right .adm-tile-wrap {
+  width: 32px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+}
+
+.adm-tbl-river.is-left .adm-tile-wrap .df-tile-3d,
+.adm-tbl-river.is-right .adm-tile-wrap .df-tile-3d {
+  width: 23px;
+  height: 32px;
+}
+
+.adm-tbl-hand.is-vertical .adm-tile-wrap.is-draw {
+  margin-left: 0;
+  margin-top: 6px;
+  transform: none;
+}
+
+.adm-tbl-hand.is-right .adm-tile-wrap.is-draw {
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+.adm-tbl-hand.is-top .adm-tile-wrap.is-draw {
+  margin-left: 0;
+  margin-right: 6px;
+  transform: translateY(2px);
 }
 
 .adm-tbl-river {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  min-height: 28px;
+  min-height: 36px;
   align-content: flex-start;
 }
 
@@ -786,13 +905,47 @@
   justify-content: flex-start;
 }
 
+/* Explicit Mahjong tile dimensions so .df-tile-3d SVGs never blow up to full width */
 .adm-tile-wrap {
   display: inline-flex;
+  width: 26px;
+  height: 36px;
   border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.adm-tile-wrap .df-tile-3d {
+  width: 100%;
+  height: 100%;
+}
+
+.adm-tbl-bottom .adm-tbl-concealed .adm-tile-wrap {
+  width: 38px;
+  height: 52px;
+}
+
+.adm-tbl-top .adm-tbl-concealed .adm-tile-wrap {
+  width: 28px;
+  height: 38px;
+}
+
+.adm-tbl-meld-group .df-tile-3d {
+  width: 24px;
+  height: 33px;
+}
+
+.adm-tbl-bottom .adm-tbl-meld-group .df-tile-3d {
+  width: 30px;
+  height: 41px;
+}
+
+.adm-tbl-river .adm-tile-wrap {
+  width: 24px;
+  height: 33px;
 }
 
 .adm-tile-wrap.is-draw {
-  margin-left: 5px;
+  margin-left: 6px;
   transform: translateY(-3px);
   outline: 2px solid #facc15;
   outline-offset: 1px;
@@ -999,7 +1152,14 @@
   }
 
   .adm-tbl-hand.is-vertical .adm-tbl-concealed {
+    display: flex;
+    flex-wrap: wrap;
     max-width: none;
+  }
+
+  .adm-tbl-bottom .adm-tbl-concealed .adm-tile-wrap {
+    width: 30px;
+    height: 41px;
   }
 
   .adm-tbl-center-mid {
