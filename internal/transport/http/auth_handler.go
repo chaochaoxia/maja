@@ -89,6 +89,8 @@ func mapAuthErrorMessage(err error) (int, string) {
 		return http.StatusBadRequest, "头像图片过大，请控制在 200KB 以内"
 	case "invalid credentials":
 		return http.StatusUnauthorized, "账号或密码错误"
+	case "account is banned":
+		return http.StatusForbidden, "该账号已被封禁，请联系管理员"
 	case "wrong old password":
 		return http.StatusBadRequest, "原密码不正确"
 	case "unauthorized":

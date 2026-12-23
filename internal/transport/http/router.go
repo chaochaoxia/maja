@@ -46,6 +46,7 @@ func NewRouter(deps *Dependencies) *gin.Engine {
 	}
 	registerAuthRoutes(router, deps)
 	registerRoomRoutes(router, deps)
+	registerAdminRoutes(router, deps)
 	return router
 }
 
@@ -70,5 +71,6 @@ func newTestDeps(repo store.Repository) *Dependencies {
 		RoomService:       roomService,
 		AuthService:       authService,
 		RoomSocketHandler: roomSocketHandler.Handle,
+		WSStats:           roomHub,
 	}
 }

@@ -241,6 +241,16 @@ func (r *MySQLRepository) GetRoundOpening(roomCode string, roundIndex int) (Roun
 	return model, nil
 }
 
+// ListAllRoundOpenings 按时间倒序读取最近的开局快照列表（供后台回放索引）。
+func (r *MySQLRepository) ListAllRoundOpenings(limit int) ([]RoundOpeningModel, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	var models []RoundOpeningModel
+	err := r.db.Order("created_at desc, id desc").Limit(limit).Find(&models).Error
+	return models, err
+}
+
 // AppendRoundAction 追加一条操作日志。
 func (r *MySQLRepository) AppendRoundAction(model RoundActionLogModel) error {
 	return r.db.Create(&model).Error

@@ -1,0 +1,855 @@
+package service
+
+import (
+	"encoding/json"
+	"fmt"
+	"maja/internal/domain"
+	"maja/internal/store"
+	"runtime"
+	"sort"
+	"strings"
+	"time"
+)
+
+// AdminOverview 表示管理员后台实时总览数据。
+type AdminOverview struct {
+	WSConnections  int   `json:"wsConnections"`
+	WSActiveRooms  int   `json:"wsActiveRooms"`
+	ActiveRooms    int   `json:"activeRooms"`
+	WaitingRooms   int   `json:"waitingRooms"`
+	PlayingRooms   int   `json:"playingRooms"`
+	FinishedRooms  int   `json:"finishedRooms"`
+	SoloRooms      int   `json:"soloRooms"`
+	ClassicRooms   int   `json:"classicRooms"`
+	HongzhongRooms int   `json:"hongzhongRooms"`
+	TotalUsers     int   `json:"totalUsers"`
+	TodayNewUsers  int   `json:"todayNewUsers"`
+	ActiveSessions int   `json:"activeSessions"`
+	RecordedRounds int   `json:"recordedRounds"`
+	UptimeSeconds  int64 `json:"uptimeSeconds"`
+	Goroutines     int   `json:"goroutines"`
+	MemoryAllocMB  int   `json:"memoryAllocMb"`
+	MySQLConnected bool  `json:"mysqlConnected"`
+}
+
+// AdminRoomItem 表示后台房间列表中的单条房间记录。
+type AdminRoomItem struct {
+	RoomCode     string         `json:"roomCode"`
+	JoinCode     string         `json:"joinCode"`
+	Status       string         `json:"status"`
+	RuleSet      domain.RuleSet `json:"ruleSet"`
+	Solo         bool           `json:"solo"`
+	HasPassword  bool           `json:"hasPassword"`
+	TotalRounds  int            `json:"totalRounds"`
+	CurrentRound int            `json:"currentRound"`
+	SeatCount    int            `json:"seatCount"`
+	OnlineCount  int            `json:"onlineCount"`
+	OwnerName    string         `json:"ownerName"`
+	Seats        [4]domain.Seat `json:"seats"`
+	CreatedAt    string         `json:"createdAt,omitempty"`
+}
+
+// AdminReplayRoundInfo 表示某一间房内可回放的小局摘要。
+type AdminReplayRoundInfo struct {
+	RoomCode   string   `json:"roomCode"`
+	JoinCode   string   `json:"joinCode,omitempty"`
+	RoundIndex int      `json:"roundIndex"`
+	RuleSet    string   `json:"ruleSet,omitempty"`
+	Players    []string `json:"players"`
+	CreatedAt  string   `json:"createdAt,omitempty"`
+	WinnerLine string   `json:"winnerLine,omitempty"`
+}
+
+// AdminReplaySeatState 表示录像某一帧中某个座位的完整明牌状态（上帝视角）。
+type AdminReplaySeatState struct {
+	SeatIndex      int        `json:"seatIndex"`
+	PlayerID       string     `json:"playerId,omitempty"`
+	Nickname       string     `json:"nickname"`
+	Avatar         string     `json:"avatar,omitempty"`
+	Level          int        `json:"level,omitempty"`
+	Title          string     `json:"title,omitempty"`
+	ConcealedTiles []string   `json:"concealedTiles"`
+	Melds          [][]string `json:"melds"`
+	Discards       []string   `json:"discards"`
+	LatestDraw     string     `json:"latestDraw,omitempty"`
+}
+
+// AdminReplayFrame 表示录像回放中的单个画面帧（第 0 帧为发牌开局态，之后每条日志对应一帧）。
+type AdminReplayFrame struct {
+	Step                 int                    `json:"step"`
+	Seq                  int                    `json:"seq"`
+	Timestamp            string                 `json:"timestamp,omitempty"`
+	SeatIndex            int                    `json:"seatIndex"`
+	Nickname             string                 `json:"nickname,omitempty"`
+	Source               string                 `json:"source"`
+	Action               string                 `json:"action"`
+	Tile                 string                 `json:"tile,omitempty"`
+	Accepted             bool                   `json:"accepted"`
+	RejectReason         string                 `json:"rejectReason,omitempty"`
+	Detail               string                 `json:"detail,omitempty"`
+	Description          string                 `json:"description"`
+	Phase                string                 `json:"phase"`
+	DealerSeatIndex      int                    `json:"dealerSeatIndex"`
+	CurrentTurnSeatIndex int                    `json:"currentTurnSeatIndex"`
+	WallRemaining        int                    `json:"wallRemaining"`
+	LastDiscardSeat      int                    `json:"lastDiscardSeat"`
+	LastDiscardTile      string                 `json:"lastDiscardTile,omitempty"`
+	Seats                []AdminReplaySeatState `json:"seats"`
+}
+
+// AdminReplayResultSummary 表示回放结束时的精简结算摘要。
+type AdminReplayResultSummary struct {
+	IsLiuju      bool           `json:"isLiuju"`
+	WinType      string         `json:"winType,omitempty"`
+	WinnerNames  []string       `json:"winnerNames,omitempty"`
+	BonusTile    string         `json:"bonusTile,omitempty"`
+	BonusTiles   []string       `json:"bonusTiles,omitempty"`
+	Multiplier   int            `json:"multiplier,omitempty"`
+	PatternLabel string         `json:"patternLabel,omitempty"`
+	ScoreDeltas  map[string]int `json:"scoreDeltas,omitempty"`
+}
+
+// AdminRoundReplay 表示一小局完整的上帝视角录像回放数据。
+type AdminRoundReplay struct {
+	RoomCode      string                    `json:"roomCode"`
+	RoundIndex    int                       `json:"roundIndex"`
+	RuleSet       string                    `json:"ruleSet"`
+	WildcardTile  string                    `json:"wildcardTile,omitempty"`
+	CreatedAt     string                    `json:"createdAt,omitempty"`
+	TotalFrames   int                       `json:"totalFrames"`
+	RejectedCount int                       `json:"rejectedCount"`
+	TimeoutCount  int                       `json:"timeoutCount"`
+	Frames        []AdminReplayFrame        `json:"frames"`
+	Result        *AdminReplayResultSummary `json:"result,omitempty"`
+}
+
+// GetAdminOverview 汇总当前服务运行指标、房间分布与用户概览。
+func (s *RoomService) GetAdminOverview(wsConnections int, wsActiveRooms int, startedAt time.Time) AdminOverview {
+	var overview AdminOverview
+	overview.WSConnections = wsConnections
+	overview.WSActiveRooms = wsActiveRooms
+	overview.MySQLConnected = s.repo != nil
+	overview.Goroutines = runtime.NumGoroutine()
+	if !startedAt.IsZero() {
+		overview.UptimeSeconds = int64(time.Since(startedAt).Seconds())
+	}
+
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	overview.MemoryAllocMB = int(mem.Alloc / (1024 * 1024))
+
+	for _, room := range s.rooms {
+		if room == nil {
+			continue
+		}
+		overview.ActiveRooms++
+		switch room.Status {
+		case domain.RoomStatusWaiting:
+			overview.WaitingRooms++
+		case domain.RoomStatusPlaying:
+			overview.PlayingRooms++
+		case domain.RoomStatusFinished:
+			overview.FinishedRooms++
+		}
+		if room.Solo {
+			overview.SoloRooms++
+		}
+		if domain.NormalizeRuleSet(room.RuleSet) == domain.RuleSetHongzhong {
+			overview.HongzhongRooms++
+		} else {
+			overview.ClassicRooms++
+		}
+	}
+
+	if s.auth != nil {
+		users, todayNew := s.auth.ListUsersForAdmin("")
+		overview.TotalUsers = len(users)
+		overview.TodayNewUsers = todayNew
+		overview.ActiveSessions = s.auth.ActiveSessionCount()
+	}
+
+	replays := s.AdminListReplays("")
+	overview.RecordedRounds = len(replays)
+	return overview
+}
+
+// AdminListRooms 返回后台可见的全部活跃房间列表，支持按状态与关键字筛选。
+func (s *RoomService) AdminListRooms(statusFilter string, query string) []AdminRoomItem {
+	status := strings.ToLower(strings.TrimSpace(statusFilter))
+	q := strings.ToLower(strings.TrimSpace(query))
+
+	items := make([]AdminRoomItem, 0, len(s.rooms))
+	for _, room := range s.rooms {
+		if room == nil {
+			continue
+		}
+		if status != "" && string(room.Status) != status {
+			continue
+		}
+		seatCount := 0
+		onlineCount := 0
+		ownerName := ""
+		matchedPlayer := false
+		for _, seat := range room.Seats {
+			if seat.PlayerID == "" {
+				continue
+			}
+			seatCount++
+			if seat.Online {
+				onlineCount++
+			}
+			if seat.Owner || seat.PlayerID == room.OwnerPlayerID {
+				ownerName = seat.Nickname
+			}
+			if q != "" && strings.Contains(strings.ToLower(seat.Nickname), q) {
+				matchedPlayer = true
+			}
+		}
+		if q != "" {
+			codeMatch := strings.Contains(strings.ToLower(room.RoomCode), q) ||
+				strings.Contains(strings.ToLower(room.JoinCode), q)
+			if !codeMatch && !matchedPlayer {
+				continue
+			}
+		}
+		createdAt := ""
+		if !room.CreatedAt.IsZero() {
+			createdAt = room.CreatedAt.Format(time.RFC3339)
+		}
+		items = append(items, AdminRoomItem{
+			RoomCode:     room.RoomCode,
+			JoinCode:     room.JoinCode,
+			Status:       string(room.Status),
+			RuleSet:      domain.NormalizeRuleSet(room.RuleSet),
+			Solo:         room.Solo,
+			HasPassword:  room.HasPassword || room.PasswordHash != "",
+			TotalRounds:  room.TotalRounds,
+			CurrentRound: room.CurrentRound,
+			SeatCount:    seatCount,
+			OnlineCount:  onlineCount,
+			OwnerName:    ownerName,
+			Seats:        room.Seats,
+			CreatedAt:    createdAt,
+		})
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Status != items[j].Status {
+			return roomStatusWeight(items[i].Status) < roomStatusWeight(items[j].Status)
+		}
+		return items[i].CreatedAt > items[j].CreatedAt
+	})
+	return items
+}
+
+func roomStatusWeight(status string) int {
+	switch status {
+	case string(domain.RoomStatusPlaying):
+		return 0
+	case string(domain.RoomStatusWaiting):
+		return 1
+	case string(domain.RoomStatusFinished):
+		return 2
+	default:
+		return 3
+	}
+}
+
+// AdminDismissRoom 允许管理员强制解散任意房间并清理内存与广播通知。
+func (s *RoomService) AdminDismissRoom(roomCode string) error {
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return fmt.Errorf("room not found")
+	}
+	return s.closeExpiredRoom(room.RoomCode)
+}
+
+// AdminFinishMatchEarly 允许管理员强制提前结束正在进行的对局并广播整场结算。
+func (s *RoomService) AdminFinishMatchEarly(roomCode string) (domain.MatchSummary, error) {
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return domain.MatchSummary{}, fmt.Errorf("room not found")
+	}
+	if room.Status != domain.RoomStatusPlaying {
+		return domain.MatchSummary{}, fmt.Errorf("room not playing")
+	}
+	if currentRound := s.runtimes.GetOrCreate(room.RoomCode).SnapshotRound(); currentRound != nil {
+		if currentRound.Result != nil {
+			_ = s.saveRoundResultOnce(room.RoomCode, currentRound)
+		}
+		s.lastRoundDealer[room.RoomCode] = currentRound.DealerSeatIndex
+		if active := currentRound.GetActiveSeatIndices(); len(active) > 0 {
+			s.lastActiveSeats[room.RoomCode] = active
+		}
+	}
+	room.Status = domain.RoomStatusFinished
+	s.runtimes.Delete(room.RoomCode)
+	_ = s.deleteRoomRuntime(room.RoomCode)
+
+	summary, err := s.buildMatchSummary(room, true)
+	if err != nil {
+		return domain.MatchSummary{}, err
+	}
+	s.summaries[room.RoomCode] = summary
+	if err := s.saveMatchSummary(room.RoomCode, summary); err != nil {
+		return domain.MatchSummary{}, err
+	}
+	if err := s.saveRoom(room); err != nil {
+		return domain.MatchSummary{}, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	s.broadcaster.PublishMatchSummary(room.RoomCode, summary)
+	return summary, nil
+}
+
+// AdminTransferOwner 允许管理员直接将房主权限移交给指定座位。
+func (s *RoomService) AdminTransferOwner(roomCode string, targetSeatIndex int) (*domain.Room, error) {
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return nil, fmt.Errorf("room not found")
+	}
+	if targetSeatIndex < 0 || targetSeatIndex >= len(room.Seats) {
+		return nil, fmt.Errorf("invalid seat index")
+	}
+	target := room.Seats[targetSeatIndex]
+	if target.PlayerID == "" {
+		return nil, fmt.Errorf("target seat is empty")
+	}
+	room.OwnerPlayerID = target.PlayerID
+	for i := range room.Seats {
+		room.Seats[i].Owner = room.Seats[i].PlayerID == target.PlayerID
+	}
+	if err := s.saveRoom(room); err != nil {
+		return nil, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	if room.Status == domain.RoomStatusPlaying {
+		if round := s.runtimes.GetOrCreate(room.RoomCode).SnapshotRound(); round != nil {
+			timeout := s.runtimes.GetOrCreate(room.RoomCode).SnapshotTimeout()
+			s.publishTableSnapshotWithTimeout(room, round, timeout)
+		}
+	}
+	return room, nil
+}
+
+// AdminClearRoomPassword 允许管理员清除房间密码，将其恢复为公开房。
+func (s *RoomService) AdminClearRoomPassword(roomCode string) (*domain.Room, error) {
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return nil, fmt.Errorf("room not found")
+	}
+	room.PasswordHash = ""
+	room.HasPassword = false
+	if err := s.saveRoom(room); err != nil {
+		return nil, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	return room, nil
+}
+
+// AdminSweepExpiredRooms 手动清理一次所有超时房间，返回清理的数量。
+func (s *RoomService) AdminSweepExpiredRooms() int {
+	now := time.Now()
+	expired := make([]string, 0)
+	for roomCode, room := range s.rooms {
+		if isRoomExpired(room, now) {
+			expired = append(expired, roomCode)
+		}
+	}
+	cleaned := 0
+	for _, roomCode := range expired {
+		if err := s.closeExpiredRoom(roomCode); err == nil {
+			cleaned++
+		}
+	}
+	return cleaned
+}
+
+// AdminListReplays 返回可回放的小局列表（倒序），支持按房号或玩家昵称筛选。
+func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
+	q := strings.ToLower(strings.TrimSpace(query))
+	var models []store.RoundOpeningModel
+
+	if s.repo != nil {
+		if adminRepo, ok := s.repo.(store.AdminRepository); ok {
+			if list, err := adminRepo.ListAllRoundOpenings(200); err == nil {
+				models = list
+			}
+		}
+	} else {
+		s.logMu.Lock()
+		for _, opening := range s.openings {
+			models = append(models, opening)
+		}
+		s.logMu.Unlock()
+		sort.Slice(models, func(i, j int) bool {
+			if !models[i].CreatedAt.Equal(models[j].CreatedAt) {
+				return models[i].CreatedAt.After(models[j].CreatedAt)
+			}
+			if models[i].RoomCode != models[j].RoomCode {
+				return models[i].RoomCode > models[j].RoomCode
+			}
+			return models[i].RoundIndex > models[j].RoundIndex
+		})
+	}
+
+	joinByRoom := map[string]string{}
+	ruleByRoom := map[string]string{}
+	for code, room := range s.rooms {
+		if room == nil {
+			continue
+		}
+		joinByRoom[code] = room.JoinCode
+		ruleByRoom[code] = string(domain.NormalizeRuleSet(room.RuleSet))
+	}
+
+	items := make([]AdminReplayRoundInfo, 0, len(models))
+	for _, model := range models {
+		var seats []domain.Seat
+		_ = json.Unmarshal(model.SeatsJSON, &seats)
+		players := make([]string, 0, len(seats))
+		matchedPlayer := false
+		for _, seat := range seats {
+			if seat.Nickname != "" {
+				players = append(players, seat.Nickname)
+				if q != "" && strings.Contains(strings.ToLower(seat.Nickname), q) {
+					matchedPlayer = true
+				}
+			}
+		}
+
+		joinCode := joinByRoom[model.RoomCode]
+		ruleSet := ruleByRoom[model.RoomCode]
+		if ruleSet == "" {
+			var snap domain.RoundState
+			if err := json.Unmarshal(model.SnapshotJSON, &snap); err == nil {
+				ruleSet = string(domain.NormalizeRuleSet(snap.RuleSet))
+			}
+		}
+
+		if q != "" {
+			codeMatch := strings.Contains(strings.ToLower(model.RoomCode), q) ||
+				strings.Contains(strings.ToLower(joinCode), q)
+			if !codeMatch && !matchedPlayer {
+				continue
+			}
+		}
+
+		winnerLine := ""
+		if res := s.findRoundResult(model.RoomCode, model.RoundIndex); res != nil {
+			if res.IsLiuju {
+				winnerLine = "流局"
+			} else if len(res.WinnerSeats) > 0 {
+				names := make([]string, 0, len(res.WinnerSeats))
+				for _, ws := range res.WinnerSeats {
+					names = append(names, seatNameFromList(seats, ws))
+				}
+				winnerLine = strings.Join(names, "、") + " 胡牌"
+			}
+		}
+
+		createdAt := ""
+		if !model.CreatedAt.IsZero() {
+			createdAt = model.CreatedAt.Format(time.RFC3339)
+		}
+		items = append(items, AdminReplayRoundInfo{
+			RoomCode:   model.RoomCode,
+			JoinCode:   joinCode,
+			RoundIndex: model.RoundIndex,
+			RuleSet:    ruleSet,
+			Players:    players,
+			CreatedAt:  createdAt,
+			WinnerLine: winnerLine,
+		})
+	}
+	return items
+}
+
+// BuildRoundReplay 基于开局快照与操作日志逐帧重演，生成上帝视角录像回放数据。
+func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRoundReplay, error) {
+	resolvedCode := roomCode
+	if room, ok := s.resolveRoom(roomCode); ok {
+		resolvedCode = room.RoomCode
+	}
+	opening, err := s.loadRoundOpening(resolvedCode, roundIndex)
+	if err != nil {
+		return AdminRoundReplay{}, fmt.Errorf("round replay not found")
+	}
+	actions, err := s.loadRoundActions(resolvedCode, roundIndex)
+	if err != nil {
+		return AdminRoundReplay{}, err
+	}
+
+	var round domain.RoundState
+	if err := json.Unmarshal(opening.SnapshotJSON, &round); err != nil {
+		return AdminRoundReplay{}, fmt.Errorf("invalid opening snapshot")
+	}
+	var openingSeats []domain.Seat
+	_ = json.Unmarshal(opening.SeatsJSON, &openingSeats)
+
+	seatMeta := make([]domain.Seat, 4)
+	for i := 0; i < 4; i++ {
+		seatMeta[i] = domain.Seat{SeatIndex: i}
+	}
+	for _, seat := range openingSeats {
+		if seat.SeatIndex >= 0 && seat.SeatIndex < 4 {
+			seatMeta[seat.SeatIndex] = seat
+		}
+	}
+
+	stateSeats := make([]AdminReplaySeatState, 4)
+	for i := 0; i < 4; i++ {
+		concealed := make([]string, 0, len(round.Hands[i].ConcealedTiles))
+		for _, t := range round.Hands[i].ConcealedTiles {
+			concealed = append(concealed, t.DisplayLabel())
+		}
+		discards := make([]string, 0, len(round.Hands[i].DiscardedTiles))
+		for _, t := range round.Hands[i].DiscardedTiles {
+			discards = append(discards, t.DisplayLabel())
+		}
+		melds := make([][]string, 0, len(round.Hands[i].Melds))
+		for _, grp := range round.Hands[i].Melds {
+			row := make([]string, 0, len(grp))
+			for _, t := range grp {
+				row = append(row, t.DisplayLabel())
+			}
+			melds = append(melds, row)
+		}
+		nickname := seatMeta[i].Nickname
+		if nickname == "" {
+			nickname = fmt.Sprintf("座位 %d", i+1)
+		}
+		stateSeats[i] = AdminReplaySeatState{
+			SeatIndex:      i,
+			PlayerID:       seatMeta[i].PlayerID,
+			Nickname:       nickname,
+			Avatar:         seatMeta[i].Avatar,
+			Level:          seatMeta[i].Level,
+			Title:          seatMeta[i].Title,
+			ConcealedTiles: concealed,
+			Melds:          melds,
+			Discards:       discards,
+			LatestDraw:     round.Hands[i].LatestDraw.DisplayLabel(),
+		}
+	}
+
+	wallRemaining := len(round.Wall)
+	currentTurn := round.CurrentTurnSeatIndex
+	dealerSeat := round.DealerSeatIndex
+	phase := string(round.Phase)
+	lastDiscardSeat := -1
+	lastDiscardTile := ""
+
+	createdAt := ""
+	if !opening.CreatedAt.IsZero() {
+		createdAt = opening.CreatedAt.Format(time.RFC3339)
+	}
+
+	frames := make([]AdminReplayFrame, 0, len(actions)+1)
+	frames = append(frames, AdminReplayFrame{
+		Step:                 0,
+		Seq:                  0,
+		Timestamp:            createdAt,
+		SeatIndex:            dealerSeat,
+		Nickname:             stateSeats[clampSeat(dealerSeat)].Nickname,
+		Source:               "system",
+		Action:               "opening",
+		Accepted:             true,
+		Description:          fmt.Sprintf("开局发牌完成 · 庄家 %s", stateSeats[clampSeat(dealerSeat)].Nickname),
+		Phase:                phase,
+		DealerSeatIndex:      dealerSeat,
+		CurrentTurnSeatIndex: currentTurn,
+		WallRemaining:        wallRemaining,
+		LastDiscardSeat:      lastDiscardSeat,
+		LastDiscardTile:      lastDiscardTile,
+		Seats:                cloneReplaySeats(stateSeats),
+	})
+
+	rejectedCount := 0
+	timeoutCount := 0
+
+	for idx, entry := range actions {
+		if !entry.Accepted {
+			rejectedCount++
+		}
+		if entry.Source == actionSourceTimeout {
+			timeoutCount++
+		}
+
+		seat := entry.SeatIndex
+		tileLabel := domain.Tile(entry.Tile).DisplayLabel()
+		if entry.Accepted {
+			switch entry.Action {
+			case actionDraw:
+				if seat >= 0 && seat < 4 && tileLabel != "" {
+					stateSeats[seat].ConcealedTiles = append(stateSeats[seat].ConcealedTiles, tileLabel)
+					stateSeats[seat].LatestDraw = tileLabel
+					currentTurn = seat
+					if wallRemaining > 0 {
+						wallRemaining--
+					}
+					phase = string(domain.RoundPhaseActing)
+				}
+			case string(domain.ActionDiscard):
+				if seat >= 0 && seat < 4 && tileLabel != "" {
+					stateSeats[seat].ConcealedTiles = removeTileCopies(stateSeats[seat].ConcealedTiles, tileLabel, 1)
+					stateSeats[seat].Discards = append(stateSeats[seat].Discards, tileLabel)
+					stateSeats[seat].LatestDraw = ""
+					lastDiscardSeat = seat
+					lastDiscardTile = tileLabel
+					currentTurn = seat
+				}
+			case string(domain.ActionPong):
+				if seat >= 0 && seat < 4 && tileLabel != "" {
+					stateSeats[seat].ConcealedTiles = removeTileCopies(stateSeats[seat].ConcealedTiles, tileLabel, 2)
+					if lastDiscardSeat >= 0 && lastDiscardSeat < 4 {
+						stateSeats[lastDiscardSeat].Discards = popLastMatchingTile(stateSeats[lastDiscardSeat].Discards, tileLabel)
+					}
+					stateSeats[seat].Melds = append(stateSeats[seat].Melds, []string{tileLabel, tileLabel, tileLabel})
+					stateSeats[seat].LatestDraw = ""
+					currentTurn = seat
+					phase = string(domain.RoundPhaseActing)
+				}
+			case string(domain.ActionMingKong):
+				if seat >= 0 && seat < 4 && tileLabel != "" {
+					stateSeats[seat].ConcealedTiles = removeTileCopies(stateSeats[seat].ConcealedTiles, tileLabel, 3)
+					if lastDiscardSeat >= 0 && lastDiscardSeat < 4 {
+						stateSeats[lastDiscardSeat].Discards = popLastMatchingTile(stateSeats[lastDiscardSeat].Discards, tileLabel)
+					}
+					stateSeats[seat].Melds = append(stateSeats[seat].Melds, []string{tileLabel, tileLabel, tileLabel, tileLabel})
+					stateSeats[seat].LatestDraw = ""
+					currentTurn = seat
+				}
+			case string(domain.ActionAnKong):
+				if seat >= 0 && seat < 4 && tileLabel != "" {
+					stateSeats[seat].ConcealedTiles = removeTileCopies(stateSeats[seat].ConcealedTiles, tileLabel, 4)
+					stateSeats[seat].Melds = append(stateSeats[seat].Melds, []string{tileLabel, tileLabel, tileLabel, tileLabel})
+					stateSeats[seat].LatestDraw = ""
+					currentTurn = seat
+				}
+			case string(domain.ActionBuKong):
+				if seat >= 0 && seat < 4 && tileLabel != "" {
+					stateSeats[seat].ConcealedTiles = removeTileCopies(stateSeats[seat].ConcealedTiles, tileLabel, 1)
+					upgraded := false
+					for mIdx := range stateSeats[seat].Melds {
+						meld := stateSeats[seat].Melds[mIdx]
+						if len(meld) == 3 && meld[0] == tileLabel {
+							stateSeats[seat].Melds[mIdx] = append(meld, tileLabel)
+							upgraded = true
+							break
+						}
+					}
+					if !upgraded {
+						stateSeats[seat].Melds = append(stateSeats[seat].Melds, []string{tileLabel, tileLabel, tileLabel, tileLabel})
+					}
+					stateSeats[seat].LatestDraw = ""
+					currentTurn = seat
+				}
+			case string(domain.ActionHu), actionSettle:
+				phase = string(domain.RoundPhaseSettling)
+				if seat >= 0 && seat < 4 {
+					currentTurn = seat
+				}
+			}
+		}
+
+		ts := ""
+		if !entry.CreatedAt.IsZero() {
+			ts = entry.CreatedAt.Format(time.RFC3339)
+		}
+		nick := entry.Nickname
+		if nick == "" && seat >= 0 && seat < 4 {
+			nick = stateSeats[seat].Nickname
+		}
+		frames = append(frames, AdminReplayFrame{
+			Step:                 idx + 1,
+			Seq:                  entry.Seq,
+			Timestamp:            ts,
+			SeatIndex:            seat,
+			Nickname:             nick,
+			Source:               entry.Source,
+			Action:               entry.Action,
+			Tile:                 tileLabel,
+			Accepted:             entry.Accepted,
+			RejectReason:         entry.RejectReason,
+			Detail:               entry.Detail,
+			Description:          describeReplayAction(nick, entry, tileLabel),
+			Phase:                phase,
+			DealerSeatIndex:      dealerSeat,
+			CurrentTurnSeatIndex: currentTurn,
+			WallRemaining:        wallRemaining,
+			LastDiscardSeat:      lastDiscardSeat,
+			LastDiscardTile:      lastDiscardTile,
+			Seats:                cloneReplaySeats(stateSeats),
+		})
+	}
+
+	var resultSummary *AdminReplayResultSummary
+	if res := s.findRoundResult(resolvedCode, roundIndex); res != nil {
+		winners := make([]string, 0, len(res.WinnerSeats))
+		for _, ws := range res.WinnerSeats {
+			winners = append(winners, seatNameFromList(openingSeats, ws))
+		}
+		bonusTiles := make([]string, 0, len(res.BonusTiles))
+		for _, bt := range res.BonusTiles {
+			bonusTiles = append(bonusTiles, bt.DisplayLabel())
+		}
+		deltas := map[string]int{}
+		for seatIdx, delta := range res.ScoreDeltas {
+			deltas[seatNameFromList(openingSeats, seatIdx)] = delta
+		}
+		resultSummary = &AdminReplayResultSummary{
+			IsLiuju:      res.IsLiuju,
+			WinType:      res.WinType,
+			WinnerNames:  winners,
+			BonusTile:    res.BonusTile.DisplayLabel(),
+			BonusTiles:   bonusTiles,
+			Multiplier:   res.AppliedMultiplier,
+			PatternLabel: res.AppliedMultiplierReason,
+			ScoreDeltas:  deltas,
+		}
+	}
+
+	wildcard := ""
+	if domain.NormalizeRuleSet(round.RuleSet) == domain.RuleSetHongzhong {
+		wildcard = "中"
+	}
+
+	return AdminRoundReplay{
+		RoomCode:      resolvedCode,
+		RoundIndex:    roundIndex,
+		RuleSet:       string(domain.NormalizeRuleSet(round.RuleSet)),
+		WildcardTile:  wildcard,
+		CreatedAt:     createdAt,
+		TotalFrames:   len(frames),
+		RejectedCount: rejectedCount,
+		TimeoutCount:  timeoutCount,
+		Frames:        frames,
+		Result:        resultSummary,
+	}, nil
+}
+
+func (s *RoomService) findRoundResult(roomCode string, roundIndex int) *domain.RoundResult {
+	if list, ok := s.roundResults[roomCode]; ok {
+		if roundIndex >= 1 && roundIndex <= len(list) {
+			copied := list[roundIndex-1]
+			return &copied
+		}
+	}
+	if s.repo != nil {
+		if models, err := s.repo.ListRoundResults(roomCode); err == nil {
+			for _, model := range models {
+				if model.RoundIndex == roundIndex {
+					var res domain.RoundResult
+					if err := json.Unmarshal(model.ResultJSON, &res); err == nil {
+						return &res
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func seatNameFromList(seats []domain.Seat, seatIndex int) string {
+	for _, seat := range seats {
+		if seat.SeatIndex == seatIndex && seat.Nickname != "" {
+			return seat.Nickname
+		}
+	}
+	return fmt.Sprintf("座位 %d", seatIndex+1)
+}
+
+func clampSeat(seat int) int {
+	if seat < 0 || seat >= 4 {
+		return 0
+	}
+	return seat
+}
+
+func cloneReplaySeats(src []AdminReplaySeatState) []AdminReplaySeatState {
+	out := make([]AdminReplaySeatState, len(src))
+	for i, seat := range src {
+		melds := make([][]string, len(seat.Melds))
+		for mIdx, grp := range seat.Melds {
+			melds[mIdx] = append([]string(nil), grp...)
+		}
+		out[i] = AdminReplaySeatState{
+			SeatIndex:      seat.SeatIndex,
+			PlayerID:       seat.PlayerID,
+			Nickname:       seat.Nickname,
+			Avatar:         seat.Avatar,
+			Level:          seat.Level,
+			Title:          seat.Title,
+			ConcealedTiles: append([]string(nil), seat.ConcealedTiles...),
+			Melds:          melds,
+			Discards:       append([]string(nil), seat.Discards...),
+			LatestDraw:     seat.LatestDraw,
+		}
+	}
+	return out
+}
+
+func removeTileCopies(tiles []string, target string, count int) []string {
+	if count <= 0 || len(tiles) == 0 {
+		return tiles
+	}
+	out := make([]string, 0, len(tiles))
+	removed := 0
+	for _, t := range tiles {
+		if t == target && removed < count {
+			removed++
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+func popLastMatchingTile(tiles []string, target string) []string {
+	for i := len(tiles) - 1; i >= 0; i-- {
+		if tiles[i] == target {
+			return append(tiles[:i], tiles[i+1:]...)
+		}
+	}
+	return tiles
+}
+
+func describeReplayAction(nickname string, entry store.RoundActionLogModel, tileLabel string) string {
+	actor := nickname
+	if actor == "" {
+		actor = "系统"
+	}
+	prefix := ""
+	if entry.Source == actionSourceTimeout {
+		prefix = "[超时托管] "
+	}
+	actionName := map[string]string{
+		actionDraw:                    "摸牌",
+		string(domain.ActionDiscard):  "出牌",
+		string(domain.ActionPong):     "碰",
+		string(domain.ActionMingKong): "明杠",
+		string(domain.ActionAnKong):   "暗杠",
+		string(domain.ActionBuKong):   "补杠",
+		string(domain.ActionHu):       "胡牌",
+		string(domain.ActionPass):     "过",
+		actionSettle:                  "本局结算",
+	}[entry.Action]
+	if actionName == "" {
+		actionName = entry.Action
+	}
+	base := fmt.Sprintf("%s%s %s", prefix, actor, actionName)
+	if tileLabel != "" {
+		base += " " + tileLabel
+	}
+	if !entry.Accepted {
+		if entry.RejectReason != "" {
+			return base + "（被拒绝：" + entry.RejectReason + "）"
+		}
+		return base + "（被拒绝）"
+	}
+	if entry.Detail != "" {
+		base += " · " + entry.Detail
+	}
+	return base
+}

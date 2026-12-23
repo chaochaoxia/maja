@@ -10,6 +10,8 @@ type Dependencies struct {
 	AuthService authService
 	// RoomSocketHandler 表示房间 WebSocket 连接入口处理函数。
 	RoomSocketHandler gin.HandlerFunc
+	// WSStats 表示可选的 WebSocket 连接统计提供方。
+	WSStats wsStatsProvider
 }
 
 // createRoomRequest 表示建房接口的请求体。

@@ -1,6 +1,18 @@
 import { readAuthToken } from '../app/auth-context'
 import { resolveApiUrl } from './server'
-import type { ActiveRoomInfo, ContinueVote, MatchSummary, OnlineRoomItem, Room, RuleSet, UserProfile } from '../types/protocol'
+import type {
+  ActiveRoomInfo,
+  AdminOverview,
+  AdminReplayRoundInfo,
+  AdminRoomItem,
+  AdminRoundReplay,
+  ContinueVote,
+  MatchSummary,
+  OnlineRoomItem,
+  Room,
+  RuleSet,
+  UserProfile,
+} from '../types/protocol'
 
 type RoomEnvelope = {
   room: Room
@@ -341,4 +353,141 @@ export async function dismissRoom(roomCode: string, playerToken: string): Promis
     err.status = response.status
     throw err
   }
+}
+
+export async function fetchAdminOverview(): Promise<AdminOverview> {
+  const response = await fetch(resolveApiUrl('/api/admin/overview'), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ overview: AdminOverview }>(response)
+  return data.overview
+}
+
+export async function fetchAdminRooms(params?: { status?: string; q?: string }): Promise<AdminRoomItem[]> {
+  const search = new URLSearchParams()
+  if (params?.status) {
+    search.set('status', params.status)
+  }
+  if (params?.q?.trim()) {
+    search.set('q', params.q.trim())
+  }
+  const suffix = search.toString() ? `?${search.toString()}` : ''
+  const response = await fetch(resolveApiUrl(`/api/admin/rooms${suffix}`), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ rooms?: AdminRoomItem[] }>(response)
+  return Array.isArray(data.rooms) ? data.rooms : []
+}
+
+export async function adminSweepExpiredRooms(): Promise<number> {
+  const response = await fetch(resolveApiUrl('/api/admin/rooms/sweep'), {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ cleaned?: number }>(response)
+  return data.cleaned ?? 0
+}
+
+export async function adminDismissRoom(roomCode: string): Promise<void> {
+  const response = await fetch(resolveApiUrl(`/api/admin/rooms/${roomCode}/dismiss`), {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  await readJSONOrThrow<{ ok: boolean }>(response)
+}
+
+export async function adminFinishMatchEarly(roomCode: string): Promise<MatchSummary> {
+  const response = await fetch(resolveApiUrl(`/api/admin/rooms/${roomCode}/finish`), {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ summary: MatchSummary }>(response)
+  return data.summary
+}
+
+export async function adminTransferOwner(roomCode: string, targetSeatIndex: number): Promise<Room> {
+  const response = await fetch(resolveApiUrl(`/api/admin/rooms/${roomCode}/transfer-owner`), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetSeatIndex }),
+  })
+  const data = await readJSONOrThrow<{ room: Room }>(response)
+  return data.room
+}
+
+export async function adminClearRoomPassword(roomCode: string): Promise<Room> {
+  const response = await fetch(resolveApiUrl(`/api/admin/rooms/${roomCode}/clear-password`), {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ room: Room }>(response)
+  return data.room
+}
+
+export async function fetchAdminUsers(q?: string): Promise<{ users: UserProfile[]; todayNew: number }> {
+  const search = new URLSearchParams()
+  if (q?.trim()) {
+    search.set('q', q.trim())
+  }
+  const suffix = search.toString() ? `?${search.toString()}` : ''
+  const response = await fetch(resolveApiUrl(`/api/admin/users${suffix}`), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ users?: UserProfile[]; todayNew?: number }>(response)
+  return {
+    users: Array.isArray(data.users) ? data.users : [],
+    todayNew: data.todayNew ?? 0,
+  }
+}
+
+export async function adminUpdateUser(
+  userID: string,
+  payload: { nickname?: string; resetAvatar?: boolean; exp?: number; role?: string; banned?: boolean },
+): Promise<UserProfile> {
+  const response = await fetch(resolveApiUrl(`/api/admin/users/${userID}`), {
+    method: 'PATCH',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  })
+  const data = await readJSONOrThrow<{ user: UserProfile }>(response)
+  return data.user
+}
+
+export async function adminResetUserPassword(userID: string, newPassword: string): Promise<void> {
+  const response = await fetch(resolveApiUrl(`/api/admin/users/${userID}/reset-password`), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ newPassword }),
+  })
+  await readJSONOrThrow<{ ok: boolean }>(response)
+}
+
+export async function adminKickUser(userID: string): Promise<number> {
+  const response = await fetch(resolveApiUrl(`/api/admin/users/${userID}/kick`), {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ revokedSessions?: number }>(response)
+  return data.revokedSessions ?? 0
+}
+
+export async function fetchAdminReplays(q?: string): Promise<AdminReplayRoundInfo[]> {
+  const search = new URLSearchParams()
+  if (q?.trim()) {
+    search.set('q', q.trim())
+  }
+  const suffix = search.toString() ? `?${search.toString()}` : ''
+  const response = await fetch(resolveApiUrl(`/api/admin/replays${suffix}`), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ replays?: AdminReplayRoundInfo[] }>(response)
+  return Array.isArray(data.replays) ? data.replays : []
+}
+
+export async function fetchAdminRoundReplay(roomCode: string, roundIndex: number): Promise<AdminRoundReplay> {
+  const response = await fetch(resolveApiUrl(`/api/admin/replays/${roomCode}/${roundIndex}`), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ replay: AdminRoundReplay }>(response)
+  return data.replay
 }

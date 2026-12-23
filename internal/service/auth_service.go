@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maja/internal/domain"
 	"maja/internal/store"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -25,9 +26,12 @@ type authUserRecord struct {
 	PasswordHash string
 	Nickname     string
 	Avatar       string
+	Role         string
+	Banned       bool
 	Exp          int
 	RoundsPlayed int
 	HuWins       int
+	CreatedAt    time.Time
 }
 
 type authSessionRecord struct {
@@ -86,9 +90,12 @@ func (s *AuthService) RestoreFromRepository() error {
 			PasswordHash: model.PasswordHash,
 			Nickname:     model.Nickname,
 			Avatar:       model.Avatar,
+			Role:         domain.NormalizeUserRole(model.Role),
+			Banned:       model.Banned,
 			Exp:          model.Exp,
 			RoundsPlayed: model.RoundsPlayed,
 			HuWins:       model.HuWins,
+			CreatedAt:    model.CreatedAt,
 		}
 		s.usersByID[rec.UserID] = rec
 		s.userIDByName[strings.ToLower(rec.Username)] = rec.UserID
@@ -166,6 +173,8 @@ func (s *AuthService) Register(input RegisterInput) (domain.User, string, error)
 		PasswordHash: string(hashBytes),
 		Nickname:     nickname,
 		Avatar:       avatar,
+		Role:         domain.UserRolePlayer,
+		CreatedAt:    time.Now(),
 	}
 	if err := s.saveUserLocked(rec); err != nil {
 		return domain.User{}, "", err
@@ -197,6 +206,9 @@ func (s *AuthService) Login(username string, password string) (domain.User, stri
 	rec := s.usersByID[userID]
 	if rec == nil || bcrypt.CompareHashAndPassword([]byte(rec.PasswordHash), []byte(password)) != nil {
 		return domain.User{}, "", fmt.Errorf("invalid credentials")
+	}
+	if rec.Banned {
+		return domain.User{}, "", fmt.Errorf("account is banned")
 	}
 
 	token, err := s.issueSessionLocked(userID)
@@ -241,7 +253,7 @@ func (s *AuthService) Authenticate(token string) (domain.User, bool) {
 		return domain.User{}, false
 	}
 	rec, ok := s.usersByID[sess.UserID]
-	if !ok || rec == nil {
+	if !ok || rec == nil || rec.Banned {
 		s.mu.RUnlock()
 		return domain.User{}, false
 	}
@@ -410,10 +422,175 @@ func (s *AuthService) saveUserLocked(rec *authUserRecord) error {
 		PasswordHash: rec.PasswordHash,
 		Nickname:     rec.Nickname,
 		Avatar:       rec.Avatar,
+		Role:         domain.NormalizeUserRole(rec.Role),
+		Banned:       rec.Banned,
 		Exp:          rec.Exp,
 		RoundsPlayed: rec.RoundsPlayed,
 		HuWins:       rec.HuWins,
 	})
+}
+
+// AdminUpdateUserInput 描述管理员可修改的用户字段。
+type AdminUpdateUserInput struct {
+	Nickname    *string
+	ResetAvatar bool
+	Exp         *int
+	Role        *string
+	Banned      *bool
+}
+
+// ListUsersForAdmin 返回注册用户列表（支持按账号/昵称关键字筛选）及今日新增统计。
+func (s *AuthService) ListUsersForAdmin(query string) ([]domain.User, int) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	q := strings.ToLower(strings.TrimSpace(query))
+	now := time.Now()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	todayNew := 0
+	users := make([]domain.User, 0, len(s.usersByID))
+	for _, rec := range s.usersByID {
+		if rec == nil {
+			continue
+		}
+		if !rec.CreatedAt.IsZero() && !rec.CreatedAt.Before(todayStart) {
+			todayNew++
+		}
+		if q != "" &&
+			!strings.Contains(strings.ToLower(rec.Username), q) &&
+			!strings.Contains(strings.ToLower(rec.Nickname), q) &&
+			!strings.Contains(strings.ToLower(rec.UserID), q) {
+			continue
+		}
+		users = append(users, toDomainUser(rec))
+	}
+	sort.Slice(users, func(i, j int) bool {
+		if users[i].Role != users[j].Role {
+			return users[i].Role == domain.UserRoleAdmin
+		}
+		if users[i].Exp != users[j].Exp {
+			return users[i].Exp > users[j].Exp
+		}
+		return users[i].Username < users[j].Username
+	})
+	return users, todayNew
+}
+
+// SetUserRole 直接设置账号角色（用于初始化或测试）。
+func (s *AuthService) SetUserRole(userID string, role string) (domain.User, error) {
+	normalized := domain.NormalizeUserRole(role)
+	return s.AdminUpdateUser(userID, AdminUpdateUserInput{Role: &normalized})
+}
+
+// AdminUpdateUser 允许管理员修改玩家昵称、重置头像、调整经验、角色或封禁状态。
+func (s *AuthService) AdminUpdateUser(userID string, input AdminUpdateUserInput) (domain.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, ok := s.usersByID[userID]
+	if !ok || rec == nil {
+		return domain.User{}, fmt.Errorf("user not found")
+	}
+
+	if input.Nickname != nil {
+		trimmed := strings.TrimSpace(*input.Nickname)
+		if err := validateNickname(trimmed); err != nil {
+			return domain.User{}, err
+		}
+		rec.Nickname = trimmed
+	}
+	if input.ResetAvatar {
+		rec.Avatar = "avatar-1"
+	}
+	if input.Exp != nil {
+		if *input.Exp < 0 {
+			return domain.User{}, fmt.Errorf("invalid exp")
+		}
+		rec.Exp = *input.Exp
+	}
+	if input.Role != nil {
+		role := strings.ToLower(strings.TrimSpace(*input.Role))
+		if role != domain.UserRolePlayer && role != domain.UserRoleAdmin {
+			return domain.User{}, fmt.Errorf("invalid role")
+		}
+		rec.Role = role
+	}
+	if input.Banned != nil {
+		rec.Banned = *input.Banned
+		if rec.Banned {
+			s.revokeUserSessionsLocked(rec.UserID)
+		}
+	}
+
+	if err := s.saveUserLocked(rec); err != nil {
+		return domain.User{}, err
+	}
+	return toDomainUser(rec), nil
+}
+
+// AdminResetPassword 允许管理员直接重置玩家密码并撤销旧登录态。
+func (s *AuthService) AdminResetPassword(userID string, newPassword string) error {
+	if err := validatePassword(newPassword); err != nil {
+		return err
+	}
+	hashBytes, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, ok := s.usersByID[userID]
+	if !ok || rec == nil {
+		return fmt.Errorf("user not found")
+	}
+	rec.PasswordHash = string(hashBytes)
+	if err := s.saveUserLocked(rec); err != nil {
+		return err
+	}
+	s.revokeUserSessionsLocked(rec.UserID)
+	return nil
+}
+
+// AdminKickUser 强制撤销指定用户的全部登录会话。
+func (s *AuthService) AdminKickUser(userID string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.usersByID[userID]; !ok {
+		return 0, fmt.Errorf("user not found")
+	}
+	return s.revokeUserSessionsLocked(userID), nil
+}
+
+// ActiveSessionCount 返回当前有效的登录会话数。
+func (s *AuthService) ActiveSessionCount() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	now := time.Now()
+	count := 0
+	for _, sess := range s.sessions {
+		if sess.ExpiresAt.IsZero() || sess.ExpiresAt.After(now) {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *AuthService) revokeUserSessionsLocked(userID string) int {
+	removed := 0
+	for token, sess := range s.sessions {
+		if sess.UserID != userID {
+			continue
+		}
+		delete(s.sessions, token)
+		removed++
+		if s.repo != nil {
+			_ = s.repo.DeleteAuthSession(token)
+		}
+	}
+	return removed
 }
 
 func (s *AuthService) issueSessionLocked(userID string) (string, error) {
@@ -452,11 +629,17 @@ func (s *AuthService) nextUserIDLocked() string {
 
 func toDomainUser(rec *authUserRecord) domain.User {
 	progress := domain.ComputeLevel(rec.Exp)
+	createdAt := ""
+	if !rec.CreatedAt.IsZero() {
+		createdAt = rec.CreatedAt.Format(time.RFC3339)
+	}
 	return domain.User{
 		UserID:          rec.UserID,
 		Username:        rec.Username,
 		Nickname:        rec.Nickname,
 		Avatar:          rec.Avatar,
+		Role:            domain.NormalizeUserRole(rec.Role),
+		Banned:          rec.Banned,
 		Exp:             rec.Exp,
 		RoundsPlayed:    rec.RoundsPlayed,
 		HuWins:          rec.HuWins,
@@ -465,6 +648,7 @@ func toDomainUser(rec *authUserRecord) domain.User {
 		CurrentLevelExp: progress.CurrentLevelExp,
 		NextLevelExp:    progress.NextLevelExp,
 		MaxLevel:        progress.MaxLevel,
+		CreatedAt:       createdAt,
 	}
 }
 

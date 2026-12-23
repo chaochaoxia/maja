@@ -47,6 +47,13 @@ func NewHub() *Hub {
 	}
 }
 
+// ConnectionStats 返回当前在线 WebSocket 客户端数和活跃订阅房间数。
+func (h *Hub) ConnectionStats() (int, int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clientRooms), len(h.clientsByRoom)
+}
+
 // Subscribe 注册客户端订阅到指定房间。
 func (h *Hub) Subscribe(roomCode string, client *Client) {
 	h.mu.Lock()

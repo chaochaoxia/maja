@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Award, DoorOpen, Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Sparkles, UserCog, X } from 'lucide-react'
+import { Award, DoorOpen, Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Sparkles, UserCog, X } from 'lucide-react'
 import {
   clearAuthSession,
   clearGuestIdentity,
@@ -364,6 +364,16 @@ export function JoinRoomPage() {
                 <Award size={15} />
                 <span>等级图鉴</span>
               </button>
+              {authUser.role === 'admin' ? (
+                <button
+                  type="button"
+                  className="df-nav-btn df-nav-admin-btn"
+                  onClick={() => navigate('/admin')}
+                >
+                  <Shield size={15} />
+                  <span>管理后台</span>
+                </button>
+              ) : null}
             </>
           ) : null}
           {showDownload ? (

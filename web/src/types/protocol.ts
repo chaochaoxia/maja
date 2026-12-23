@@ -7,6 +7,8 @@ export type UserProfile = {
   username: string
   nickname: string
   avatar: string
+  role?: 'player' | 'admin' | string
+  banned?: boolean
   exp: number
   roundsPlayed: number
   huWins: number
@@ -15,6 +17,7 @@ export type UserProfile = {
   currentLevelExp: number
   nextLevelExp: number
   maxLevel: boolean
+  createdAt?: string
 }
 
 export type GuestIdentity = {
@@ -300,4 +303,109 @@ export type TableStatePayload = {
 export type TableState = TableStatePayload & {
   networkStatus: string
   matchSummary?: MatchSummary
+}
+
+export type AdminOverview = {
+  wsConnections: number
+  wsActiveRooms: number
+  activeRooms: number
+  waitingRooms: number
+  playingRooms: number
+  finishedRooms: number
+  soloRooms: number
+  classicRooms: number
+  hongzhongRooms: number
+  totalUsers: number
+  todayNewUsers: number
+  activeSessions: number
+  recordedRounds: number
+  uptimeSeconds: number
+  goroutines: number
+  memoryAllocMb: number
+  mysqlConnected: boolean
+}
+
+export type AdminRoomItem = {
+  roomCode: string
+  joinCode: string
+  status: string
+  ruleSet: RuleSet
+  solo: boolean
+  hasPassword: boolean
+  totalRounds: number
+  currentRound: number
+  seatCount: number
+  onlineCount: number
+  ownerName: string
+  seats: Seat[]
+  createdAt?: string
+}
+
+export type AdminReplayRoundInfo = {
+  roomCode: string
+  joinCode?: string
+  roundIndex: number
+  ruleSet?: string
+  players: string[]
+  createdAt?: string
+  winnerLine?: string
+}
+
+export type AdminReplaySeatState = {
+  seatIndex: number
+  playerId?: string
+  nickname: string
+  avatar?: string
+  level?: number
+  title?: string
+  concealedTiles: string[]
+  melds: string[][]
+  discards: string[]
+  latestDraw?: string
+}
+
+export type AdminReplayFrame = {
+  step: number
+  seq: number
+  timestamp?: string
+  seatIndex: number
+  nickname?: string
+  source: string
+  action: string
+  tile?: string
+  accepted: boolean
+  rejectReason?: string
+  detail?: string
+  description: string
+  phase: string
+  dealerSeatIndex: number
+  currentTurnSeatIndex: number
+  wallRemaining: number
+  lastDiscardSeat: number
+  lastDiscardTile?: string
+  seats: AdminReplaySeatState[]
+}
+
+export type AdminReplayResultSummary = {
+  isLiuju: boolean
+  winType?: string
+  winnerNames?: string[]
+  bonusTile?: string
+  bonusTiles?: string[]
+  multiplier?: number
+  patternLabel?: string
+  scoreDeltas?: Record<string, number>
+}
+
+export type AdminRoundReplay = {
+  roomCode: string
+  roundIndex: number
+  ruleSet: string
+  wildcardTile?: string
+  createdAt?: string
+  totalFrames: number
+  rejectedCount: number
+  timeoutCount: number
+  frames: AdminReplayFrame[]
+  result?: AdminReplayResultSummary
 }
