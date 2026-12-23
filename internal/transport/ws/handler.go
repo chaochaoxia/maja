@@ -169,7 +169,7 @@ func (h *Handler) handleIncoming(roomCode string, playerID string, client *Clien
 	defer client.conn.Close()
 	defer func() {
 		h.hub.Unsubscribe(client)
-		if h.roomService != nil {
+		if h.roomService != nil && !h.hub.HasPlayerInRoom(roomCode, playerID) {
 			_, _, _ = h.roomService.MarkSeatOffline(roomCode, playerID)
 		}
 	}()

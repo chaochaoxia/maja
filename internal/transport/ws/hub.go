@@ -54,23 +54,53 @@ func (h *Hub) ConnectionStats() (int, int) {
 	return len(h.clientRooms), len(h.clientsByRoom)
 }
 
-// Subscribe 注册客户端订阅到指定房间。
+// Subscribe 注册客户端订阅到指定房间；若同房间同 playerID 已有旧连接，则主动顶号关闭旧连接。
 func (h *Hub) Subscribe(roomCode string, client *Client) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
 	if client == nil {
 		return
 	}
 
+	var evicted []*Client
+	h.mu.Lock()
 	if previousRoomCode, ok := h.clientRooms[client]; ok {
 		h.unsubscribeLocked(previousRoomCode, client)
 	}
 	if _, ok := h.clientsByRoom[roomCode]; !ok {
 		h.clientsByRoom[roomCode] = map[*Client]struct{}{}
 	}
+	if client.playerID != "" {
+		for existing := range h.clientsByRoom[roomCode] {
+			if existing != client && existing.playerID == client.playerID {
+				h.unsubscribeLocked(roomCode, existing)
+				evicted = append(evicted, existing)
+			}
+		}
+		if _, ok := h.clientsByRoom[roomCode]; !ok {
+			h.clientsByRoom[roomCode] = map[*Client]struct{}{}
+		}
+	}
 	h.clientsByRoom[roomCode][client] = struct{}{}
 	h.clientRooms[client] = roomCode
+	h.mu.Unlock()
+
+	for _, old := range evicted {
+		old.CloseSuperseded()
+	}
+}
+
+// HasPlayerInRoom 检查指定房间内是否仍有该 playerID 的活跃 WebSocket 连接。
+func (h *Hub) HasPlayerInRoom(roomCode string, playerID string) bool {
+	if playerID == "" {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for existing := range h.clientsByRoom[roomCode] {
+		if existing.playerID == playerID {
+			return true
+		}
+	}
+	return false
 }
 
 // Unsubscribe 取消客户端当前房间订阅。

@@ -211,6 +211,9 @@ func (s *AuthService) Login(username string, password string) (domain.User, stri
 		return domain.User{}, "", fmt.Errorf("account is banned")
 	}
 
+	// 单端互踢：新设备登录成功时吊销该账号的所有旧登录凭证。
+	s.revokeUserSessionsLocked(userID)
+
 	token, err := s.issueSessionLocked(userID)
 	if err != nil {
 		return domain.User{}, "", err

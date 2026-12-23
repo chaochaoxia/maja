@@ -58,6 +58,7 @@ export function WaitingRoomPage() {
   const [inspectedPlayer, setInspectedPlayer] = useState<PublicPlayerProfile | null>(null)
   const [pendingTransferSeat, setPendingTransferSeat] = useState<number | null>(null)
   const [roomExpired, setRoomExpired] = useState(false)
+  const [sessionSuperseded, setSessionSuperseded] = useState(false)
   const socketControllerRef = useRef<ResilientSocketController | null>(null)
 
   useEffect(() => {
@@ -136,6 +137,9 @@ export function WaitingRoomPage() {
             setRoomExpired(true)
           })
         }
+      },
+      onSuperseded: () => {
+        setSessionSuperseded(true)
       },
     })
     socketControllerRef.current = controller
@@ -440,8 +444,9 @@ export function WaitingRoomPage() {
       ) : null}
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <ReconnectOverlay
-        open={roomExpired}
-        expired
+        open={roomExpired || sessionSuperseded}
+        expired={roomExpired}
+        superseded={sessionSuperseded}
         onBackHome={() => {
           socketControllerRef.current?.stop()
           clearSession()
