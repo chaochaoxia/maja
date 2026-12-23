@@ -125,7 +125,8 @@ func (s *RoomService) recordSystemFollowUps(room *domain.Room, before *domain.Ro
 	if room == nil || before == nil || after == nil {
 		return nil
 	}
-	if len(before.Wall) > len(after.Wall) {
+	// 小局已经结算时（after.Result != nil），牌墙减少的是翻码/扎鸟码牌，不是玩家摸牌。
+	if after.Result == nil && len(before.Wall) > len(after.Wall) {
 		seatIndex := after.CurrentTurnSeatIndex
 		for index, hand := range after.Hands {
 			if hand.LatestDraw != "" && hand.LatestDraw == after.LatestDraw {
@@ -309,6 +310,10 @@ func openingSeats(room *domain.Room) []domain.Seat {
 	for _, seat := range room.Seats {
 		if seat.PlayerID == "" {
 			continue
+		}
+		// 避免把大体积自定义 Base64 头像重复写入每一小局的开局快照；回放时按 userId 动态回填。
+		if domain.IsCustomAvatarDataURL(seat.Avatar) {
+			seat.Avatar = ""
 		}
 		seats = append(seats, seat)
 	}

@@ -305,6 +305,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const [holdLastDiscard, setHoldLastDiscard] = useState(false)
   const [socketDisconnected, setSocketDisconnected] = useState(false)
   const [roomExpired, setRoomExpired] = useState(false)
+  const [sessionSuperseded, setSessionSuperseded] = useState(false)
   const [reconnectAttempts, setReconnectAttempts] = useState(0)
   const [actionError, setActionError] = useState('')
   const [startingNextRound, setStartingNextRound] = useState(false)
@@ -385,6 +386,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
 
     let disposed = false
     setRoomExpired(false)
+    setSessionSuperseded(false)
     setReconnectAttempts(0)
     const controller = createResilientRoomSocket({
       connect: () => connectRoomSocket(roomCode, sessionPlayerToken),
@@ -639,6 +641,11 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
               setTableState((current) => (current ? { ...current, networkStatus: '房间已超时' } : current))
             })
         }
+      },
+      onSuperseded: () => {
+        setSocketDisconnected(true)
+        setSessionSuperseded(true)
+        setTableState((current) => (current ? { ...current, networkStatus: '已被接管' } : current))
       },
     })
     socketControllerRef.current = controller
@@ -1212,12 +1219,13 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         onSkipEffect={handleSkipEffect}
         extras={liveExtras}
         overlay={
-          roomExpired || socketDisconnected ? (
+          roomExpired || sessionSuperseded || socketDisconnected ? (
             <ReconnectOverlay
               open
               expired={roomExpired}
+              superseded={sessionSuperseded}
               failedAttempts={reconnectAttempts}
-              onRetry={roomExpired ? undefined : () => socketControllerRef.current?.reconnectNow()}
+              onRetry={roomExpired || sessionSuperseded ? undefined : () => socketControllerRef.current?.reconnectNow()}
               onBackHome={handleBackHome}
             />
           ) : null

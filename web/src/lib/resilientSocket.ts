@@ -1,8 +1,11 @@
+export const WS_CLOSE_SUPERSEDED = 4009
+
 export type ResilientSocketCallbacks = {
   connect: () => WebSocket
   onOpen?: (socket: WebSocket) => void
   onMessage: (event: MessageEvent<string>, socket: WebSocket) => void
   onDisconnect?: () => void
+  onSuperseded?: () => void
   onSocketChange?: (socket: WebSocket | null) => void
   /** Backoff delays in ms between automatic reconnect attempts. */
   backoffDelaysMs?: number[]
@@ -128,7 +131,19 @@ export function createResilientRoomSocket(options: ResilientSocketCallbacks): Re
       handleDrop(socket)
     }
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
+      if (disposed || socket !== activeSocket) {
+        return
+      }
+      if ((event as CloseEvent | undefined)?.code === WS_CLOSE_SUPERSEDED) {
+        stopped = true
+        clearRetryTimer()
+        activeSocket = null
+        disconnected = true
+        options.onSocketChange?.(null)
+        options.onSuperseded?.()
+        return
+      }
       handleDrop(socket)
     }
   }

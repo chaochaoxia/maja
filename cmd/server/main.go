@@ -45,6 +45,7 @@ func main() {
 		RoomService:       roomService,
 		AuthService:       authService,
 		RoomSocketHandler: roomSocketHandler.Handle,
+		WSStats:           roomHub,
 	})
 	_ = router.Run(cfg.Port)
 }

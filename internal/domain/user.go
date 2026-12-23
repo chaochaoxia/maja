@@ -9,7 +9,19 @@ import (
 const (
 	// MaxAvatarBytes 限制自定义头像解码后的最大字节数（200 KB）。
 	MaxAvatarBytes = 200 * 1024
+	// UserRolePlayer 表示普通注册玩家。
+	UserRolePlayer = "player"
+	// UserRoleAdmin 表示后台管理员。
+	UserRoleAdmin = "admin"
 )
+
+// NormalizeUserRole 规整用户角色，默认返回 player。
+func NormalizeUserRole(role string) string {
+	if strings.EqualFold(strings.TrimSpace(role), UserRoleAdmin) {
+		return UserRoleAdmin
+	}
+	return UserRolePlayer
+}
 
 // LevelTier 描述单个等级的经验门槛与称号定义。
 type LevelTier struct {
@@ -78,6 +90,8 @@ type User struct {
 	Username        string `json:"username"`
 	Nickname        string `json:"nickname"`
 	Avatar          string `json:"avatar"`
+	Role            string `json:"role,omitempty"`
+	Banned          bool   `json:"banned,omitempty"`
 	Exp             int    `json:"exp"`
 	RoundsPlayed    int    `json:"roundsPlayed"`
 	HuWins          int    `json:"huWins"`
@@ -86,6 +100,7 @@ type User struct {
 	CurrentLevelExp int    `json:"currentLevelExp"`
 	NextLevelExp    int    `json:"nextLevelExp"`
 	MaxLevel        bool   `json:"maxLevel"`
+	CreatedAt       string `json:"createdAt,omitempty"`
 }
 
 // ExpReward 记录单个登录玩家在一小局结算中获得的经验与升级变化。

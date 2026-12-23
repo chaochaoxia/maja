@@ -224,6 +224,13 @@ body:has(.df-stage) {
   gap: 12px;
 }
 
+.df-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .df-brand-pill {
   display: flex;
   align-items: center;

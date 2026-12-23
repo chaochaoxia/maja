@@ -10,4 +10,11 @@ services:
       TZ: Asia/Shanghai
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - mysql80_default
     restart: unless-stopped
+
+networks:
+  mysql80_default:
+    external: true

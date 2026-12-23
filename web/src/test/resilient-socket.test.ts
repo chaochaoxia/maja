@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createResilientRoomSocket } from '../lib/resilientSocket'
+import { WS_CLOSE_SUPERSEDED, createResilientRoomSocket } from '../lib/resilientSocket'
 
 type MockSocket = {
   readyState: number
@@ -7,7 +7,7 @@ type MockSocket = {
   onopen: (() => void) | null
   onmessage: ((event: MessageEvent<string>) => void) | null
   onerror: (() => void) | null
-  onclose: (() => void) | null
+  onclose: ((event?: Partial<CloseEvent>) => void) | null
 }
 
 function makeMockSocket(readyState = 1): MockSocket {
@@ -120,6 +120,34 @@ describe('createResilientRoomSocket', () => {
     sockets[1].onclose?.()
     vi.advanceTimersByTime(10000)
     expect(idx).toBe(2)
+
+    controller.dispose()
+  })
+
+  it('stops auto-reconnecting and notifies onSuperseded when closed with 4009', () => {
+    const sockets = [makeMockSocket(1), makeMockSocket(1)]
+    let idx = 0
+    const onSuperseded = vi.fn()
+    const onDisconnect = vi.fn()
+
+    const controller = createResilientRoomSocket({
+      connect: () => sockets[idx++] as unknown as WebSocket,
+      onMessage: vi.fn(),
+      onDisconnect,
+      onSuperseded,
+      backoffDelaysMs: [1000],
+    })
+
+    vi.advanceTimersByTime(0)
+    expect(idx).toBe(1)
+    sockets[0].onopen?.()
+
+    sockets[0].onclose?.({ code: WS_CLOSE_SUPERSEDED })
+    expect(onSuperseded).toHaveBeenCalledTimes(1)
+    expect(onDisconnect).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(10000)
+    expect(idx).toBe(1)
 
     controller.dispose()
   })

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
 	"gorm.io/driver/mysql"
@@ -24,6 +25,12 @@ func OpenMySQL(dsn string) (Repository, error) {
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
 	if err != nil {
 		return nil, err
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDB.SetMaxIdleConns(10)
+		sqlDB.SetMaxOpenConns(25)
+		sqlDB.SetConnMaxLifetime(30 * time.Minute)
+		sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 	}
 	if err := db.AutoMigrate(
 		&RoomModel{},
@@ -129,6 +136,39 @@ func (r *MySQLRepository) ListRooms() ([]RoomModel, error) {
 		return nil, err
 	}
 	return models, nil
+}
+
+// ListAllRoomsIncludingDeleted 读取包括已关闭与软删除在内的全部房间记录（按主键倒序避免大字段 filesort）。
+func (r *MySQLRepository) ListAllRoomsIncludingDeleted() ([]RoomModel, error) {
+	var models []RoomModel
+	if err := r.db.Unscoped().Order("id desc").Limit(200).Find(&models).Error; err != nil {
+		return nil, err
+	}
+	return models, nil
+}
+
+// ListRoomMetaByCodes 仅按需读取房号与玩法元数据，避免拉取大体积 seats_json。
+func (r *MySQLRepository) ListRoomMetaByCodes(roomCodes []string) ([]AdminRoomMeta, error) {
+	if len(roomCodes) == 0 {
+		return nil, nil
+	}
+	var rows []AdminRoomMeta
+	err := r.db.Unscoped().
+		Model(&RoomModel{}).
+		Select("room_code, join_code, rule_set").
+		Where("room_code IN ?", roomCodes).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// ListRoundResultsByRoomCodes 批量读取多个房间的单局结算结果，消除后台列表 N+1 查询。
+func (r *MySQLRepository) ListRoundResultsByRoomCodes(roomCodes []string) ([]RoundResultModel, error) {
+	if len(roomCodes) == 0 {
+		return nil, nil
+	}
+	var models []RoundResultModel
+	err := r.db.Where("room_code IN ?", roomCodes).Order("id asc").Find(&models).Error
+	return models, err
 }
 
 // DeleteRoom 删除指定房间基础信息。
@@ -239,6 +279,27 @@ func (r *MySQLRepository) GetRoundOpening(roomCode string, roundIndex int) (Roun
 		return RoundOpeningModel{}, err
 	}
 	return model, nil
+}
+
+// CountRoundOpenings 高效统计已落库的可回放小局总数。
+func (r *MySQLRepository) CountRoundOpenings() (int64, error) {
+	var count int64
+	err := r.db.Model(&RoundOpeningModel{}).Count(&count).Error
+	return count, err
+}
+
+// ListAllRoundOpeningHeaders 按主键倒序读取超轻量开局列表头信息（仅提取昵称与座位号，不拉取 snapshot_json 与 Base64 头像）。
+func (r *MySQLRepository) ListAllRoundOpeningHeaders(limit int) ([]AdminRoundOpeningHeader, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	var rows []AdminRoundOpeningHeader
+	err := r.db.Model(&RoundOpeningModel{}).
+		Select("id, room_code, round_index, JSON_EXTRACT(CONVERT(seats_json USING utf8mb4), '$[*].nickname') AS nicknames_json, JSON_EXTRACT(CONVERT(seats_json USING utf8mb4), '$[*].seatIndex') AS seat_indices_json, created_at").
+		Order("id desc").
+		Limit(limit).
+		Scan(&rows).Error
+	return rows, err
 }
 
 // AppendRoundAction 追加一条操作日志。

@@ -166,6 +166,10 @@ type UserModel struct {
 	Nickname string `gorm:"type:varchar(32);comment:玩家昵称"`
 	// Avatar 表示内置头像 ID 或自定义 Base64 Data URL。
 	Avatar string `gorm:"type:mediumtext;comment:头像（内置ID或Base64）"`
+	// Role 表示账号角色（player 或 admin）。
+	Role string `gorm:"type:varchar(16);default:'player';comment:账号角色：player普通玩家、admin管理员"`
+	// Banned 表示账号是否已被管理员封禁。
+	Banned bool `gorm:"default:false;comment:是否被封禁"`
 	// Exp 表示累计经验值。
 	Exp int `gorm:"comment:累计经验值"`
 	// RoundsPlayed 表示累计完成的小局数。

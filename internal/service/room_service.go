@@ -359,6 +359,27 @@ func (s *RoomService) JoinRoomForUserWithPassword(user *domain.User, roomCode st
 		}
 	}
 
+	// 同房防重入：已登录账号若已入座本房，直接复用原座位并返回有效凭证，避免同账号占多座。
+	if user != nil && user.UserID != "" {
+		for i := range room.Seats {
+			if room.Seats[i].PlayerID != "" && room.Seats[i].UserID == user.UserID {
+				room.Seats[i].Nickname = user.Nickname
+				if resolvedAvatar, err := resolveRoomAvatar(user.Avatar); err == nil {
+					room.Seats[i].Avatar = resolvedAvatar
+				}
+				room.Seats[i].Level = user.Level
+				room.Seats[i].Title = user.Title
+				room.Seats[i].Online = true
+				token := s.sessions.Issue(room.Seats[i].PlayerID)
+				if err := s.saveRoom(room); err != nil {
+					return nil, "", "", err
+				}
+				s.broadcaster.PublishRoomSnapshot(room)
+				return room, room.Seats[i].PlayerID, token, nil
+			}
+		}
+	}
+
 	seatIndex := -1
 	for i, seat := range room.Seats {
 		if seat.PlayerID == "" {
