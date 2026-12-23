@@ -614,6 +614,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         }
         if (payload.type === 'room.dismissed') {
           controller.stop()
+          clearSession()
           navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
       },
@@ -937,7 +938,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
               已确认 {agreedCount}/{continueVote.requiredSeats.length}
             </span>
           </div>
-          <p className="df-continue-vote-tip">总分继续累积，需局内全体成员同意后立即开打</p>
+          <p className="df-continue-vote-tip">全员同意后继续，总分累积</p>
           <div className="df-continue-seat-list">
             {continueVote.requiredSeats.map((seatIdx) => {
               const dec = continueVote.decisions?.[String(seatIdx)]
@@ -1086,7 +1087,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           <div className="df-modal-panel df-confirm-modal" onClick={(event) => event.stopPropagation()}>
             <div className="df-card-heading">
               <h2>解散房间并结束牌局？</h2>
-              <p>提前解散将立即结束本场对局，并向局内全体玩家展示当前整场比分排行（整场比分页仍可发起续局）。</p>
+              <p>立即结束本场并结算当前总分？</p>
             </div>
             <div className="df-modal-actions">
               <button
@@ -1121,7 +1122,6 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           <div className="df-modal-panel df-confirm-modal" onClick={(event) => event.stopPropagation()}>
             <div className="df-card-heading">
               <h2>转让房主</h2>
-              <p>请选择一位局内牌友接任房主，接任后对方可控制开始下一局、解散房间与发起续局。</p>
             </div>
             <div className="df-transfer-list">
               {currentState.opponents.map((opp) => (

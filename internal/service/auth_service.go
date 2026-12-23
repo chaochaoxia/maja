@@ -15,7 +15,8 @@ import (
 )
 
 const (
-	authSessionTTL = 30 * 24 * time.Hour
+	authSessionTTL         = 30 * 24 * time.Hour
+	authSessionRenewWindow = 15 * 24 * time.Hour
 )
 
 type authUserRecord struct {
@@ -221,28 +222,51 @@ func (s *AuthService) Logout(token string) error {
 	return nil
 }
 
-// Authenticate 根据登录 token 恢复已登录用户档案。
+// Authenticate 根据登录 token 恢复已登录用户档案，并在临近半程时自动滑动续期。
 func (s *AuthService) Authenticate(token string) (domain.User, bool) {
 	trimmed := strings.TrimSpace(token)
 	if trimmed == "" {
 		return domain.User{}, false
 	}
 
+	now := time.Now()
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-
 	sess, ok := s.sessions[trimmed]
 	if !ok {
+		s.mu.RUnlock()
 		return domain.User{}, false
 	}
-	if !sess.ExpiresAt.IsZero() && sess.ExpiresAt.Before(time.Now()) {
+	if !sess.ExpiresAt.IsZero() && sess.ExpiresAt.Before(now) {
+		s.mu.RUnlock()
 		return domain.User{}, false
 	}
 	rec, ok := s.usersByID[sess.UserID]
 	if !ok || rec == nil {
+		s.mu.RUnlock()
 		return domain.User{}, false
 	}
-	return toDomainUser(rec), true
+	user := toDomainUser(rec)
+	needsRenew := !sess.ExpiresAt.IsZero() && sess.ExpiresAt.Sub(now) < authSessionRenewWindow
+	s.mu.RUnlock()
+
+	if needsRenew {
+		s.mu.Lock()
+		if current, exists := s.sessions[trimmed]; exists && (!current.ExpiresAt.IsZero() && current.ExpiresAt.After(now)) {
+			nextExpiry := now.Add(authSessionTTL)
+			current.ExpiresAt = nextExpiry
+			s.sessions[trimmed] = current
+			if s.repo != nil {
+				_ = s.repo.SaveAuthSession(store.AuthSessionModel{
+					Token:     trimmed,
+					UserID:    current.UserID,
+					ExpiresAt: nextExpiry,
+				})
+			}
+		}
+		s.mu.Unlock()
+	}
+
+	return user, true
 }
 
 // GetUserByID 按 userID 查询用户档案。

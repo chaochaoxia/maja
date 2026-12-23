@@ -437,6 +437,51 @@ func TestDismissExpiredRoomsRemovesRoomsOpenLongerThanTwentyFourHours(t *testing
 	}
 }
 
+func TestExpiredWaitingAndPlayingRoomsCloseImmediatelyOnLookup(t *testing.T) {
+	repo := &recordingRoomRepository{runtimeByRoom: map[string]store.RoomRuntimeModel{}}
+	sessions := NewSessionService(repo)
+	broadcaster := &recordingRoomBroadcaster{}
+	rooms := NewRoomService(sessions, repo, broadcaster)
+
+	user := &domain.User{UserID: "u_exp_1", Nickname: "超时测试", Avatar: "avatar-1", Level: 1}
+	waiting, _, waitToken, err := rooms.CreateRoomForUser(user, "超时测试", 8, "avatar-1", domain.RuleSetClassic)
+	if err != nil {
+		t.Fatalf("unexpected create waiting room error: %v", err)
+	}
+	waiting.CreatedAt = time.Now().Add(-25 * time.Hour)
+
+	if info, ok := rooms.FindActiveRoom(user.UserID, waiting.RoomCode, waitToken); ok || info != nil {
+		t.Fatalf("expected expired waiting room not to be returned by FindActiveRoom, got %+v", info)
+	}
+	if _, err := rooms.GetRoom(waiting.RoomCode); err == nil {
+		t.Fatal("expected expired waiting room to be closed after lookup")
+	}
+
+	rooms.SetRoomCodeGenerator(func() string { return "771122" })
+	playing, _, playToken, err := rooms.CreateSoloMatchForUser(user, "超时测试", 8, "avatar-1", domain.RuleSetClassic)
+	if err != nil {
+		t.Fatalf("unexpected create playing room error: %v", err)
+	}
+	playing.CreatedAt = time.Now().Add(-25 * time.Hour)
+
+	if info, ok := rooms.FindActiveRoom(user.UserID, playing.RoomCode, playToken); ok || info != nil {
+		t.Fatalf("expected expired playing room not to be returned by FindActiveRoom, got %+v", info)
+	}
+	if _, err := rooms.GetRoom(playing.RoomCode); err == nil {
+		t.Fatal("expected expired playing room to be closed after FindActiveRoom sweep")
+	}
+
+	rooms.SetRoomCodeGenerator(func() string { return "771133" })
+	joinWaiting, _, _, err := rooms.CreateRoom("房主老王", 4)
+	if err != nil {
+		t.Fatalf("unexpected create join waiting room error: %v", err)
+	}
+	joinWaiting.CreatedAt = time.Now().Add(-25 * time.Hour)
+	if _, _, _, err := rooms.JoinRoom(joinWaiting.RoomCode, "路人甲"); err == nil {
+		t.Fatal("expected joining an expired waiting room to fail and close it")
+	}
+}
+
 func TestDismissRoomByTokenRejectsNonOwner(t *testing.T) {
 	sessions := NewSessionService()
 	rooms := NewRoomService(sessions, nil, nil)

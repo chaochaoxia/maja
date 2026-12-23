@@ -77,13 +77,7 @@ export function AvatarPicker({
           </div>
           <div className="df-avatar-preview-copy">
             <strong>{selectedLabel}</strong>
-            <small>
-              {customAvatar
-                ? '已压缩为 Base64 保存（原图 ≤ 2MB）'
-                : previewSrc
-                  ? '点击下方可切换其他头像或上传图片'
-                  : '未选择时将在入局时随机分配'}
-            </small>
+            {allowUpload ? <small>支持 ≤2MB</small> : null}
             <div className="df-avatar-picker-actions">
               {allowUpload ? (
                 <button
@@ -112,7 +106,7 @@ export function AvatarPicker({
         </div>
       ) : (
         <div className="df-avatar-picker-head">
-          <span>{label ?? (allowUpload ? '上传自定义头像或 8 选 1' : '选择头像（8 选 1）')}</span>
+          <span>{label ?? '头像'}</span>
           <div className="df-avatar-picker-actions">
             {allowUpload ? (
               <button

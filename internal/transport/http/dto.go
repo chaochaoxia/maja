@@ -22,6 +22,8 @@ type createRoomRequest struct {
 	Avatar string `json:"avatar,omitempty"`
 	// RuleSet 表示玩法规则集（classic 或 hongzhong，留空默认 classic）。
 	RuleSet string `json:"ruleSet,omitempty"`
+	// Password 表示可选的房间加入密码（留空为公开房）。
+	Password string `json:"password,omitempty"`
 }
 
 // joinRoomRequest 表示入房接口的请求体。
@@ -32,6 +34,8 @@ type joinRoomRequest struct {
 	Nickname string `json:"nickname"`
 	// Avatar 表示入房玩家选择的抽象头像标识（留空时由服务端随机分配）。
 	Avatar string `json:"avatar,omitempty"`
+	// Password 表示加入密码房时提交的密码。
+	Password string `json:"password,omitempty"`
 }
 
 // selectSeatRequest 表示候场阶段切换座位的请求体。

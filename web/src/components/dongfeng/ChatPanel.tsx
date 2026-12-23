@@ -92,7 +92,7 @@ export function ChatPanel({ open, messages, onClose, onSend }: Props) {
         ) : (
           <ol className="df-chat-history" ref={listRef} aria-label="聊天记录">
             {messages.length === 0 ? (
-              <li className="df-chat-empty">还没有发言，选一句语音语录或输入文字聊聊吧</li>
+              <li className="df-chat-empty">暂无消息</li>
             ) : (
               messages.map((item) => {
                 const hasVoice = Boolean(quickPhraseToChatKey(item.text))

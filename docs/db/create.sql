@@ -8,6 +8,7 @@ CREATE TABLE `room_models` (
                                `status` varchar(32) DEFAULT NULL COMMENT '房间状态：waiting、playing、finished、closed',
                                `solo` tinyint(1) DEFAULT NULL COMMENT '是否按单人满座计分',
                                `rule_set` varchar(32) DEFAULT NULL COMMENT '玩法类型：classic、hongzhong',
+                               `password_hash` varchar(128) DEFAULT NULL COMMENT '房间密码哈希（空表示公开房）',
                                `seats_json` longblob COMMENT '座位快照',
                                `created_at` datetime(3) DEFAULT NULL COMMENT '创建时间',
                                `updated_at` datetime(3) DEFAULT NULL COMMENT '更新时间',

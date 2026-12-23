@@ -13,6 +13,9 @@ const mockedRegisterAccount = vi.fn()
 const mockedChangeAccountPassword = vi.fn()
 const mockedUpdateAccountProfile = vi.fn()
 const mockedLogoutAccount = vi.fn()
+const mockedFetchCurrentUser = vi.fn()
+const mockedFetchActiveRoom = vi.fn()
+const mockedListOnlineRooms = vi.fn()
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
@@ -30,6 +33,9 @@ vi.mock('../lib/api', () => ({
   changeAccountPassword: (...args: unknown[]) => mockedChangeAccountPassword(...args),
   updateAccountProfile: (...args: unknown[]) => mockedUpdateAccountProfile(...args),
   logoutAccount: (...args: unknown[]) => mockedLogoutAccount(...args),
+  fetchCurrentUser: (...args: unknown[]) => mockedFetchCurrentUser(...args),
+  fetchActiveRoom: (...args: unknown[]) => mockedFetchActiveRoom(...args),
+  listOnlineRooms: (...args: unknown[]) => mockedListOnlineRooms(...args),
 }))
 
 describe('WelcomePage', () => {
@@ -37,6 +43,9 @@ describe('WelcomePage', () => {
     mockedNavigate.mockReset()
     mockedLoginAccount.mockReset()
     mockedRegisterAccount.mockReset()
+    mockedFetchCurrentUser.mockReset()
+    mockedFetchActiveRoom.mockReset()
+    mockedFetchActiveRoom.mockResolvedValue(null)
     localStorage.clear()
   })
 
@@ -192,6 +201,12 @@ describe('JoinRoomPage (Lobby)', () => {
     mockedNavigate.mockReset()
     mockedCreateRoom.mockReset()
     mockedJoinRoom.mockReset()
+    mockedFetchCurrentUser.mockReset()
+    mockedFetchActiveRoom.mockReset()
+    mockedListOnlineRooms.mockReset()
+    mockedFetchCurrentUser.mockImplementation(() => Promise.resolve(JSON.parse(localStorage.getItem('maja.authUser') || 'null')))
+    mockedFetchActiveRoom.mockResolvedValue(null)
+    mockedListOnlineRooms.mockResolvedValue([])
     localStorage.clear()
   })
 
@@ -385,5 +400,234 @@ describe('JoinRoomPage (Lobby)', () => {
     expect(localStorage.getItem('maja.authToken')).toBeNull()
     expect(localStorage.getItem('maja.roomCode')).toBeNull()
     expect(mockedNavigate).toHaveBeenCalledWith('/')
+  })
+
+  it('auto-redirects cached guest identity from WelcomePage straight to /lobby', async () => {
+    writeGuestIdentity({ nickname: '回头客游客', avatar: 'avatar-5' })
+
+    render(
+      <MemoryRouter>
+        <WelcomePage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(mockedNavigate).toHaveBeenCalledWith('/lobby', { replace: true })
+    })
+  })
+
+  it('auto-validates cached authToken on WelcomePage and clears invalid 401 token', async () => {
+    const profile = {
+      userId: 'u_0020',
+      username: 'cached_user',
+      nickname: '缓存雀神',
+      avatar: 'avatar-2',
+      exp: 90,
+      roundsPlayed: 60,
+      huWins: 30,
+      level: 3,
+      title: '见牌就碰怪',
+      currentLevelExp: 80,
+      nextLevelExp: 160,
+      maxLevel: false,
+    }
+    writeAuthSession('auth-tok-valid', profile)
+    mockedFetchCurrentUser.mockResolvedValueOnce(profile)
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <WelcomePage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(mockedNavigate).toHaveBeenCalledWith('/lobby', { replace: true })
+    })
+    unmount()
+
+    mockedNavigate.mockReset()
+    writeAuthSession('auth-tok-expired', profile)
+    const err401 = Object.assign(new Error('登录已失效'), { status: 401 })
+    mockedFetchCurrentUser.mockRejectedValueOnce(err401)
+
+    render(
+      <MemoryRouter>
+        <WelcomePage />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('button', { name: '玩家登录' })).toBeInTheDocument()
+    expect(localStorage.getItem('maja.authToken')).toBeNull()
+    expect(mockedNavigate).not.toHaveBeenCalled()
+  })
+
+  it('shows active room reconnect banner in lobby and rejoins playing table on click', async () => {
+    writeAuthSession('auth-tok-active', {
+      userId: 'u_0021',
+      username: 'rejoin_user',
+      nickname: '断线重连哥',
+      avatar: 'avatar-6',
+      exp: 50,
+      roundsPlayed: 30,
+      huWins: 15,
+      level: 2,
+      title: '麻将绝缘体',
+      currentLevelExp: 30,
+      nextLevelExp: 80,
+      maxLevel: false,
+    })
+    mockedFetchActiveRoom.mockResolvedValueOnce({
+      roomCode: '824613',
+      joinCode: '824613',
+      status: 'playing',
+      ruleSet: 'hongzhong',
+      currentRound: 3,
+      totalRounds: 8,
+      seatCount: 4,
+      playerId: 'p_002',
+      playerToken: 'token-p_002',
+    })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    const banner = await screen.findByRole('region', { name: '未结束牌局重连提醒' })
+    expect(banner).toHaveTextContent('检测到未结束牌局')
+    expect(banner).toHaveTextContent('824613')
+    expect(banner).toHaveTextContent('红中百变')
+    expect(banner).toHaveTextContent('第 3/8 局')
+
+    fireEvent.click(screen.getByRole('button', { name: '一键重连' }))
+    expect(localStorage.getItem('maja.roomCode')).toBe('824613')
+    expect(localStorage.getItem('maja.playerId')).toBe('p_002')
+    expect(localStorage.getItem('maja.playerToken')).toBe('token-p_002')
+    expect(mockedNavigate).toHaveBeenCalledWith('/room/824613/table')
+  })
+
+  it('clears stale local room session in lobby when server reports no active room', async () => {
+    writeGuestIdentity({ nickname: '游客阿强', avatar: 'avatar-1' })
+    localStorage.setItem('maja.roomCode', '999888')
+    localStorage.setItem('maja.playerId', 'p_old')
+    localStorage.setItem('maja.playerToken', 'token-p_old')
+    mockedFetchActiveRoom.mockResolvedValueOnce(null)
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(mockedFetchActiveRoom).toHaveBeenCalledWith({
+        roomCode: '999888',
+        playerToken: 'token-p_old',
+      })
+    })
+    await waitFor(() => {
+      expect(localStorage.getItem('maja.roomCode')).toBeNull()
+    })
+    expect(screen.queryByRole('region', { name: '未结束牌局重连提醒' })).not.toBeInTheDocument()
+  })
+
+  it('creates a password-protected room when owner enters an optional room password', async () => {
+    writeGuestIdentity({ nickname: '加密房主', avatar: 'avatar-3' })
+    mockedCreateRoom.mockResolvedValueOnce({
+      room: { roomCode: '881122', hasPassword: true },
+      playerId: 'p_001',
+      playerToken: 'token-p_001',
+    })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(screen.getByLabelText('创建房间密码'), { target: { value: '6688' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建房间' }))
+
+    await waitFor(() => {
+      expect(mockedCreateRoom).toHaveBeenCalledWith({
+        nickname: '加密房主',
+        totalRounds: 8,
+        avatar: 'avatar-3',
+        password: '6688',
+      })
+    })
+    expect(mockedNavigate).toHaveBeenCalledWith('/room/881122/waiting', {
+      state: { createdRoom: true, totalRounds: 8, nickname: '加密房主' },
+    })
+  })
+
+  it('browses online rooms, prompts password for locked room, and joins after verifying password', async () => {
+    writeGuestIdentity({ nickname: '查房雀友', avatar: 'avatar-2' })
+    mockedListOnlineRooms.mockResolvedValue([
+      {
+        roomCode: '881122',
+        joinCode: '881122',
+        ownerNickname: '加密房主',
+        ownerAvatar: 'avatar-1',
+        ruleSet: 'hongzhong',
+        totalRounds: 8,
+        seatCount: 1,
+        maxSeats: 4,
+        status: 'waiting',
+        hasPassword: true,
+      },
+      {
+        roomCode: '881133',
+        joinCode: '881133',
+        ownerNickname: '公开房主',
+        ownerAvatar: 'avatar-4',
+        ruleSet: 'classic',
+        totalRounds: 4,
+        seatCount: 2,
+        maxSeats: 4,
+        status: 'waiting',
+        hasPassword: false,
+      },
+    ])
+    mockedJoinRoom
+      .mockRejectedValueOnce(new Error('房间密码错误，请重新输入'))
+      .mockResolvedValueOnce({
+        room: { roomCode: '881122', hasPassword: true },
+        playerId: 'p_002',
+        playerToken: 'token-p_002',
+      })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '在线房间' }))
+    const dialog = await screen.findByRole('dialog', { name: '查找在线房间' })
+    expect(await screen.findByText('房号 881122')).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('密码房')
+    expect(dialog).toHaveTextContent('房号 881133')
+
+    // Click locked room -> opens inline password prompt
+    fireEvent.click(screen.getByRole('button', { name: '输入密码' }))
+    const pwInput = screen.getByLabelText('房间 881122 密码')
+    fireEvent.change(pwInput, { target: { value: '0000' } })
+    fireEvent.click(screen.getByRole('button', { name: '验证并加入' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('房间密码错误，请重新输入')
+
+    // Enter correct password -> joins room
+    fireEvent.change(pwInput, { target: { value: '6688' } })
+    fireEvent.click(screen.getByRole('button', { name: '验证并加入' }))
+    await waitFor(() => {
+      expect(mockedJoinRoom).toHaveBeenLastCalledWith({
+        roomCode: '881122',
+        nickname: '查房雀友',
+        avatar: 'avatar-2',
+        password: '6688',
+      })
+    })
+    expect(mockedNavigate).toHaveBeenCalledWith('/room/881122/waiting')
   })
 })

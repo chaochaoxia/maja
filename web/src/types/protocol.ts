@@ -57,7 +57,36 @@ export type Room = {
   totalRounds: number
   currentRound: number
   status: RoomStatus
+  hasPassword?: boolean
   seats: Seat[]
+}
+
+export type OnlineRoomItem = {
+  roomCode: string
+  joinCode?: string
+  ownerNickname: string
+  ownerAvatar?: string
+  ownerLevel?: number
+  ruleSet: RuleSet
+  totalRounds: number
+  seatCount: number
+  maxSeats: number
+  status: RoomStatus
+  hasPassword: boolean
+  createdAt?: string
+}
+
+export type ActiveRoomInfo = {
+  roomCode: string
+  joinCode?: string
+  status: RoomStatus
+  ruleSet?: RuleSet
+  solo?: boolean
+  currentRound: number
+  totalRounds: number
+  seatCount: number
+  playerId: string
+  playerToken: string
 }
 
 export type PlayerSummary = {

@@ -26,6 +26,8 @@ type RoomModel struct {
 	Solo bool `gorm:"comment:是否按单人满座计分"`
 	// RuleSet 表示这间房采用的玩法类型（classic、hongzhong）。
 	RuleSet string `gorm:"type:varchar(32);comment:玩法类型：classic、hongzhong"`
+	// PasswordHash 表示房间加入密码的 bcrypt 哈希（空字符串表示公开房）。
+	PasswordHash string `gorm:"type:varchar(128);comment:房间密码哈希（空表示公开房）"`
 	// SeatsJSON 表示房间座位快照的序列化内容。
 	SeatsJSON []byte `gorm:"comment:座位快照"`
 	// CreatedAt 表示该房间记录的创建时间。

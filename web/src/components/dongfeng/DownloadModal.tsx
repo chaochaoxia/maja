@@ -113,8 +113,6 @@ export function DownloadModal({ open, onClose }: Props) {
         </header>
 
         <div className="df-download-body">
-          <p className="df-download-lead">提供本站直连高速下载与 GitHub Releases 备用源，按设备选择安装即可。</p>
-
           <div className="df-download-list">
             {DOWNLOAD_ITEMS.map((item) => {
               const recommended = currentPlatform === item.id

@@ -302,4 +302,70 @@ describe('sound engine and settings', () => {
     discardSpy.mockRestore()
     callSpy.mockRestore()
   })
+
+  it('waits for suspended or interrupted AudioContext to resume before scheduling SFX', async () => {
+    const startMock = vi.fn()
+    const oscMock = {
+      type: 'sine',
+      frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+      start: startMock,
+      stop: vi.fn(),
+    }
+    const gainMock = {
+      gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+    }
+    const filterMock = {
+      type: 'bandpass',
+      frequency: { setValueAtTime: vi.fn() },
+      Q: { setValueAtTime: vi.fn() },
+      connect: vi.fn(),
+    }
+    const bufferSrcMock = {
+      buffer: null,
+      connect: vi.fn(),
+      start: startMock,
+      stop: vi.fn(),
+    }
+    const resumeControl: { fire?: () => void } = {}
+    const fakeCtx: Record<string, unknown> = {
+      state: 'interrupted',
+      currentTime: 0,
+      sampleRate: 44100,
+      destination: {},
+      resume: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resumeControl.fire = () => {
+              fakeCtx.state = 'running'
+              fakeCtx.currentTime = 1.25
+              resolve()
+            }
+          }),
+      ),
+      createOscillator: vi.fn(() => oscMock),
+      createGain: vi.fn(() => gainMock),
+      createBiquadFilter: vi.fn(() => filterMock),
+      createBuffer: vi.fn(() => ({ getChannelData: () => new Float32Array(128) })),
+      createBufferSource: vi.fn(() => bufferSrcMock),
+    }
+
+    const originalAudioContext = window.AudioContext
+    ;(window as unknown as Record<string, unknown>).AudioContext = vi.fn(() => fakeCtx)
+    try {
+      sound.setSoundConfig({ enabled: true, voicePack: 'mandarin', volume: 0.85 })
+      sound.playTileDiscard()
+      expect(fakeCtx.resume).toHaveBeenCalled()
+      // Must NOT schedule while context is still interrupted
+      expect(startMock).not.toHaveBeenCalled()
+
+      resumeControl.fire?.()
+      await waitFor(() => {
+        expect(startMock).toHaveBeenCalled()
+      })
+    } finally {
+      ;(window as unknown as Record<string, unknown>).AudioContext = originalAudioContext
+    }
+  })
 })

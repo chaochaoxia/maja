@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Check, Copy, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
+import { Check, Copy, Lock, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
 import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
@@ -120,6 +120,7 @@ export function WaitingRoomPage() {
         }
         if (payload.type === 'room.dismissed') {
           controller.stop()
+          clearSession()
           navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
       },
@@ -302,7 +303,6 @@ export function WaitingRoomPage() {
         <div className="df-glass-card df-wait-panel">
           <div className="df-wait-header">
             <div className="df-wait-code-block">
-              <span className="df-eyebrow-tag">ROOM CODE · 点击空座位可自由换座</span>
               <div className="df-wait-code-row">
                 <h1>房号 {displayCode}</h1>
                 <button type="button" className="df-copy-btn" onClick={() => void handleCopyCode()}>
@@ -317,6 +317,12 @@ export function WaitingRoomPage() {
                 {room.ruleSet === 'hongzhong' ? '红中百变 · 仅自摸扎8码' : '经典东风 · 136 张'}
               </span>
               <span>总局数 {room.totalRounds} 局</span>
+              {room.hasPassword ? (
+                <span className="is-room-locked">
+                  <Lock size={12} aria-hidden="true" />
+                  密码房
+                </span>
+              ) : null}
               <span>
                 <Users size={13} aria-hidden="true" />
                 已入座 {occupiedSeats}/4
@@ -409,7 +415,7 @@ export function WaitingRoomPage() {
           <div className="df-modal-panel df-confirm-modal" onClick={(event) => event.stopPropagation()}>
             <div className="df-card-heading">
               <h2>转让房主</h2>
-              <p>确认将房主权限转让给「{pendingTransferTarget.nickname ?? '该玩家'}」吗？转让后对方将负责开局、解散和续局管理。</p>
+              <p>确认将房主转让给「{pendingTransferTarget.nickname ?? '该玩家'}」？</p>
             </div>
             <div className="df-modal-actions">
               <button
