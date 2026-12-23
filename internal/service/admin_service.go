@@ -776,10 +776,16 @@ func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRo
 
 		seat := entry.SeatIndex
 		tileLabel := domain.Tile(entry.Tile).DisplayLabel()
+		isPostHuBonusDraw := entry.Accepted && entry.Action == actionDraw && phase == string(domain.RoundPhaseSettling)
 		if entry.Accepted {
 			switch entry.Action {
 			case actionDraw:
-				if seat >= 0 && seat < 4 && tileLabel != "" {
+				if isPostHuBonusDraw {
+					// 兼容历史录像：胡牌后紧跟的 draw 日志实际是扎鸟/翻码消耗牌墙，不加入玩家手牌。
+					if wallRemaining > 0 {
+						wallRemaining--
+					}
+				} else if seat >= 0 && seat < 4 && tileLabel != "" {
 					stateSeats[seat].ConcealedTiles = append(stateSeats[seat].ConcealedTiles, tileLabel)
 					stateSeats[seat].LatestDraw = tileLabel
 					currentTurn = seat
@@ -859,6 +865,10 @@ func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRo
 		if nick == "" && seat >= 0 && seat < 4 {
 			nick = stateSeats[seat].Nickname
 		}
+		desc := describeReplayAction(nick, entry, tileLabel)
+		if isPostHuBonusDraw {
+			desc = fmt.Sprintf("扎鸟/翻码 %s", tileLabel)
+		}
 		frames = append(frames, AdminReplayFrame{
 			Step:                 idx + 1,
 			Seq:                  entry.Seq,
@@ -871,7 +881,7 @@ func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRo
 			Accepted:             entry.Accepted,
 			RejectReason:         entry.RejectReason,
 			Detail:               entry.Detail,
-			Description:          describeReplayAction(nick, entry, tileLabel),
+			Description:          desc,
 			Phase:                phase,
 			DealerSeatIndex:      dealerSeat,
 			CurrentTurnSeatIndex: currentTurn,

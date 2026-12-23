@@ -125,7 +125,8 @@ func (s *RoomService) recordSystemFollowUps(room *domain.Room, before *domain.Ro
 	if room == nil || before == nil || after == nil {
 		return nil
 	}
-	if len(before.Wall) > len(after.Wall) {
+	// 小局已经结算时（after.Result != nil），牌墙减少的是翻码/扎鸟码牌，不是玩家摸牌。
+	if after.Result == nil && len(before.Wall) > len(after.Wall) {
 		seatIndex := after.CurrentTurnSeatIndex
 		for index, hand := range after.Hands {
 			if hand.LatestDraw != "" && hand.LatestDraw == after.LatestDraw {

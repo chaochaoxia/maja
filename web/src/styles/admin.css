@@ -613,6 +613,8 @@
   gap: 10px;
   padding-top: 8px;
   border-top: 1px solid rgba(229, 196, 112, 0.16);
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .adm-tbl-player {
