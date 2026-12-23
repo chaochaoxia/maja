@@ -158,10 +158,25 @@ let bgmConfig: BgmConfig = {
 
 let audioCtx: AudioContext | null = null
 let unlockBound = false
+let hardwareUnlocked = false
 let activeVoiceSource: AudioBufferSourceNode | null = null
 let activeHtmlAudio: HTMLAudioElement | null = null
+let unlockedVoiceAudio: HTMLAudioElement | null = null
 let pendingVoiceTimer: number | null = null
 let voiceSequence = 0
+
+// 44-byte minimal silent PCM WAV used to unlock HTMLAudioElement on first user gesture (iOS/Safari/WebView)
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA'
+
+const ALL_TILE_CLIP_KEYS: readonly string[] = [
+  '1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m',
+  '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p',
+  '1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s',
+  '1z', '2z', '3z', '4z', '5z', '6z', '7z',
+]
+const CORE_CALL_CLIP_KEYS: readonly string[] = ['peng', 'gang', 'hu', 'zimo', 'ting']
+const preloadedPacks = new Set<string>()
 
 let bgmSceneActive = false
 let bgmPreviewActive = false
@@ -185,7 +200,11 @@ function getAudioContext(): AudioContext | null {
     return null
   }
   if (audioCtx) {
-    return audioCtx
+    if (audioCtx.state === 'closed') {
+      audioCtx = null
+    } else {
+      return audioCtx
+    }
   }
   const Ctor = window.AudioContext ?? (window as WebkitWindow).webkitAudioContext
   if (!Ctor) {
@@ -199,6 +218,49 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
+function isContextRunning(ctx: AudioContext): boolean {
+  return ctx.state === 'running'
+}
+
+function playSilentUnlockBuffer(ctx: AudioContext) {
+  try {
+    const buffer = ctx.createBuffer(1, 1, 22050)
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+    src.connect(ctx.destination)
+    src.start(0)
+  } catch {
+    // ignore in minimal mock contexts
+  }
+}
+
+function unlockReusableHtmlAudio() {
+  if (unlockedVoiceAudio || typeof Audio === 'undefined' || isJsdomEnv()) {
+    return
+  }
+  try {
+    const el = new Audio(SILENT_WAV_DATA_URI)
+    el.preload = 'auto'
+    el.volume = 0
+    unlockedVoiceAudio = el
+    void Promise.resolve(el.play())
+      .then(() => {
+        try {
+          el.pause()
+          el.currentTime = 0
+        } catch {
+          // ignore
+        }
+      })
+      .catch(() => {
+        // will retry on next gesture
+        unlockedVoiceAudio = null
+      })
+  } catch {
+    unlockedVoiceAudio = null
+  }
+}
+
 export function bindAudioUnlock() {
   if (unlockBound || typeof window === 'undefined') {
     return
@@ -206,23 +268,57 @@ export function bindAudioUnlock() {
   unlockBound = true
   const unlock = () => {
     const ctx = getAudioContext()
-    if (ctx && ctx.state === 'suspended') {
-      void ctx.resume().then(() => syncBgmPlayback()).catch(() => {})
+    if (ctx) {
+      if (!isContextRunning(ctx)) {
+        void Promise.resolve(ctx.resume())
+          .then(() => {
+            if (!hardwareUnlocked && isContextRunning(ctx)) {
+              hardwareUnlocked = true
+              playSilentUnlockBuffer(ctx)
+            }
+            syncBgmPlayback()
+          })
+          .catch(() => {})
+      } else if (!hardwareUnlocked) {
+        hardwareUnlocked = true
+        playSilentUnlockBuffer(ctx)
+        syncBgmPlayback()
+      } else {
+        syncBgmPlayback()
+      }
+    } else {
+      syncBgmPlayback()
+    }
+    unlockReusableHtmlAudio()
+  }
+  const recoverOnForeground = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      syncBgmPlayback()
+      return
+    }
+    const ctx = audioCtx
+    if (ctx && !isContextRunning(ctx) && ctx.state !== 'closed') {
+      void Promise.resolve(ctx.resume())
+        .then(() => syncBgmPlayback())
+        .catch(() => {})
     } else {
       syncBgmPlayback()
     }
   }
   window.addEventListener('pointerdown', unlock, { passive: true })
   window.addEventListener('touchstart', unlock, { passive: true })
+  window.addEventListener('touchend', unlock, { passive: true })
+  window.addEventListener('click', unlock, { passive: true })
   window.addEventListener('keydown', unlock, { passive: true })
+  window.addEventListener('pageshow', recoverOnForeground, { passive: true })
+  window.addEventListener('focus', recoverOnForeground, { passive: true })
   if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', () => {
-      syncBgmPlayback()
-    })
+    document.addEventListener('visibilitychange', recoverOnForeground)
   }
 }
 
 export function setSoundConfig(next: SoundConfig) {
+  const prevPack = config.voicePack
   config = {
     enabled: Boolean(next.enabled),
     voicePack: next.voicePack,
@@ -230,6 +326,8 @@ export function setSoundConfig(next: SoundConfig) {
   }
   if (!config.enabled) {
     stopActiveVoice()
+  } else if (config.voicePack !== 'off' && config.voicePack !== prevPack) {
+    preloadCoreVoices(config.voicePack)
   }
 }
 
@@ -357,8 +455,8 @@ function syncBgmPlayback() {
   const url = bgmUrl(desired)
   const ctx = getAudioContext()
   if (ctx && typeof ctx.decodeAudioData === 'function') {
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {})
+    if (!isContextRunning(ctx)) {
+      void Promise.resolve(ctx.resume()).catch(() => {})
     }
     void loadVoiceBuffer(ctx, url).then((buffer) => {
       if (seq !== bgmLoadSequence || !shouldRunBgm() || bgmConfig.track !== desired) {
@@ -368,21 +466,37 @@ function syncBgmPlayback() {
         startBgmHtmlFallback(desired, url, seq)
         return
       }
-      try {
-        const src = ctx.createBufferSource()
-        src.buffer = buffer
-        src.loop = true
-        const gain = ctx.createGain()
-        gain.gain.setValueAtTime(0.001, ctx.currentTime)
-        gain.gain.setTargetAtTime(targetBgmGain(), ctx.currentTime, 0.14)
-        src.connect(gain)
-        gain.connect(ctx.destination)
-        bgmSource = src
-        bgmGainNode = gain
-        bgmPlayingTrack = desired
-        src.start(0)
-      } catch {
-        startBgmHtmlFallback(desired, url, seq)
+      const startBgmNode = (runningCtx: AudioContext) => {
+        if (seq !== bgmLoadSequence || !shouldRunBgm() || bgmConfig.track !== desired) {
+          return
+        }
+        try {
+          const src = runningCtx.createBufferSource()
+          src.buffer = buffer
+          src.loop = true
+          const gain = runningCtx.createGain()
+          gain.gain.setValueAtTime(0.001, runningCtx.currentTime)
+          gain.gain.setTargetAtTime(targetBgmGain(), runningCtx.currentTime, 0.14)
+          src.connect(gain)
+          gain.connect(runningCtx.destination)
+          bgmSource = src
+          bgmGainNode = gain
+          bgmPlayingTrack = desired
+          src.start(0)
+        } catch {
+          startBgmHtmlFallback(desired, url, seq)
+        }
+      }
+      if (isContextRunning(ctx)) {
+        startBgmNode(ctx)
+      } else {
+        void Promise.resolve(ctx.resume())
+          .then(() => {
+            if (isContextRunning(ctx)) {
+              startBgmNode(ctx)
+            }
+          })
+          .catch(() => {})
       }
     })
     return
@@ -445,10 +559,28 @@ function ensureRunningContext(): AudioContext | null {
   if (!ctx) {
     return null
   }
-  if (ctx.state === 'suspended') {
-    void ctx.resume().catch(() => {})
+  if (!isContextRunning(ctx)) {
+    void Promise.resolve(ctx.resume()).catch(() => {})
   }
   return ctx
+}
+
+function runWithRunningContext(fn: (ctx: AudioContext) => void) {
+  const ctx = ensureRunningContext()
+  if (!ctx) {
+    return
+  }
+  if (isContextRunning(ctx)) {
+    fn(ctx)
+    return
+  }
+  void Promise.resolve(ctx.resume())
+    .then(() => {
+      if (isContextRunning(ctx) && config.enabled && config.volume > 0.001) {
+        fn(ctx)
+      }
+    })
+    .catch(() => {})
 }
 
 function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
@@ -551,128 +683,134 @@ function scheduleClack(ctx: AudioContext, at: number, vol: number, pitchScale = 
 }
 
 export function playTileSelect() {
-  const ctx = ensureRunningContext()
   const vol = effectiveVolume(0.45)
-  if (!ctx || vol <= 0) {
+  if (vol <= 0) {
     return
   }
-  const now = ctx.currentTime
-  scheduleTone(ctx, {
-    freq: 1680,
-    endFreq: 1180,
-    type: 'sine',
-    start: now,
-    duration: 0.032,
-    gain: vol * 0.26,
-    attack: 0.0015,
-  })
-  scheduleNoiseBurst(ctx, {
-    start: now,
-    duration: 0.018,
-    gain: vol * 0.18,
-    filterType: 'highpass',
-    freq: 2800,
+  runWithRunningContext((ctx) => {
+    const now = ctx.currentTime
+    scheduleTone(ctx, {
+      freq: 1680,
+      endFreq: 1180,
+      type: 'sine',
+      start: now,
+      duration: 0.032,
+      gain: vol * 0.26,
+      attack: 0.0015,
+    })
+    scheduleNoiseBurst(ctx, {
+      start: now,
+      duration: 0.018,
+      gain: vol * 0.18,
+      filterType: 'highpass',
+      freq: 2800,
+    })
   })
 }
 
 export function playTileDraw() {
-  const ctx = ensureRunningContext()
   const vol = effectiveVolume(0.42)
-  if (!ctx || vol <= 0) {
+  if (vol <= 0) {
     return
   }
-  const now = ctx.currentTime
-  scheduleNoiseBurst(ctx, {
-    start: now,
-    duration: 0.068,
-    gain: vol * 0.2,
-    filterType: 'bandpass',
-    freq: 1550,
-    q: 1.4,
-  })
-  scheduleTone(ctx, {
-    freq: 620,
-    endFreq: 860,
-    type: 'sine',
-    start: now + 0.01,
-    duration: 0.045,
-    gain: vol * 0.1,
+  runWithRunningContext((ctx) => {
+    const now = ctx.currentTime
+    scheduleNoiseBurst(ctx, {
+      start: now,
+      duration: 0.068,
+      gain: vol * 0.2,
+      filterType: 'bandpass',
+      freq: 1550,
+      q: 1.4,
+    })
+    scheduleTone(ctx, {
+      freq: 620,
+      endFreq: 860,
+      type: 'sine',
+      start: now + 0.01,
+      duration: 0.045,
+      gain: vol * 0.1,
+    })
   })
 }
 
 export function playTileDiscard() {
-  const ctx = ensureRunningContext()
   const vol = effectiveVolume(0.85)
-  if (!ctx || vol <= 0) {
+  if (vol <= 0) {
     return
   }
-  scheduleClack(ctx, ctx.currentTime, vol, 1)
+  runWithRunningContext((ctx) => {
+    scheduleClack(ctx, ctx.currentTime, vol, 1)
+  })
 }
 
 export function playCallSfx(kind: CallSoundKind) {
-  const ctx = ensureRunningContext()
   const vol = effectiveVolume(0.9)
-  if (!ctx || vol <= 0) {
+  if (vol <= 0) {
     return
   }
-  const now = ctx.currentTime
-  if (kind === 'peng') {
-    scheduleClack(ctx, now, vol, 1.08)
-    scheduleClack(ctx, now + 0.055, vol * 0.92, 1.24)
-    return
-  }
-  if (kind === 'gang') {
-    scheduleClack(ctx, now, vol, 0.94)
-    scheduleClack(ctx, now + 0.05, vol * 0.95, 1.12)
-    scheduleClack(ctx, now + 0.1, vol * 0.88, 1.32)
-    scheduleTone(ctx, { freq: 523.25, start: now + 0.06, duration: 0.28, gain: vol * 0.18, type: 'triangle' })
-    scheduleTone(ctx, { freq: 783.99, start: now + 0.09, duration: 0.34, gain: vol * 0.16, type: 'sine' })
-    return
-  }
-  const notes =
-    kind === 'zimo'
-      ? [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51]
-      : [523.25, 659.25, 783.99, 1046.5]
-  scheduleClack(ctx, now, vol * 0.9, 1.05)
-  notes.forEach((freq, idx) => {
-    const start = now + 0.04 + idx * 0.068
-    scheduleTone(ctx, {
-      freq,
-      type: idx === notes.length - 1 ? 'triangle' : 'sine',
-      start,
-      duration: idx === notes.length - 1 ? 0.56 : 0.3,
-      gain: vol * (idx === notes.length - 1 ? 0.24 : 0.18),
-      attack: 0.008,
+  runWithRunningContext((ctx) => {
+    const now = ctx.currentTime
+    if (kind === 'peng') {
+      scheduleClack(ctx, now, vol, 1.08)
+      scheduleClack(ctx, now + 0.055, vol * 0.92, 1.24)
+      return
+    }
+    if (kind === 'gang') {
+      scheduleClack(ctx, now, vol, 0.94)
+      scheduleClack(ctx, now + 0.05, vol * 0.95, 1.12)
+      scheduleClack(ctx, now + 0.1, vol * 0.88, 1.32)
+      scheduleTone(ctx, { freq: 523.25, start: now + 0.06, duration: 0.28, gain: vol * 0.18, type: 'triangle' })
+      scheduleTone(ctx, { freq: 783.99, start: now + 0.09, duration: 0.34, gain: vol * 0.16, type: 'sine' })
+      return
+    }
+    const notes =
+      kind === 'zimo'
+        ? [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51]
+        : [523.25, 659.25, 783.99, 1046.5]
+    scheduleClack(ctx, now, vol * 0.9, 1.05)
+    notes.forEach((freq, idx) => {
+      const start = now + 0.04 + idx * 0.068
+      scheduleTone(ctx, {
+        freq,
+        type: idx === notes.length - 1 ? 'triangle' : 'sine',
+        start,
+        duration: idx === notes.length - 1 ? 0.56 : 0.3,
+        gain: vol * (idx === notes.length - 1 ? 0.24 : 0.18),
+        attack: 0.008,
+      })
     })
   })
 }
 
 export function playTenpaiChime() {
-  const ctx = ensureRunningContext()
   const vol = effectiveVolume(0.55)
-  if (!ctx || vol <= 0) {
+  if (vol <= 0) {
     return
   }
-  const now = ctx.currentTime
-  scheduleTone(ctx, { freq: 880, type: 'sine', start: now, duration: 0.18, gain: vol * 0.15 })
-  scheduleTone(ctx, { freq: 1318.5, type: 'sine', start: now + 0.08, duration: 0.26, gain: vol * 0.16 })
+  runWithRunningContext((ctx) => {
+    const now = ctx.currentTime
+    scheduleTone(ctx, { freq: 880, type: 'sine', start: now, duration: 0.18, gain: vol * 0.15 })
+    scheduleTone(ctx, { freq: 1318.5, type: 'sine', start: now + 0.08, duration: 0.26, gain: vol * 0.16 })
+  })
 }
 
 export function playCountdownTick(urgent = false) {
-  const ctx = ensureRunningContext()
   const vol = effectiveVolume(urgent ? 0.55 : 0.36)
-  if (!ctx || vol <= 0) {
+  if (vol <= 0) {
     return
   }
-  const now = ctx.currentTime
-  scheduleTone(ctx, {
-    freq: urgent ? 1140 : 880,
-    endFreq: urgent ? 920 : 720,
-    type: 'sine',
-    start: now,
-    duration: 0.036,
-    gain: vol * 0.24,
-    attack: 0.002,
+  runWithRunningContext((ctx) => {
+    const now = ctx.currentTime
+    scheduleTone(ctx, {
+      freq: urgent ? 1140 : 880,
+      endFreq: urgent ? 920 : 720,
+      type: 'sine',
+      start: now,
+      duration: 0.036,
+      gain: vol * 0.24,
+      attack: 0.002,
+    })
   })
 }
 
@@ -713,6 +851,23 @@ function quickChatVoiceUrl(pack: Exclude<VoicePack, 'off'>, chatKey: string): st
   return `/audio/chat/${resolved}/${chatKey}.m4a`
 }
 
+function decodeAudioBufferCompat(ctx: AudioContext, raw: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    try {
+      const maybePromise = ctx.decodeAudioData(
+        raw.slice(0),
+        (decoded) => resolve(decoded),
+        (err) => reject(err),
+      )
+      if (maybePromise && typeof (maybePromise as Promise<AudioBuffer>).then === 'function') {
+        void (maybePromise as Promise<AudioBuffer>).then(resolve, reject)
+      }
+    } catch (err) {
+      reject(err)
+    }
+  })
+}
+
 async function loadVoiceBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
   const cached = decodedCache.get(url)
   if (cached) {
@@ -732,7 +887,7 @@ async function loadVoiceBuffer(ctx: AudioContext, url: string): Promise<AudioBuf
         return null
       }
       const raw = await response.arrayBuffer()
-      const decoded = await ctx.decodeAudioData(raw.slice(0))
+      const decoded = await decodeAudioBufferCompat(ctx, raw)
       decodedCache.set(url, decoded)
       return decoded
     } catch {
@@ -753,7 +908,10 @@ function playViaHtmlAudio(url: string, vol: number, seq: number) {
     if (seq !== voiceSequence) {
       return
     }
-    const audio = new Audio(url)
+    const audio = unlockedVoiceAudio ?? new Audio()
+    audio.pause()
+    audio.src = url
+    audio.currentTime = 0
     audio.volume = vol
     activeHtmlAudio = audio
     void Promise.resolve(audio.play()).catch(() => {})
@@ -782,7 +940,7 @@ export function playVoiceClip(clipKey: string, overridePack?: VoicePack) {
   }
   const cached = decodedCache.get(url)
   if (cached) {
-    playBuffer(ctx, cached, vol, seq)
+    playBuffer(ctx, cached, vol, seq, url)
     return
   }
   void loadVoiceBuffer(ctx, url).then((buffer) => {
@@ -790,48 +948,89 @@ export function playVoiceClip(clipKey: string, overridePack?: VoicePack) {
       return
     }
     if (buffer) {
-      playBuffer(ctx, buffer, effectiveVolume(1), seq)
+      playBuffer(ctx, buffer, effectiveVolume(1), seq, url)
     } else {
       playViaHtmlAudio(url, effectiveVolume(1), seq)
     }
   })
 }
 
-function playBuffer(ctx: AudioContext, buffer: AudioBuffer, vol: number, seq: number) {
+function playBuffer(ctx: AudioContext, buffer: AudioBuffer, vol: number, seq: number, fallbackUrl?: string) {
   if (seq !== voiceSequence || vol <= 0) {
     return
   }
-  try {
-    const src = ctx.createBufferSource()
-    src.buffer = buffer
-    const gain = ctx.createGain()
-    gain.gain.setValueAtTime(vol, ctx.currentTime)
-    src.connect(gain)
-    gain.connect(ctx.destination)
-    src.onended = () => {
-      if (activeVoiceSource === src) {
-        activeVoiceSource = null
+  const startNow = (runningCtx: AudioContext) => {
+    if (seq !== voiceSequence || vol <= 0) {
+      return
+    }
+    try {
+      const src = runningCtx.createBufferSource()
+      src.buffer = buffer
+      const gain = runningCtx.createGain()
+      gain.gain.setValueAtTime(vol, runningCtx.currentTime)
+      src.connect(gain)
+      gain.connect(runningCtx.destination)
+      src.onended = () => {
+        if (activeVoiceSource === src) {
+          activeVoiceSource = null
+        }
+      }
+      activeVoiceSource = src
+      src.start(0)
+    } catch {
+      if (fallbackUrl) {
+        playViaHtmlAudio(fallbackUrl, vol, seq)
       }
     }
-    activeVoiceSource = src
-    src.start(0)
-  } catch {
-    // ignore Web Audio state errors
   }
+  if (isContextRunning(ctx)) {
+    startNow(ctx)
+    return
+  }
+  void Promise.resolve(ctx.resume())
+    .then(() => {
+      if (isContextRunning(ctx)) {
+        startNow(ctx)
+      } else if (fallbackUrl) {
+        playViaHtmlAudio(fallbackUrl, vol, seq)
+      }
+    })
+    .catch(() => {
+      if (fallbackUrl) {
+        playViaHtmlAudio(fallbackUrl, vol, seq)
+      }
+    })
 }
 
 export function preloadCoreVoices(pack?: VoicePack) {
   const target = pack ?? config.voicePack
-  if (target === 'off' || !config.enabled) {
+  if (target === 'off' || !config.enabled || preloadedPacks.has(target)) {
     return
   }
   const ctx = getAudioContext()
   if (!ctx || typeof ctx.decodeAudioData !== 'function') {
     return
   }
-  for (const key of ['peng', 'gang', 'hu', 'zimo', '7z', '4p', '2s']) {
-    void loadVoiceBuffer(ctx, voiceUrl(target, key))
+  preloadedPacks.add(target)
+  const coreKeys = [...CORE_CALL_CLIP_KEYS, '7z', '4p', '2s']
+  const restKeys = ALL_TILE_CLIP_KEYS.filter((key) => !coreKeys.includes(key))
+  const loadBatch = async (keys: string[]) => {
+    await Promise.all(keys.map((key) => loadVoiceBuffer(ctx, voiceUrl(target, key))))
   }
+  void (async () => {
+    await loadBatch(coreKeys)
+    if (isJsdomEnv()) {
+      return
+    }
+    // Warm up remaining tile clips in gentle batches of 4 so first discard never stalls
+    for (let i = 0; i < restKeys.length; i += 4) {
+      if (!config.enabled || config.voicePack !== target) {
+        preloadedPacks.delete(target)
+        return
+      }
+      await loadBatch(restKeys.slice(i, i + 4))
+    }
+  })()
 }
 
 export function playDiscardSound(tile: string) {
@@ -883,7 +1082,7 @@ export function playQuickChatVoice(text: string, overridePack?: VoicePack): bool
   }
   const cached = decodedCache.get(url)
   if (cached) {
-    playBuffer(ctx, cached, vol, seq)
+    playBuffer(ctx, cached, vol, seq, url)
     return true
   }
   void loadVoiceBuffer(ctx, url).then((buffer) => {
@@ -891,7 +1090,7 @@ export function playQuickChatVoice(text: string, overridePack?: VoicePack): bool
       return
     }
     if (buffer) {
-      playBuffer(ctx, buffer, effectiveVolume(1), seq)
+      playBuffer(ctx, buffer, effectiveVolume(1), seq, url)
     } else {
       playViaHtmlAudio(url, effectiveVolume(1), seq)
     }
