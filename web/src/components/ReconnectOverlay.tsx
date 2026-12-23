@@ -37,10 +37,10 @@ export function ReconnectOverlay({
         <p>{expired ? '房间已超时' : '正在重连'}</p>
         <small>
           {expired
-            ? '该房间已超时关闭或对局已结束，无法继续连接。'
+            ? '房间已关闭或对局已结束'
             : showTimedOutHint
-              ? '多次重连失败，房间可能已超时关闭或网络异常。'
-              : '正在同步最新牌桌状态，请稍候…'}
+              ? '重连失败，房间可能已关闭或网络异常'
+              : '同步牌桌中…'}
         </small>
 
         {expired ? (

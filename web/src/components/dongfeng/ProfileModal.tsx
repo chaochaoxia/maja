@@ -340,7 +340,7 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
 
         {tab === 'levels' ? (
           <div className="df-levels-body">
-            <p className="df-levels-rule-tip">经验规则：登录用户每完成 1 小局 +1 EXP，胡牌额外 +1 EXP（胡牌局共 +2 EXP）</p>
+            <p className="df-levels-rule-tip">每局 +1 EXP · 胡牌额外 +1 EXP</p>
             {previewLevel !== null ? (() => {
               const tierMeta = LEVEL_TIERS.find((item) => item.level === previewLevel) ?? LEVEL_TIERS[0]
               const kindMeta = PREVIEW_KINDS.find((item) => item.id === previewKind) ?? PREVIEW_KINDS[3]

@@ -20,10 +20,10 @@ export const VOICE_PACK_OPTIONS: Array<{
   name: string
   desc: string
 }> = [
-  { id: 'mandarin', name: '普通话', desc: '清晰标准普通话报牌与碰杠胡' },
-  { id: 'teochew', name: '潮汕话', desc: '地道汕头口音（幺鸡 · 乌东 · 碰杠胡）' },
-  { id: 'cantonese', name: '粤语', desc: '地道港式粤语（一索 · 食糊 · 自摸）' },
-  { id: 'off', name: '仅音效', desc: '保留牌桌碰撞音效，关闭人声播报' },
+  { id: 'mandarin', name: '普通话', desc: '标准播报' },
+  { id: 'teochew', name: '潮汕话', desc: '汕头口音' },
+  { id: 'cantonese', name: '粤语', desc: '港式粤语' },
+  { id: 'off', name: '仅音效', desc: '无人声' },
 ]
 
 export const BGM_TRACK_OPTIONS: Array<{
@@ -31,10 +31,10 @@ export const BGM_TRACK_OPTIONS: Array<{
   name: string
   desc: string
 }> = [
-  { id: 'feast', name: '塞狗夜宴', desc: '国潮律动 · 琵琶二胡（默认）' },
-  { id: 'war-drum', name: '红中战鼓', desc: '堂鼓重击 · 热血战歌' },
-  { id: 'night-market', name: '夜市搓麻', desc: '808 碎拍 · 潮酷弹拨' },
-  { id: 'off', name: '关闭音乐', desc: '不播放背景音乐' },
+  { id: 'feast', name: '塞狗夜宴', desc: '国潮默认' },
+  { id: 'war-drum', name: '红中战鼓', desc: '热血战鼓' },
+  { id: 'night-market', name: '夜市搓麻', desc: '潮酷节拍' },
+  { id: 'off', name: '关闭音乐', desc: '静音' },
 ]
 
 const TILE_KEY_MAP: Record<string, string> = {

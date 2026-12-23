@@ -290,7 +290,6 @@ export function SettingsModal({ open, onClose }: Props) {
               <div className="df-settings-group df-settings-update-row">
                 <div>
                   <h3>客户端版本</h3>
-                  <small>检测并自动安装最新桌面客户端</small>
                 </div>
                 <button
                   type="button"

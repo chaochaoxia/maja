@@ -19,9 +19,9 @@ export const VFX_QUALITY_OPTIONS: Array<{
   name: string
   desc: string
 }> = [
-  { id: 'fancy', name: '炫酷', desc: '完整分等级特效与光束粒子' },
-  { id: 'simple', name: '简约', desc: '轻量玉印提示，无震动遮罩' },
-  { id: 'off', name: '关闭', desc: '不播放碰杠胡牌特效' },
+  { id: 'fancy', name: '炫酷', desc: '完整特效' },
+  { id: 'simple', name: '简约', desc: '轻量提示' },
+  { id: 'off', name: '关闭', desc: '无特效' },
 ]
 
 export const TABLE_THEMES: Array<{

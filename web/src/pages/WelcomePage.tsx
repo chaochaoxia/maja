@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Download, LogIn, Palette, Sparkles, UserCheck, UserPlus, Users } from 'lucide-react'
+import { Download, LogIn, Palette, Sparkles, UserCheck, UserPlus } from 'lucide-react'
 import {
   clearAuthSession,
   readAuthToken,
@@ -124,17 +124,7 @@ export function WelcomePage() {
           <div className="df-hero-copy">
             <span className="df-eyebrow-tag">SGMAJA · SAIGOU HONGZHONG</span>
             <h1>塞狗红中</h1>
-            <p className="df-hero-desc">经典东风 · 红中百变 · 登录自定义头像昵称与 LV1–LV10 炫酷雀神称号</p>
-            <div className="df-hero-badges">
-              <span>
-                <Users size={13} />
-                支持登录与游客双模式
-              </span>
-              <span>
-                <Sparkles size={13} />
-                LV.1 纯血大冤种 → LV.10 万物皆可胡
-              </span>
-            </div>
+            <p className="df-hero-desc">经典东风 · 红中百变</p>
           </div>
         </div>
 
@@ -142,14 +132,12 @@ export function WelcomePage() {
           {restoringSession ? (
             <div className="df-restoring-session" role="status" aria-live="polite">
               <Sparkles size={18} aria-hidden="true" />
-              <strong>正在恢复上次登录状态…</strong>
-              <p>即将自动进入游戏大厅</p>
+              <strong>正在进入大厅…</strong>
             </div>
           ) : (
             <>
               <div className="df-card-heading">
                 <h2>欢迎入局</h2>
-                <p>登录账号可自定义头像昵称并累积 LV1–LV10 等级称号，或以游客身份快速开打</p>
               </div>
               <div className="df-entry-buttons">
                 <button type="button" className="df-btn df-btn-primary" onClick={() => setAuthModal('login')}>

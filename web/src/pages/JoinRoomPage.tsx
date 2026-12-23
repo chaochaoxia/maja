@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Award, DoorOpen, Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Sparkles, UserCog, Users, X } from 'lucide-react'
+import { Award, DoorOpen, Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Sparkles, UserCog, X } from 'lucide-react'
 import {
   clearAuthSession,
   clearGuestIdentity,
@@ -384,17 +384,7 @@ export function JoinRoomPage() {
           <div className="df-hero-copy">
             <span className="df-eyebrow-tag">SGMAJA · SAIGOU HONGZHONG</span>
             <h1>塞狗红中</h1>
-            <p className="df-hero-desc">经典东风与红中百变双玩法 · 2–4 人自由选座 · 牌桌实时互动聊天</p>
-            <div className="df-hero-badges">
-              <span>
-                <Users size={13} />
-                2–4 人自由选座
-              </span>
-              <span>
-                <Sparkles size={13} />
-                只碰杠不吃 · 听牌实时提醒
-              </span>
-            </div>
+            <p className="df-hero-desc">经典东风 · 红中百变</p>
           </div>
         </div>
 
@@ -480,7 +470,7 @@ export function JoinRoomPage() {
                   <em>{authUser.maxLevel ? `满级 · ${authUser.exp} EXP` : `${authUser.exp}/${authUser.nextLevelExp} EXP`}</em>
                 </div>
               ) : (
-                <small className="df-guest-note">游客模式不累计经验，登录账号可自定义头像并升级</small>
+                <small className="df-guest-note">游客模式 · 不计经验</small>
               )}
             </div>
 
@@ -550,14 +540,14 @@ export function JoinRoomPage() {
           <label className="df-room-password-field">
             <span className="df-room-password-label">
               <Lock size={13} aria-hidden="true" />
-              房间密码（选填）
+              房间密码
             </span>
             <input
               aria-label="创建房间密码"
               type="password"
               maxLength={20}
               autoComplete="off"
-              placeholder="留空为公开房，可设 1–20 位密码"
+              placeholder="选填，留空公开"
               value={createPassword}
               onChange={(event) => setCreatePassword(event.target.value)}
             />
@@ -629,7 +619,6 @@ export function JoinRoomPage() {
           >
             <div className="df-card-heading">
               <h2>加入房间</h2>
-              <p>输入 6 位数字房号，使用当前身份直接入座</p>
             </div>
 
             <label className="df-field-group df-code-field">
@@ -665,7 +654,7 @@ export function JoinRoomPage() {
             </label>
 
             <label className="df-field-group">
-              <span>房间密码（公开房可留空）</span>
+              <span>房间密码</span>
               <div className="df-input-wrap">
                 <Lock size={15} className="df-input-icon" aria-hidden="true" />
                 <input
@@ -673,7 +662,7 @@ export function JoinRoomPage() {
                   type="password"
                   maxLength={20}
                   autoComplete="off"
-                  placeholder="如房间设有密码，请在此输入"
+                  placeholder="选填"
                   value={joinPassword}
                   onChange={(event) => setJoinPassword(event.target.value)}
                 />
@@ -726,7 +715,6 @@ export function JoinRoomPage() {
             <div className="df-browse-header">
               <div className="df-card-heading">
                 <h2>在线房间</h2>
-                <p>查找当前候场中的房间，公开房一键加入，密码房验证后入座</p>
               </div>
               <button
                 type="button"
@@ -748,7 +736,7 @@ export function JoinRoomPage() {
                 <input
                   aria-label="搜索在线房间"
                   type="text"
-                  placeholder="搜索 6 位房号或房主昵称…"
+                  placeholder="搜房号或房主"
                   value={browseQuery}
                   onChange={(event) => setBrowseQuery(event.target.value)}
                 />
@@ -789,9 +777,9 @@ export function JoinRoomPage() {
 
             <div className="df-browse-list">
               {browseLoading && onlineRooms.length === 0 ? (
-                <p className="df-browse-empty">正在查找在线房间…</p>
+                <p className="df-browse-empty">加载中…</p>
               ) : onlineRooms.length === 0 ? (
-                <p className="df-browse-empty">当前暂无符合条件的在线候场房间，你可以直接创建一间或稍后刷新</p>
+                <p className="df-browse-empty">暂无候场房间</p>
               ) : (
                 onlineRooms.map((item) => {
                   const full = item.seatCount >= item.maxSeats

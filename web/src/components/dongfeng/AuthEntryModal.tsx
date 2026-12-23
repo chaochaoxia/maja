@@ -14,19 +14,10 @@ type Props = {
   onClose: () => void
 }
 
-const MODAL_META: Record<AuthModalMode, { title: string; subtitle: string }> = {
-  login: {
-    title: '玩家登录',
-    subtitle: '登录账号继续累积 LV1–LV10 等级称号',
-  },
-  guest: {
-    title: '游客进入',
-    subtitle: '填写昵称与头像（不选则随机分配），即刻开局',
-  },
-  register: {
-    title: '注册账号',
-    subtitle: '支持自定义头像上传与等级成长记录',
-  },
+const MODAL_META: Record<AuthModalMode, { title: string }> = {
+  login: { title: '玩家登录' },
+  guest: { title: '游客进入' },
+  register: { title: '注册账号' },
 }
 
 export function AuthEntryModal({ mode, onChangeMode, onClose }: Props) {
@@ -184,7 +175,6 @@ export function AuthEntryModal({ mode, onChangeMode, onClose }: Props) {
             </span>
             <div>
               <h2>{meta.title}</h2>
-              <p>{meta.subtitle}</p>
             </div>
           </div>
           <button type="button" className="df-icon-close" aria-label="关闭弹窗" onClick={handleClose}>
@@ -270,7 +260,7 @@ export function AuthEntryModal({ mode, onChangeMode, onClose }: Props) {
                   allowRandom
                   showPreview
                   compact
-                  label="选择头像（8 选 1，不选随机分配）"
+                  label="头像"
                   onChange={setGuestAvatar}
                 />
               </div>
@@ -329,7 +319,7 @@ export function AuthEntryModal({ mode, onChangeMode, onClose }: Props) {
                   showPreview
                   compact
                   disabled={submitting}
-                  label="头像（上传 ≤2MB 或 8 选 1）"
+                  label="头像"
                   onUploadError={setError}
                   onChange={(next) => {
                     setError('')
