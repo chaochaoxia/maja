@@ -16,6 +16,7 @@ type roomService interface {
 	CreateRoomWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error)
 	CreateRoomWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
 	CreateRoomForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
+	CreateRoomForUserWithPassword(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, password string) (*domain.Room, string, string, error)
 	CreateSoloMatch(nickname string, totalRounds int) (*domain.Room, string, string, error)
 	CreateSoloMatchWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error)
 	CreateSoloMatchWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
@@ -23,9 +24,12 @@ type roomService interface {
 	JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error)
 	JoinRoomWithAvatar(roomCode string, nickname string, avatar string) (*domain.Room, string, string, error)
 	JoinRoomForUser(user *domain.User, roomCode string, nickname string, avatar string) (*domain.Room, string, string, error)
+	JoinRoomForUserWithPassword(user *domain.User, roomCode string, nickname string, avatar string, password string) (*domain.Room, string, string, error)
 	SelectSeatByToken(roomCode string, token string, targetSeatIndex int) (*domain.Room, error)
 	SelectAvatarByToken(roomCode string, token string, avatar string) (*domain.Room, error)
 	GetRoom(roomCode string) (*domain.Room, error)
+	ListOnlineRooms(query string, ruleSetFilter domain.RuleSet) []service.OnlineRoomItem
+	FindActiveRoom(userID string, fallbackRoomCode string, fallbackPlayerToken string) (*service.ActiveRoomInfo, bool)
 	GetMatchSummary(roomCode string) (domain.MatchSummary, error)
 	GetRoundLog(roomCode string, roundIndex int) (service.RoundLog, error)
 	StartMatchByToken(roomCode string, token string) (*domain.RoundState, error)
@@ -49,13 +53,18 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 		}
 
 		authUser := resolveAuthenticatedUser(c, deps)
-		room, playerID, token, err := deps.RoomService.CreateRoomForUser(authUser, req.Nickname, req.TotalRounds, req.Avatar, domain.RuleSet(req.RuleSet))
+		room, playerID, token, err := deps.RoomService.CreateRoomForUserWithPassword(authUser, req.Nickname, req.TotalRounds, req.Avatar, domain.RuleSet(req.RuleSet), req.Password)
 		if err != nil {
 			status := http.StatusInternalServerError
-			if err.Error() == "invalid avatar" || err.Error() == "avatar too large" || err.Error() == "invalid ruleSet" {
+			msg := err.Error()
+			switch msg {
+			case "invalid avatar", "avatar too large", "invalid ruleSet":
 				status = http.StatusBadRequest
+			case "invalid room password":
+				status = http.StatusBadRequest
+				msg = "房间密码最多 20 位"
 			}
-			c.JSON(status, gin.H{"error": err.Error()})
+			c.JSON(status, gin.H{"error": msg})
 			return
 		}
 
@@ -99,9 +108,16 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 		}
 
 		authUser := resolveAuthenticatedUser(c, deps)
-		room, playerID, token, err := deps.RoomService.JoinRoomForUser(authUser, req.RoomCode, req.Nickname, req.Avatar)
+		room, playerID, token, err := deps.RoomService.JoinRoomForUserWithPassword(authUser, req.RoomCode, req.Nickname, req.Avatar, req.Password)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			switch err.Error() {
+			case "room password required":
+				c.JSON(http.StatusForbidden, gin.H{"error": "该房间已设密码，请输入房间密码", "code": "PASSWORD_REQUIRED"})
+			case "invalid room password":
+				c.JSON(http.StatusForbidden, gin.H{"error": "房间密码错误，请重新输入", "code": "INVALID_PASSWORD"})
+			default:
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			}
 			return
 		}
 
@@ -110,6 +126,36 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			"playerId":    playerID,
 			"playerToken": token,
 		})
+	})
+
+	router.GET("/api/rooms/online", func(c *gin.Context) {
+		query := strings.TrimSpace(c.Query("q"))
+		ruleSet := domain.RuleSet(strings.TrimSpace(c.Query("ruleSet")))
+		if ruleSet != "" && !domain.IsValidRuleSet(ruleSet) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid ruleSet"})
+			return
+		}
+		rooms := deps.RoomService.ListOnlineRooms(query, ruleSet)
+		c.JSON(http.StatusOK, gin.H{"rooms": rooms})
+	})
+
+	router.GET("/api/rooms/active", func(c *gin.Context) {
+		authUser := resolveAuthenticatedUser(c, deps)
+		userID := ""
+		if authUser != nil {
+			userID = authUser.UserID
+		}
+		roomCode := strings.TrimSpace(c.Query("roomCode"))
+		playerToken := strings.TrimSpace(c.GetHeader("X-Player-Token"))
+		if playerToken == "" {
+			playerToken = strings.TrimSpace(c.Query("playerToken"))
+		}
+		info, ok := deps.RoomService.FindActiveRoom(userID, roomCode, playerToken)
+		if !ok {
+			c.JSON(http.StatusOK, gin.H{"activeRoom": nil})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"activeRoom": info})
 	})
 
 	router.GET("/api/rooms/:roomCode", func(c *gin.Context) {

@@ -101,6 +101,10 @@ type Room struct {
 	CurrentRound int `json:"currentRound"`
 	// Status 表示房间当前所处的生命周期状态。
 	Status RoomStatus `json:"status"`
+	// HasPassword 表示该房间是否设置了加入密码（不暴露明文或哈希）。
+	HasPassword bool `json:"hasPassword,omitempty"`
+	// PasswordHash 表示房间加入密码的 bcrypt 哈希（不序列化到前端）。
+	PasswordHash string `json:"-"`
 	// CreatedAt 表示房间创建时间，用于超时解散。
 	CreatedAt time.Time `json:"-"`
 	// Seats 表示房间内四个固定座位的占用情况。

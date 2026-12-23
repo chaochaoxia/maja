@@ -14,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // roomBroadcaster 约束房间服务依赖的最小广播能力。
@@ -118,7 +121,7 @@ const (
 	// roomOpenLimit 表示房间未关闭时允许保留的最长时间。
 	roomOpenLimit = 24 * time.Hour
 	// roomExpiryCheckInterval 表示检查超时房间的间隔。
-	roomExpiryCheckInterval = 10 * time.Minute
+	roomExpiryCheckInterval = 1 * time.Minute
 )
 
 // PlayerActionInput 表示服务层接收的一次玩家动作请求。
@@ -186,22 +189,27 @@ func (s *RoomService) SetAuthService(auth *AuthService) {
 
 // CreateRoom 创建房间、占用房主座位并返回身份与 token。
 func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room, string, string, error) {
-	return s.createRoom(nil, nickname, totalRounds, false, "", domain.RuleSetClassic)
+	return s.createRoom(nil, nickname, totalRounds, false, "", domain.RuleSetClassic, "")
 }
 
 // CreateRoomWithAvatar 创建房间并指定或随机分配房主头像。
 func (s *RoomService) CreateRoomWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error) {
-	return s.createRoom(nil, nickname, totalRounds, false, avatar, domain.RuleSetClassic)
+	return s.createRoom(nil, nickname, totalRounds, false, avatar, domain.RuleSetClassic, "")
 }
 
 // CreateRoomWithOptions 创建房间并指定房主头像与玩法规则集。
 func (s *RoomService) CreateRoomWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
-	return s.createRoom(nil, nickname, totalRounds, false, avatar, ruleSet)
+	return s.createRoom(nil, nickname, totalRounds, false, avatar, ruleSet, "")
 }
 
 // CreateRoomForUser 为登录用户或游客创建房间；登录用户自动使用账号昵称、头像与等级。
 func (s *RoomService) CreateRoomForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
-	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet)
+	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet, "")
+}
+
+// CreateRoomForUserWithPassword 为登录用户或游客创建支持可选密码保护的房间。
+func (s *RoomService) CreateRoomForUserWithPassword(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, password string) (*domain.Room, string, string, error) {
+	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet, password)
 }
 
 // CreateSoloMatch 创建单人房并立刻开局。
@@ -221,7 +229,7 @@ func (s *RoomService) CreateSoloMatchWithOptions(nickname string, totalRounds in
 
 // CreateSoloMatchForUser 为登录用户或游客创建单人房并立刻开局。
 func (s *RoomService) CreateSoloMatchForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
-	room, playerID, token, err := s.createRoom(user, nickname, totalRounds, true, avatar, ruleSet)
+	room, playerID, token, err := s.createRoom(user, nickname, totalRounds, true, avatar, ruleSet, "")
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -231,16 +239,30 @@ func (s *RoomService) CreateSoloMatchForUser(user *domain.User, nickname string,
 	return s.rooms[room.RoomCode], playerID, token, nil
 }
 
-func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds int, solo bool, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
+func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds int, solo bool, avatar string, ruleSet domain.RuleSet, password string) (*domain.Room, string, string, error) {
 	if !domain.IsValidRuleSet(ruleSet) {
 		return nil, "", "", fmt.Errorf("invalid ruleSet")
 	}
+	trimmedPassword := strings.TrimSpace(password)
+	passwordHash := ""
+	if trimmedPassword != "" {
+		if utf8.RuneCountInString(trimmedPassword) > 20 {
+			return nil, "", "", fmt.Errorf("invalid room password")
+		}
+		hashed, err := bcrypt.GenerateFromPassword([]byte(trimmedPassword), bcrypt.DefaultCost)
+		if err != nil {
+			return nil, "", "", err
+		}
+		passwordHash = string(hashed)
+	}
 	room := &domain.Room{
-		Solo:        solo,
-		RuleSet:     domain.NormalizeRuleSet(ruleSet),
-		TotalRounds: totalRounds,
-		Status:      domain.RoomStatusWaiting,
-		CreatedAt:   time.Now(),
+		Solo:         solo,
+		RuleSet:      domain.NormalizeRuleSet(ruleSet),
+		TotalRounds:  totalRounds,
+		Status:       domain.RoomStatusWaiting,
+		HasPassword:  passwordHash != "",
+		PasswordHash: passwordHash,
+		CreatedAt:    time.Now(),
 	}
 	for i := range room.Seats {
 		room.Seats[i].SeatIndex = i
@@ -308,8 +330,17 @@ func (s *RoomService) JoinRoomWithAvatar(roomCode string, nickname string, avata
 
 // JoinRoomForUser 为登录用户或游客加入指定房间；登录用户自动带入账号昵称、头像与等级。
 func (s *RoomService) JoinRoomForUser(user *domain.User, roomCode string, nickname string, avatar string) (*domain.Room, string, string, error) {
+	return s.JoinRoomForUserWithPassword(user, roomCode, nickname, avatar, "")
+}
+
+// JoinRoomForUserWithPassword 为登录用户或游客加入指定房间；若房间设置了密码则校验密码。
+func (s *RoomService) JoinRoomForUserWithPassword(user *domain.User, roomCode string, nickname string, avatar string, password string) (*domain.Room, string, string, error) {
 	room, ok := s.resolveRoom(roomCode)
 	if !ok {
+		return nil, "", "", fmt.Errorf("room not found")
+	}
+	if isRoomExpired(room, time.Now()) {
+		_ = s.closeExpiredRoom(room.RoomCode)
 		return nil, "", "", fmt.Errorf("room not found")
 	}
 	if room.Status == domain.RoomStatusPlaying {
@@ -317,6 +348,15 @@ func (s *RoomService) JoinRoomForUser(user *domain.User, roomCode string, nickna
 	}
 	if room.Status == domain.RoomStatusFinished {
 		return nil, "", "", fmt.Errorf("room already finished")
+	}
+	if room.PasswordHash != "" {
+		trimmedPassword := strings.TrimSpace(password)
+		if trimmedPassword == "" {
+			return nil, "", "", fmt.Errorf("room password required")
+		}
+		if err := bcrypt.CompareHashAndPassword([]byte(room.PasswordHash), []byte(trimmedPassword)); err != nil {
+			return nil, "", "", fmt.Errorf("invalid room password")
+		}
 	}
 
 	seatIndex := -1
@@ -473,6 +513,197 @@ func resolveRoomAvatar(requested string) (string, error) {
 	}
 	idx := int(binary.BigEndian.Uint64(buf[:]) % uint64(len(domain.ValidAvatarIDs)))
 	return domain.ValidAvatarIDs[idx], nil
+}
+
+// OnlineRoomItem 描述大厅「在线房间」列表中的一条可加入房间摘要。
+type OnlineRoomItem struct {
+	RoomCode      string            `json:"roomCode"`
+	JoinCode      string            `json:"joinCode,omitempty"`
+	OwnerNickname string            `json:"ownerNickname"`
+	OwnerAvatar   string            `json:"ownerAvatar,omitempty"`
+	OwnerLevel    int               `json:"ownerLevel,omitempty"`
+	RuleSet       domain.RuleSet    `json:"ruleSet"`
+	TotalRounds   int               `json:"totalRounds"`
+	SeatCount     int               `json:"seatCount"`
+	MaxSeats      int               `json:"maxSeats"`
+	Status        domain.RoomStatus `json:"status"`
+	HasPassword   bool              `json:"hasPassword"`
+	CreatedAt     string            `json:"createdAt"`
+}
+
+// ListOnlineRooms 返回当前在线候场中的房间列表（支持按房号/房主昵称模糊查找与按玩法筛选）。
+func (s *RoomService) ListOnlineRooms(query string, ruleSetFilter domain.RuleSet) []OnlineRoomItem {
+	s.DismissExpiredRooms(time.Now())
+	trimmedQuery := strings.ToLower(strings.TrimSpace(query))
+	normalizedFilter := domain.RuleSet(strings.TrimSpace(string(ruleSetFilter)))
+
+	type roomEntry struct {
+		item      OnlineRoomItem
+		createdAt time.Time
+	}
+	entries := make([]roomEntry, 0)
+	for _, room := range s.rooms {
+		if room == nil || room.Solo || room.Status != domain.RoomStatusWaiting {
+			continue
+		}
+		effectiveRule := domain.NormalizeRuleSet(room.RuleSet)
+		if normalizedFilter != "" && effectiveRule != normalizedFilter {
+			continue
+		}
+		seatCount := 0
+		ownerNickname := ""
+		ownerAvatar := ""
+		ownerLevel := 0
+		for _, seat := range room.Seats {
+			if seat.PlayerID == "" {
+				continue
+			}
+			seatCount++
+			if seat.Owner || seat.PlayerID == room.OwnerPlayerID {
+				ownerNickname = seat.Nickname
+				ownerAvatar = seat.Avatar
+				ownerLevel = seat.Level
+			}
+		}
+		if seatCount == 0 {
+			continue
+		}
+		displayCode := room.JoinCode
+		if displayCode == "" {
+			displayCode = room.RoomCode
+		}
+		if trimmedQuery != "" {
+			if !strings.Contains(strings.ToLower(displayCode), trimmedQuery) &&
+				!strings.Contains(strings.ToLower(room.RoomCode), trimmedQuery) &&
+				!strings.Contains(strings.ToLower(ownerNickname), trimmedQuery) {
+				continue
+			}
+		}
+		entries = append(entries, roomEntry{
+			item: OnlineRoomItem{
+				RoomCode:      room.RoomCode,
+				JoinCode:      displayCode,
+				OwnerNickname: ownerNickname,
+				OwnerAvatar:   ownerAvatar,
+				OwnerLevel:    ownerLevel,
+				RuleSet:       effectiveRule,
+				TotalRounds:   room.TotalRounds,
+				SeatCount:     seatCount,
+				MaxSeats:      len(room.Seats),
+				Status:        room.Status,
+				HasPassword:   room.PasswordHash != "" || room.HasPassword,
+				CreatedAt:     room.CreatedAt.UTC().Format(time.RFC3339),
+			},
+			createdAt: room.CreatedAt,
+		})
+	}
+
+	sort.Slice(entries, func(i, j int) bool {
+		iFull := entries[i].item.SeatCount >= entries[i].item.MaxSeats
+		jFull := entries[j].item.SeatCount >= entries[j].item.MaxSeats
+		if iFull != jFull {
+			return !iFull
+		}
+		if !entries[i].createdAt.Equal(entries[j].createdAt) {
+			return entries[i].createdAt.After(entries[j].createdAt)
+		}
+		return entries[i].item.RoomCode > entries[j].item.RoomCode
+	})
+
+	result := make([]OnlineRoomItem, 0, len(entries))
+	for _, entry := range entries {
+		result = append(result, entry.item)
+	}
+	return result
+}
+
+// ActiveRoomInfo 描述玩家当前未结束（候场或对局中）的可重连房间摘要。
+type ActiveRoomInfo struct {
+	RoomCode     string            `json:"roomCode"`
+	JoinCode     string            `json:"joinCode,omitempty"`
+	Status       domain.RoomStatus `json:"status"`
+	RuleSet      domain.RuleSet    `json:"ruleSet"`
+	Solo         bool              `json:"solo,omitempty"`
+	CurrentRound int               `json:"currentRound"`
+	TotalRounds  int               `json:"totalRounds"`
+	SeatCount    int               `json:"seatCount"`
+	PlayerID     string            `json:"playerId"`
+	PlayerToken  string            `json:"playerToken"`
+}
+
+func isReconnectableRoomStatus(status domain.RoomStatus) bool {
+	return status == domain.RoomStatusPlaying || status == domain.RoomStatusWaiting
+}
+
+func buildActiveRoomInfo(room *domain.Room, playerID string, playerToken string) *ActiveRoomInfo {
+	seatCount := 0
+	for _, seat := range room.Seats {
+		if seat.PlayerID != "" {
+			seatCount++
+		}
+	}
+	return &ActiveRoomInfo{
+		RoomCode:     room.RoomCode,
+		JoinCode:     room.JoinCode,
+		Status:       room.Status,
+		RuleSet:      domain.NormalizeRuleSet(room.RuleSet),
+		Solo:         room.Solo,
+		CurrentRound: room.CurrentRound,
+		TotalRounds:  room.TotalRounds,
+		SeatCount:    seatCount,
+		PlayerID:     playerID,
+		PlayerToken:  playerToken,
+	}
+}
+
+// FindActiveRoom 查找玩家当前未结束（waiting/playing）的可重连房间；优先按已登录账号反查，其次按本地会话凭证校验。
+func (s *RoomService) FindActiveRoom(userID string, fallbackRoomCode string, fallbackPlayerToken string) (*ActiveRoomInfo, bool) {
+	s.DismissExpiredRooms(time.Now())
+	trimmedUserID := strings.TrimSpace(userID)
+	if trimmedUserID != "" {
+		var bestRoom *domain.Room
+		var bestSeat domain.Seat
+		for _, room := range s.rooms {
+			if room == nil || !isReconnectableRoomStatus(room.Status) {
+				continue
+			}
+			for _, seat := range room.Seats {
+				if seat.PlayerID == "" || seat.UserID != trimmedUserID {
+					continue
+				}
+				if bestRoom == nil ||
+					(room.Status == domain.RoomStatusPlaying && bestRoom.Status != domain.RoomStatusPlaying) ||
+					(room.Status == bestRoom.Status && (room.CreatedAt.After(bestRoom.CreatedAt) || (room.CreatedAt.Equal(bestRoom.CreatedAt) && room.RoomCode > bestRoom.RoomCode))) {
+					bestRoom = room
+					bestSeat = seat
+				}
+			}
+		}
+		if bestRoom != nil {
+			token := s.sessions.Issue(bestSeat.PlayerID)
+			return buildActiveRoomInfo(bestRoom, bestSeat.PlayerID, token), true
+		}
+	}
+
+	trimmedCode := strings.TrimSpace(fallbackRoomCode)
+	trimmedToken := strings.TrimSpace(fallbackPlayerToken)
+	if trimmedCode == "" || trimmedToken == "" {
+		return nil, false
+	}
+	playerID, ok := s.sessions.RestorePlayerID(trimmedToken)
+	if !ok || playerID == "" {
+		return nil, false
+	}
+	room, ok := s.resolveRoom(trimmedCode)
+	if !ok || room == nil || !isReconnectableRoomStatus(room.Status) {
+		return nil, false
+	}
+	for _, seat := range room.Seats {
+		if seat.PlayerID == playerID {
+			return buildActiveRoomInfo(room, playerID, trimmedToken), true
+		}
+	}
+	return nil, false
 }
 
 // GetRoom 按房号或 6 位加入码读取房间当前基础信息。
@@ -1064,11 +1295,23 @@ func (s *RoomService) removeRoom(roomCode string) error {
 	return s.repo.DeleteRoomRuntime(roomCode)
 }
 
-// DismissExpiredRooms 解散创建超过 24 小时且仍未关闭的房间。
+func isRoomExpired(room *domain.Room, now time.Time) bool {
+	if room == nil || room.CreatedAt.IsZero() {
+		return false
+	}
+	switch room.Status {
+	case domain.RoomStatusWaiting, domain.RoomStatusPlaying, domain.RoomStatusFinished:
+		return now.Sub(room.CreatedAt) > roomOpenLimit
+	default:
+		return false
+	}
+}
+
+// DismissExpiredRooms 解散创建超过 24 小时且仍未关闭的房间（涵盖 waiting / playing / finished）。
 func (s *RoomService) DismissExpiredRooms(now time.Time) {
 	expired := make([]string, 0)
 	for roomCode, room := range s.rooms {
-		if room == nil || room.CreatedAt.IsZero() || now.Sub(room.CreatedAt) <= roomOpenLimit {
+		if !isRoomExpired(room, now) {
 			continue
 		}
 		expired = append(expired, roomCode)
@@ -1550,6 +1793,7 @@ func (s *RoomService) saveRoom(room *domain.Room) error {
 		Status:        string(room.Status),
 		Solo:          room.Solo,
 		RuleSet:       string(domain.NormalizeRuleSet(room.RuleSet)),
+		PasswordHash:  room.PasswordHash,
 		SeatsJSON:     payload,
 	})
 }
@@ -1617,6 +1861,8 @@ func decodeRoomModel(model store.RoomModel) (*domain.Room, error) {
 		Status:        domain.RoomStatus(model.Status),
 		Solo:          model.Solo,
 		RuleSet:       domain.NormalizeRuleSet(domain.RuleSet(model.RuleSet)),
+		HasPassword:   model.PasswordHash != "",
+		PasswordHash:  model.PasswordHash,
 		CreatedAt:     model.CreatedAt,
 	}
 	if model.JoinCode != nil {
