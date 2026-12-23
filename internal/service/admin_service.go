@@ -190,13 +190,57 @@ func (s *RoomService) GetAdminOverview(wsConnections int, wsActiveRooms int, sta
 	return overview
 }
 
-// AdminListRooms 返回后台可见的全部活跃房间列表，支持按状态与关键字筛选。
+// AdminListRooms 返回后台可见的全部房间列表（含活跃、已结束、已解散/超时关闭），支持按状态与关键字筛选。
 func (s *RoomService) AdminListRooms(statusFilter string, query string) []AdminRoomItem {
 	status := strings.ToLower(strings.TrimSpace(statusFilter))
 	q := strings.ToLower(strings.TrimSpace(query))
 
-	items := make([]AdminRoomItem, 0, len(s.rooms))
-	for _, room := range s.rooms {
+	// 先合并内存实时房间与数据库历史/已解散房间（内存态优先覆盖同 roomCode）。
+	roomMap := make(map[string]*domain.Room, len(s.rooms))
+	if s.repo != nil {
+		var dbModels []store.RoomModel
+		if adminRepo, ok := s.repo.(store.AdminRepository); ok {
+			if list, err := adminRepo.ListAllRoomsIncludingDeleted(); err == nil {
+				dbModels = list
+			}
+		} else if list, err := s.repo.ListRooms(); err == nil {
+			dbModels = list
+		}
+		for _, m := range dbModels {
+			var seats [4]domain.Seat
+			_ = json.Unmarshal(m.SeatsJSON, &seats)
+			jc := ""
+			if m.JoinCode != nil {
+				jc = *m.JoinCode
+			}
+			st := domain.RoomStatus(m.Status)
+			if m.DeletedAt.Valid || st == "" {
+				st = domain.RoomStatusClosed
+			}
+			roomMap[m.RoomCode] = &domain.Room{
+				RoomCode:      m.RoomCode,
+				JoinCode:      jc,
+				OwnerPlayerID: m.OwnerPlayerID,
+				TotalRounds:   m.TotalRounds,
+				CurrentRound:  m.CurrentRound,
+				Status:        st,
+				Solo:          m.Solo,
+				RuleSet:       domain.NormalizeRuleSet(domain.RuleSet(m.RuleSet)),
+				HasPassword:   m.PasswordHash != "",
+				PasswordHash:  m.PasswordHash,
+				CreatedAt:     m.CreatedAt,
+				Seats:         seats,
+			}
+		}
+	}
+	for code, room := range s.rooms {
+		if room != nil {
+			roomMap[code] = room
+		}
+	}
+
+	items := make([]AdminRoomItem, 0, len(roomMap))
+	for _, room := range roomMap {
 		if room == nil {
 			continue
 		}
@@ -212,7 +256,7 @@ func (s *RoomService) AdminListRooms(statusFilter string, query string) []AdminR
 				continue
 			}
 			seatCount++
-			if seat.Online {
+			if seat.Online && room.Status != domain.RoomStatusClosed {
 				onlineCount++
 			}
 			if seat.Owner || seat.PlayerID == room.OwnerPlayerID {
@@ -413,14 +457,18 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 	joinByRoom := map[string]string{}
 	ruleByRoom := map[string]string{}
 	if s.repo != nil {
-		if allRooms, err := s.repo.ListRooms(); err == nil {
-			for _, rm := range allRooms {
-				if rm.JoinCode != nil && *rm.JoinCode != "" {
-					joinByRoom[rm.RoomCode] = *rm.JoinCode
-				}
-				if rm.RuleSet != "" {
-					ruleByRoom[rm.RoomCode] = rm.RuleSet
-				}
+		var allRooms []store.RoomModel
+		if adminRepo, ok := s.repo.(store.AdminRepository); ok {
+			allRooms, _ = adminRepo.ListAllRoomsIncludingDeleted()
+		} else {
+			allRooms, _ = s.repo.ListRooms()
+		}
+		for _, rm := range allRooms {
+			if rm.JoinCode != nil && *rm.JoinCode != "" {
+				joinByRoom[rm.RoomCode] = *rm.JoinCode
+			}
+			if rm.RuleSet != "" {
+				ruleByRoom[rm.RoomCode] = rm.RuleSet
 			}
 		}
 	}
@@ -504,17 +552,21 @@ func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRo
 		resolvedCode = room.RoomCode
 		resolvedJoinCode = room.JoinCode
 	} else if s.repo != nil {
-		if allRooms, err := s.repo.ListRooms(); err == nil {
-			for _, rm := range allRooms {
-				jc := ""
-				if rm.JoinCode != nil {
-					jc = *rm.JoinCode
-				}
-				if rm.RoomCode == roomCode || (jc != "" && jc == roomCode) {
-					resolvedCode = rm.RoomCode
-					resolvedJoinCode = jc
-					break
-				}
+		var allRooms []store.RoomModel
+		if adminRepo, ok := s.repo.(store.AdminRepository); ok {
+			allRooms, _ = adminRepo.ListAllRoomsIncludingDeleted()
+		} else {
+			allRooms, _ = s.repo.ListRooms()
+		}
+		for _, rm := range allRooms {
+			jc := ""
+			if rm.JoinCode != nil {
+				jc = *rm.JoinCode
+			}
+			if rm.RoomCode == roomCode || (jc != "" && jc == roomCode) {
+				resolvedCode = rm.RoomCode
+				resolvedJoinCode = jc
+				break
 			}
 		}
 	}

@@ -131,6 +131,15 @@ func (r *MySQLRepository) ListRooms() ([]RoomModel, error) {
 	return models, nil
 }
 
+// ListAllRoomsIncludingDeleted 读取包括已关闭与软删除在内的全部房间记录（供后台展示）。
+func (r *MySQLRepository) ListAllRoomsIncludingDeleted() ([]RoomModel, error) {
+	var models []RoomModel
+	if err := r.db.Unscoped().Order("created_at desc, id desc").Find(&models).Error; err != nil {
+		return nil, err
+	}
+	return models, nil
+}
+
 // DeleteRoom 删除指定房间基础信息。
 func (r *MySQLRepository) DeleteRoom(roomCode string) error {
 	return r.db.Where("room_code = ?", roomCode).Delete(&RoomModel{}).Error

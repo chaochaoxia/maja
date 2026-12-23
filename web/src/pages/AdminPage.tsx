@@ -469,6 +469,7 @@ export function AdminPage() {
                   { id: 'playing', label: '对局中' },
                   { id: 'waiting', label: '候场中' },
                   { id: 'finished', label: '已结束' },
+                  { id: 'closed', label: '已解散' },
                 ].map((opt) => (
                   <button
                     key={opt.id || 'all'}
@@ -502,7 +503,13 @@ export function AdminPage() {
                           <span className="adm-code-sub">#{room.roomCode}</span>
                         ) : null}
                         <span className={`adm-pill is-status-${room.status}`}>
-                          {room.status === 'playing' ? '对局中' : room.status === 'waiting' ? '候场中' : '已结束'}
+                          {room.status === 'playing'
+                            ? '对局中'
+                            : room.status === 'waiting'
+                              ? '候场中'
+                              : room.status === 'finished'
+                                ? '已结束'
+                                : '已解散'}
                         </span>
                         <span className={`adm-pill ${room.ruleSet === 'hongzhong' ? 'is-gold' : ''}`}>
                           {room.ruleSet === 'hongzhong' ? '红中百变' : '经典东风'}
@@ -531,45 +538,47 @@ export function AdminPage() {
                       </div>
                     </div>
 
-                    <div className="adm-room-actions">
-                      {room.status === 'playing' ? (
+                    {room.status !== 'closed' ? (
+                      <div className="adm-room-actions">
+                        {room.status === 'playing' ? (
+                          <button
+                            type="button"
+                            className="adm-act-btn"
+                            onClick={() => void handleFinishRoom(room.roomCode)}
+                          >
+                            提前结算
+                          </button>
+                        ) : null}
+                        {!room.solo && room.seatCount >= 2 ? (
+                          <button
+                            type="button"
+                            className="adm-act-btn"
+                            onClick={() => setTransferRoom(room)}
+                          >
+                            <Crown size={12} />
+                            移交房主
+                          </button>
+                        ) : null}
+                        {room.hasPassword ? (
+                          <button
+                            type="button"
+                            className="adm-act-btn"
+                            onClick={() => void handleClearPassword(room.roomCode)}
+                          >
+                            <Unlock size={12} />
+                            清密码
+                          </button>
+                        ) : null}
                         <button
                           type="button"
-                          className="adm-act-btn"
-                          onClick={() => void handleFinishRoom(room.roomCode)}
+                          className="adm-act-btn is-danger"
+                          onClick={() => void handleDismissRoom(room.roomCode)}
                         >
-                          提前结算
+                          <Trash2 size={12} />
+                          解散
                         </button>
-                      ) : null}
-                      {!room.solo && room.seatCount >= 2 ? (
-                        <button
-                          type="button"
-                          className="adm-act-btn"
-                          onClick={() => setTransferRoom(room)}
-                        >
-                          <Crown size={12} />
-                          移交房主
-                        </button>
-                      ) : null}
-                      {room.hasPassword ? (
-                        <button
-                          type="button"
-                          className="adm-act-btn"
-                          onClick={() => void handleClearPassword(room.roomCode)}
-                        >
-                          <Unlock size={12} />
-                          清密码
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="adm-act-btn is-danger"
-                        onClick={() => void handleDismissRoom(room.roomCode)}
-                      >
-                        <Trash2 size={12} />
-                        解散
-                      </button>
-                    </div>
+                      </div>
+                    ) : null}
                   </article>
                 ))}
               </div>

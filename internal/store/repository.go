@@ -24,6 +24,7 @@ type Repository interface {
 // AdminRepository 定义管理员后台可选的批量查询能力。
 type AdminRepository interface {
 	ListAllRoundOpenings(limit int) ([]RoundOpeningModel, error)
+	ListAllRoomsIncludingDeleted() ([]RoomModel, error)
 }
 
 // UserRepository 定义用户账号与登录会话的持久化能力。
