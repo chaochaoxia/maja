@@ -295,7 +295,7 @@ func (r *MySQLRepository) ListAllRoundOpeningHeaders(limit int) ([]AdminRoundOpe
 	}
 	var rows []AdminRoundOpeningHeader
 	err := r.db.Model(&RoundOpeningModel{}).
-		Select("id, room_code, round_index, JSON_EXTRACT(seats_json, '$[*].nickname') AS nicknames_json, JSON_EXTRACT(seats_json, '$[*].seatIndex') AS seat_indices_json, created_at").
+		Select("id, room_code, round_index, JSON_EXTRACT(CONVERT(seats_json USING utf8mb4), '$[*].nickname') AS nicknames_json, JSON_EXTRACT(CONVERT(seats_json USING utf8mb4), '$[*].seatIndex') AS seat_indices_json, created_at").
 		Order("id desc").
 		Limit(limit).
 		Scan(&rows).Error
