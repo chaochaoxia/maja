@@ -313,7 +313,6 @@ export function AdminPage() {
         <div className="df-glass-card adm-gate-card">
           <Shield size={32} aria-hidden="true" />
           <h1>无管理员权限</h1>
-          <p>请使用管理员账号登录（`users.role = &apos;admin&apos;`）</p>
           <button type="button" className="df-btn df-btn-primary" onClick={() => navigate(authUser ? '/lobby' : '/')}>
             <ArrowLeft size={15} aria-hidden="true" />
             返回大厅
