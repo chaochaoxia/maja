@@ -1,6 +1,6 @@
 import { readAuthToken } from '../app/auth-context'
 import { resolveApiUrl } from './server'
-import type { ContinueVote, MatchSummary, Room, RuleSet, UserProfile } from '../types/protocol'
+import type { ActiveRoomInfo, ContinueVote, MatchSummary, OnlineRoomItem, Room, RuleSet, UserProfile } from '../types/protocol'
 
 type RoomEnvelope = {
   room: Room
@@ -39,7 +39,9 @@ async function readJSONOrThrow<T>(response: Response): Promise<T> {
         : response.status >= 500
           ? '服务暂不可用，请稍后重试'
           : '请求失败'
-    throw new Error(message)
+    const err = new Error(message) as Error & { status?: number }
+    err.status = response.status
+    throw err
   }
   return (payload ?? {}) as T
 }
@@ -129,7 +131,13 @@ export async function createSoloMatch(payload: { nickname: string; totalRounds: 
   return readJSONOrThrow<RoomEnvelope>(response)
 }
 
-export async function createRoom(payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet }) {
+export async function createRoom(payload: {
+  nickname: string
+  totalRounds: number
+  avatar?: string
+  ruleSet?: RuleSet
+  password?: string
+}) {
   const response = await fetch(resolveApiUrl('/api/rooms'), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -138,13 +146,27 @@ export async function createRoom(payload: { nickname: string; totalRounds: numbe
   return readJSONOrThrow<RoomEnvelope>(response)
 }
 
-export async function joinRoom(payload: { roomCode: string; nickname: string; avatar?: string }) {
+export async function joinRoom(payload: { roomCode: string; nickname: string; avatar?: string; password?: string }) {
   const response = await fetch(resolveApiUrl('/api/rooms/join'), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   })
   return readJSONOrThrow<RoomEnvelope>(response)
+}
+
+export async function listOnlineRooms(params?: { q?: string; ruleSet?: RuleSet | '' }): Promise<OnlineRoomItem[]> {
+  const search = new URLSearchParams()
+  if (params?.q?.trim()) {
+    search.set('q', params.q.trim())
+  }
+  if (params?.ruleSet) {
+    search.set('ruleSet', params.ruleSet)
+  }
+  const query = search.toString()
+  const response = await fetch(resolveApiUrl(`/api/rooms/online${query ? `?${query}` : ''}`))
+  const data = await readJSONOrThrow<{ rooms?: OnlineRoomItem[] }>(response)
+  return Array.isArray(data.rooms) ? data.rooms : []
 }
 
 export async function selectSeat(roomCode: string, playerToken: string, seatIndex: number): Promise<Room> {
@@ -174,6 +196,24 @@ export async function selectAvatar(roomCode: string, playerToken: string, avatar
 export async function getRoom(roomCode: string): Promise<Room> {
   const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}`))
   return readJSONOrThrow<Room>(response)
+}
+
+export async function fetchActiveRoom(fallback?: {
+  roomCode: string
+  playerToken: string
+}): Promise<ActiveRoomInfo | null> {
+  const headers = authHeaders()
+  const params = new URLSearchParams()
+  if (fallback?.roomCode && fallback?.playerToken) {
+    params.set('roomCode', fallback.roomCode)
+    headers['X-Player-Token'] = fallback.playerToken
+  }
+  const query = params.toString()
+  const response = await fetch(resolveApiUrl(`/api/rooms/active${query ? `?${query}` : ''}`), {
+    headers,
+  })
+  const data = await readJSONOrThrow<{ activeRoom?: ActiveRoomInfo | null }>(response)
+  return data.activeRoom ?? null
 }
 
 export type RoomProbeStatus = 'ok' | 'expired' | 'unreachable'
@@ -297,6 +337,8 @@ export async function dismissRoom(roomCode: string, playerToken: string): Promis
     } catch {
       message = 'request failed'
     }
-    throw new Error(message)
+    const err = new Error(message) as Error & { status?: number }
+    err.status = response.status
+    throw err
   }
 }

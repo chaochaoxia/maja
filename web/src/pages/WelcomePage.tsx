@@ -1,18 +1,84 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Download, LogIn, Palette, Sparkles, UserCheck, UserPlus, Users } from 'lucide-react'
+import {
+  clearAuthSession,
+  readAuthToken,
+  readAuthUser,
+  readGuestIdentity,
+  updateStoredAuthUser,
+} from '../app/auth-context'
 import { AuthEntryModal, type AuthModalMode } from '../components/dongfeng/AuthEntryModal'
 import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/DownloadModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import { Face } from '../components/dongfeng/tiles'
+import * as api from '../lib/api'
 import '../styles/dongfeng.css'
 
 const HERO_TILES = ['1万', '中', '东', '发', '1筒']
 
 export function WelcomePage() {
+  const navigate = useNavigate()
   const [authModal, setAuthModal] = useState<AuthModalMode | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [downloadOpen, setDownloadOpen] = useState(false)
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(readAuthToken() || readGuestIdentity()))
   const showDownload = shouldShowDownloadEntry()
+
+  useEffect(() => {
+    const token = readAuthToken()
+    const cachedUser = readAuthUser()
+    const guest = readGuestIdentity()
+
+    if (!token) {
+      if (guest) {
+        navigate('/lobby', { replace: true })
+      } else {
+        setRestoringSession(false)
+      }
+      return
+    }
+
+    let disposed = false
+    const fetchMe = typeof api.fetchCurrentUser === 'function' ? api.fetchCurrentUser : undefined
+    if (!fetchMe) {
+      if (cachedUser) {
+        navigate('/lobby', { replace: true })
+      } else {
+        setRestoringSession(false)
+      }
+      return
+    }
+
+    fetchMe()
+      .then((fresh) => {
+        if (disposed) {
+          return
+        }
+        updateStoredAuthUser(fresh)
+        navigate('/lobby', { replace: true })
+      })
+      .catch((err: unknown) => {
+        if (disposed) {
+          return
+        }
+        const status = (err as { status?: number } | null)?.status
+        if (status === 401) {
+          clearAuthSession()
+          setRestoringSession(false)
+          return
+        }
+        if (cachedUser) {
+          navigate('/lobby', { replace: true })
+        } else {
+          setRestoringSession(false)
+        }
+      })
+
+    return () => {
+      disposed = true
+    }
+  }, [navigate])
 
   return (
     <main className="df-stage df-stage-shell df-welcome-stage">
@@ -73,24 +139,34 @@ export function WelcomePage() {
         </div>
 
         <div className="df-glass-card df-lobby-card df-entry-card">
-          <div className="df-card-heading">
-            <h2>欢迎入局</h2>
-            <p>登录账号可自定义头像昵称并累积 LV1–LV10 等级称号，或以游客身份快速开打</p>
-          </div>
-          <div className="df-entry-buttons">
-            <button type="button" className="df-btn df-btn-primary" onClick={() => setAuthModal('login')}>
-              <LogIn size={17} aria-hidden="true" />
-              玩家登录
-            </button>
-            <button type="button" className="df-btn df-btn-secondary" onClick={() => setAuthModal('guest')}>
-              <UserCheck size={17} aria-hidden="true" />
-              游客进入
-            </button>
-            <button type="button" className="df-btn df-btn-ghost" onClick={() => setAuthModal('register')}>
-              <UserPlus size={17} aria-hidden="true" />
-              注册
-            </button>
-          </div>
+          {restoringSession ? (
+            <div className="df-restoring-session" role="status" aria-live="polite">
+              <Sparkles size={18} aria-hidden="true" />
+              <strong>正在恢复上次登录状态…</strong>
+              <p>即将自动进入游戏大厅</p>
+            </div>
+          ) : (
+            <>
+              <div className="df-card-heading">
+                <h2>欢迎入局</h2>
+                <p>登录账号可自定义头像昵称并累积 LV1–LV10 等级称号，或以游客身份快速开打</p>
+              </div>
+              <div className="df-entry-buttons">
+                <button type="button" className="df-btn df-btn-primary" onClick={() => setAuthModal('login')}>
+                  <LogIn size={17} aria-hidden="true" />
+                  玩家登录
+                </button>
+                <button type="button" className="df-btn df-btn-secondary" onClick={() => setAuthModal('guest')}>
+                  <UserCheck size={17} aria-hidden="true" />
+                  游客进入
+                </button>
+                <button type="button" className="df-btn df-btn-ghost" onClick={() => setAuthModal('register')}>
+                  <UserPlus size={17} aria-hidden="true" />
+                  注册
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </section>
 

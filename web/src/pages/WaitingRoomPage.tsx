@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Check, Copy, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
+import { Check, Copy, Lock, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
 import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
@@ -120,6 +120,7 @@ export function WaitingRoomPage() {
         }
         if (payload.type === 'room.dismissed') {
           controller.stop()
+          clearSession()
           navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
       },
@@ -317,6 +318,12 @@ export function WaitingRoomPage() {
                 {room.ruleSet === 'hongzhong' ? '红中百变 · 仅自摸扎8码' : '经典东风 · 136 张'}
               </span>
               <span>总局数 {room.totalRounds} 局</span>
+              {room.hasPassword ? (
+                <span className="is-room-locked">
+                  <Lock size={12} aria-hidden="true" />
+                  密码房
+                </span>
+              ) : null}
               <span>
                 <Users size={13} aria-hidden="true" />
                 已入座 {occupiedSeats}/4

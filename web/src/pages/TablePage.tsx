@@ -614,6 +614,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         }
         if (payload.type === 'room.dismissed') {
           controller.stop()
+          clearSession()
           navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
         }
       },

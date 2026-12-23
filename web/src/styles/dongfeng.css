@@ -7541,3 +7541,407 @@ body:has(.df-stage) {
   background: rgba(196, 56, 40, 0.18);
   color: #ffc7bd;
 }
+
+/* ==========================================================================
+   SESSION RESTORE & LOBBY ACTIVE-ROOM RECONNECT BANNER
+   ========================================================================== */
+
+.df-restoring-session {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--df-gold-bright);
+}
+
+.df-restoring-session strong {
+  font-size: 16px;
+  color: #fffaf0;
+}
+
+.df-restoring-session p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--df-muted);
+}
+
+.df-reconnect-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(235, 196, 102, 0.2), rgba(20, 72, 54, 0.62));
+  border: 1px solid rgba(252, 224, 146, 0.58);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 248, 220, 0.24);
+}
+
+.df-reconnect-banner-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.df-reconnect-banner-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.df-reconnect-banner-title strong {
+  font-size: 13px;
+  color: #fffaf0;
+  font-weight: 800;
+}
+
+.df-reconnect-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5ee6a8;
+  box-shadow: 0 0 0 3px rgba(94, 230, 168, 0.24);
+  flex-shrink: 0;
+}
+
+.df-reconnect-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(252, 224, 146, 0.2);
+  border: 1px solid rgba(252, 224, 146, 0.45);
+  color: #ffe8a3;
+}
+
+.df-reconnect-banner-meta {
+  margin: 0;
+  font-size: 11.5px;
+  color: rgba(244, 239, 224, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-reconnect-banner-meta b {
+  color: #ffe48a;
+  font-variant-numeric: tabular-nums;
+}
+
+.df-reconnect-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.df-btn.df-reconnect-btn {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.df-reconnect-dismiss {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 240, 200, 0.22);
+  background: rgba(0, 0, 0, 0.24);
+  color: rgba(255, 248, 224, 0.72);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.df-reconnect-dismiss:hover {
+  color: #fffaf0;
+  border-color: rgba(255, 240, 200, 0.5);
+}
+
+@media (max-width: 480px) {
+  .df-reconnect-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .df-reconnect-banner-actions {
+    justify-content: flex-end;
+  }
+
+  .df-btn.df-reconnect-btn {
+    flex: 1;
+  }
+}
+
+/* ==========================================================================
+   ROOM PASSWORD INPUT & ONLINE ROOMS BROWSER MODAL
+   ========================================================================== */
+
+.df-room-password-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: rgba(8, 22, 17, 0.56);
+  border: 1px solid rgba(226, 200, 140, 0.22);
+}
+
+.df-room-password-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--df-gold-bright);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.df-room-password-field input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #fffaf0;
+  font-size: 12.5px;
+}
+
+.df-room-password-field input::placeholder {
+  color: rgba(235, 230, 214, 0.45);
+}
+
+.df-lobby-actions-row.df-lobby-actions-triple {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.df-lobby-actions-row.df-lobby-actions-triple .df-btn {
+  padding-left: 8px;
+  padding-right: 8px;
+  font-size: 13px;
+}
+
+.df-browse-modal {
+  width: min(520px, calc(100vw - 24px));
+  max-height: min(82vh, 640px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.df-browse-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.df-browse-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.df-browse-search {
+  flex: 1;
+}
+
+.df-btn.df-browse-refresh {
+  height: 38px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+}
+
+.df-browse-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-browse-filters button {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 200, 140, 0.24);
+  background: rgba(8, 22, 17, 0.46);
+  color: rgba(244, 239, 224, 0.78);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.df-browse-filters button.is-active {
+  background: rgba(235, 196, 102, 0.2);
+  border-color: var(--df-gold-bright);
+  color: #ffe8a3;
+}
+
+.df-browse-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow-y: auto;
+  padding-right: 2px;
+  min-height: 160px;
+}
+
+.df-browse-empty {
+  margin: 28px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--df-muted);
+}
+
+.df-online-room-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(10, 28, 22, 0.76);
+  border: 1px solid rgba(226, 200, 140, 0.22);
+}
+
+.df-online-room-card.is-locked {
+  border-color: rgba(252, 212, 120, 0.36);
+}
+
+.df-online-room-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.df-online-room-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid var(--df-gold-dim);
+  background: rgba(20, 48, 38, 0.9);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #ffe8a3;
+  font-size: 14px;
+}
+
+.df-online-room-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.df-online-room-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.df-online-room-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.df-online-room-top strong {
+  font-size: 13.5px;
+  color: #fffaf0;
+  font-variant-numeric: tabular-nums;
+}
+
+.df-online-room-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(244, 239, 224, 0.85);
+}
+
+.df-online-room-badge.is-hz {
+  background: rgba(210, 62, 54, 0.24);
+  color: #ffb4aa;
+}
+
+.df-online-room-badge.is-lock {
+  background: rgba(242, 186, 74, 0.22);
+  color: #ffe48a;
+}
+
+.df-online-room-badge.is-open {
+  background: rgba(74, 212, 152, 0.16);
+  color: #8bf0c2;
+}
+
+.df-online-room-sub {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--df-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-btn.df-online-join-btn {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.df-online-room-pw-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(226, 200, 140, 0.22);
+}
+
+.df-online-room-pw-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(226, 200, 140, 0.34);
+  background: rgba(6, 18, 14, 0.72);
+  color: #fffaf0;
+  font-size: 12.5px;
+}
+
+.df-wait-meta-pills span.is-room-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(242, 186, 74, 0.2);
+  border-color: rgba(252, 224, 146, 0.45);
+  color: #ffe48a;
+}
+
+@keyframes df-spin-anim {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.df-spin {
+  animation: df-spin-anim 0.8s linear infinite;
+}
