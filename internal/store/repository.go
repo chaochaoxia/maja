@@ -21,10 +21,20 @@ type Repository interface {
 	MaxRoundActionSeq(roomCode string, roundIndex int) (int, error)
 }
 
+// AdminRoomMeta 表示后台列表反查房号与玩法所需的轻量字段（不含大字段 seats_json）。
+type AdminRoomMeta struct {
+	RoomCode string
+	JoinCode *string
+	RuleSet  string
+}
+
 // AdminRepository 定义管理员后台可选的批量查询能力。
 type AdminRepository interface {
-	ListAllRoundOpenings(limit int) ([]RoundOpeningModel, error)
+	CountRoundOpenings() (int64, error)
+	ListAllRoundOpeningHeaders(limit int) ([]RoundOpeningModel, error)
 	ListAllRoomsIncludingDeleted() ([]RoomModel, error)
+	ListRoomMetaByCodes(roomCodes []string) ([]AdminRoomMeta, error)
+	ListRoundResultsByRoomCodes(roomCodes []string) ([]RoundResultModel, error)
 }
 
 // UserRepository 定义用户账号与登录会话的持久化能力。

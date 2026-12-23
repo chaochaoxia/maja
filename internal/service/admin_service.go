@@ -185,8 +185,17 @@ func (s *RoomService) GetAdminOverview(wsConnections int, wsActiveRooms int, sta
 		overview.ActiveSessions = s.auth.ActiveSessionCount()
 	}
 
-	replays := s.AdminListReplays("")
-	overview.RecordedRounds = len(replays)
+	if s.repo != nil {
+		if adminRepo, ok := s.repo.(store.AdminRepository); ok {
+			if cnt, err := adminRepo.CountRoundOpenings(); err == nil {
+				overview.RecordedRounds = int(cnt)
+			}
+		}
+	} else {
+		s.logMu.Lock()
+		overview.RecordedRounds = len(s.openings)
+		s.logMu.Unlock()
+	}
 	return overview
 }
 
@@ -431,9 +440,11 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 	q := strings.ToLower(strings.TrimSpace(query))
 	var models []store.RoundOpeningModel
 
+	var adminRepo store.AdminRepository
 	if s.repo != nil {
-		if adminRepo, ok := s.repo.(store.AdminRepository); ok {
-			if list, err := adminRepo.ListAllRoundOpenings(200); err == nil {
+		if typed, ok := s.repo.(store.AdminRepository); ok {
+			adminRepo = typed
+			if list, err := adminRepo.ListAllRoundOpeningHeaders(200); err == nil {
 				models = list
 			}
 		}
@@ -454,21 +465,27 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 		})
 	}
 
+	// 收集去重后的 roomCode，用 1 次批量 IN 查询替代全表扫描和 N+1 查询。
+	roomCodeSet := make(map[string]struct{}, len(models))
+	roomCodes := make([]string, 0, len(models))
+	for _, m := range models {
+		if _, exists := roomCodeSet[m.RoomCode]; !exists {
+			roomCodeSet[m.RoomCode] = struct{}{}
+			roomCodes = append(roomCodes, m.RoomCode)
+		}
+	}
+
 	joinByRoom := map[string]string{}
 	ruleByRoom := map[string]string{}
-	if s.repo != nil {
-		var allRooms []store.RoomModel
-		if adminRepo, ok := s.repo.(store.AdminRepository); ok {
-			allRooms, _ = adminRepo.ListAllRoomsIncludingDeleted()
-		} else {
-			allRooms, _ = s.repo.ListRooms()
-		}
-		for _, rm := range allRooms {
-			if rm.JoinCode != nil && *rm.JoinCode != "" {
-				joinByRoom[rm.RoomCode] = *rm.JoinCode
-			}
-			if rm.RuleSet != "" {
-				ruleByRoom[rm.RoomCode] = rm.RuleSet
+	if adminRepo != nil && len(roomCodes) > 0 {
+		if metas, err := adminRepo.ListRoomMetaByCodes(roomCodes); err == nil {
+			for _, rm := range metas {
+				if rm.JoinCode != nil && *rm.JoinCode != "" {
+					joinByRoom[rm.RoomCode] = *rm.JoinCode
+				}
+				if rm.RuleSet != "" {
+					ruleByRoom[rm.RoomCode] = rm.RuleSet
+				}
 			}
 		}
 	}
@@ -480,6 +497,26 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 			joinByRoom[code] = room.JoinCode
 		}
 		ruleByRoom[code] = string(domain.NormalizeRuleSet(room.RuleSet))
+	}
+
+	resultsByKey := map[string]*domain.RoundResult{}
+	if adminRepo != nil && len(roomCodes) > 0 {
+		if resModels, err := adminRepo.ListRoundResultsByRoomCodes(roomCodes); err == nil {
+			for _, rm := range resModels {
+				var res domain.RoundResult
+				if err := json.Unmarshal(rm.ResultJSON, &res); err == nil {
+					copied := res
+					resultsByKey[fmt.Sprintf("%s#%d", rm.RoomCode, rm.RoundIndex)] = &copied
+				}
+			}
+		}
+	} else {
+		for code, list := range s.roundResults {
+			for idx := range list {
+				copied := list[idx]
+				resultsByKey[fmt.Sprintf("%s#%d", code, idx+1)] = &copied
+			}
+		}
 	}
 
 	items := make([]AdminReplayRoundInfo, 0, len(models))
@@ -500,10 +537,7 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 		joinCode := joinByRoom[model.RoomCode]
 		ruleSet := ruleByRoom[model.RoomCode]
 		if ruleSet == "" {
-			var snap domain.RoundState
-			if err := json.Unmarshal(model.SnapshotJSON, &snap); err == nil {
-				ruleSet = string(domain.NormalizeRuleSet(snap.RuleSet))
-			}
+			ruleSet = string(domain.RuleSetClassic)
 		}
 
 		if q != "" {
@@ -515,7 +549,7 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 		}
 
 		winnerLine := ""
-		if res := s.findRoundResult(model.RoomCode, model.RoundIndex); res != nil {
+		if res := resultsByKey[fmt.Sprintf("%s#%d", model.RoomCode, model.RoundIndex)]; res != nil {
 			if res.IsLiuju {
 				winnerLine = "流局"
 			} else if len(res.WinnerSeats) > 0 {
@@ -552,21 +586,27 @@ func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRo
 		resolvedCode = room.RoomCode
 		resolvedJoinCode = room.JoinCode
 	} else if s.repo != nil {
-		var allRooms []store.RoomModel
 		if adminRepo, ok := s.repo.(store.AdminRepository); ok {
-			allRooms, _ = adminRepo.ListAllRoomsIncludingDeleted()
-		} else {
-			allRooms, _ = s.repo.ListRooms()
-		}
-		for _, rm := range allRooms {
-			jc := ""
-			if rm.JoinCode != nil {
-				jc = *rm.JoinCode
+			if metas, err := adminRepo.ListRoomMetaByCodes([]string{roomCode}); err == nil && len(metas) > 0 {
+				resolvedCode = metas[0].RoomCode
+				if metas[0].JoinCode != nil {
+					resolvedJoinCode = *metas[0].JoinCode
+				}
 			}
-			if rm.RoomCode == roomCode || (jc != "" && jc == roomCode) {
-				resolvedCode = rm.RoomCode
-				resolvedJoinCode = jc
-				break
+		}
+		if resolvedJoinCode == "" {
+			if allRooms, err := s.repo.ListRooms(); err == nil {
+				for _, rm := range allRooms {
+					jc := ""
+					if rm.JoinCode != nil {
+						jc = *rm.JoinCode
+					}
+					if rm.RoomCode == roomCode || (jc != "" && jc == roomCode) {
+						resolvedCode = rm.RoomCode
+						resolvedJoinCode = jc
+						break
+					}
+				}
 			}
 		}
 	}

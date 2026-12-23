@@ -131,13 +131,37 @@ func (r *MySQLRepository) ListRooms() ([]RoomModel, error) {
 	return models, nil
 }
 
-// ListAllRoomsIncludingDeleted 读取包括已关闭与软删除在内的全部房间记录（供后台展示）。
+// ListAllRoomsIncludingDeleted 读取包括已关闭与软删除在内的全部房间记录（按主键倒序避免大字段 filesort）。
 func (r *MySQLRepository) ListAllRoomsIncludingDeleted() ([]RoomModel, error) {
 	var models []RoomModel
-	if err := r.db.Unscoped().Order("created_at desc, id desc").Find(&models).Error; err != nil {
+	if err := r.db.Unscoped().Order("id desc").Limit(200).Find(&models).Error; err != nil {
 		return nil, err
 	}
 	return models, nil
+}
+
+// ListRoomMetaByCodes 仅按需读取房号与玩法元数据，避免拉取大体积 seats_json。
+func (r *MySQLRepository) ListRoomMetaByCodes(roomCodes []string) ([]AdminRoomMeta, error) {
+	if len(roomCodes) == 0 {
+		return nil, nil
+	}
+	var rows []AdminRoomMeta
+	err := r.db.Unscoped().
+		Model(&RoomModel{}).
+		Select("room_code, join_code, rule_set").
+		Where("room_code IN ?", roomCodes).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// ListRoundResultsByRoomCodes 批量读取多个房间的单局结算结果，消除后台列表 N+1 查询。
+func (r *MySQLRepository) ListRoundResultsByRoomCodes(roomCodes []string) ([]RoundResultModel, error) {
+	if len(roomCodes) == 0 {
+		return nil, nil
+	}
+	var models []RoundResultModel
+	err := r.db.Where("room_code IN ?", roomCodes).Order("id asc").Find(&models).Error
+	return models, err
 }
 
 // DeleteRoom 删除指定房间基础信息。
@@ -250,13 +274,23 @@ func (r *MySQLRepository) GetRoundOpening(roomCode string, roundIndex int) (Roun
 	return model, nil
 }
 
-// ListAllRoundOpenings 按时间倒序读取最近的开局快照列表（供后台回放索引）。
-func (r *MySQLRepository) ListAllRoundOpenings(limit int) ([]RoundOpeningModel, error) {
+// CountRoundOpenings 高效统计已落库的可回放小局总数。
+func (r *MySQLRepository) CountRoundOpenings() (int64, error) {
+	var count int64
+	err := r.db.Model(&RoundOpeningModel{}).Count(&count).Error
+	return count, err
+}
+
+// ListAllRoundOpeningHeaders 按主键倒序读取开局列表头信息（不拉取大体积 snapshot_json）。
+func (r *MySQLRepository) ListAllRoundOpeningHeaders(limit int) ([]RoundOpeningModel, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
 	var models []RoundOpeningModel
-	err := r.db.Order("created_at desc, id desc").Limit(limit).Find(&models).Error
+	err := r.db.Select("id, room_code, round_index, seats_json, created_at").
+		Order("id desc").
+		Limit(limit).
+		Find(&models).Error
 	return models, err
 }
 
