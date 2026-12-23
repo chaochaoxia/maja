@@ -438,17 +438,49 @@ func (s *RoomService) AdminSweepExpiredRooms() int {
 // AdminListReplays 返回可回放的小局列表（倒序），支持按房号或玩家昵称筛选。
 func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 	q := strings.ToLower(strings.TrimSpace(query))
-	var models []store.RoundOpeningModel
+
+	type replayHeader struct {
+		RoomCode   string
+		RoundIndex int
+		CreatedAt  time.Time
+		Players    []string
+		NameBySeat map[int]string
+	}
+	var headers []replayHeader
 
 	var adminRepo store.AdminRepository
 	if s.repo != nil {
 		if typed, ok := s.repo.(store.AdminRepository); ok {
 			adminRepo = typed
-			if list, err := adminRepo.ListAllRoundOpeningHeaders(200); err == nil {
-				models = list
+			if rows, err := adminRepo.ListAllRoundOpeningHeaders(200); err == nil {
+				headers = make([]replayHeader, 0, len(rows))
+				for _, row := range rows {
+					var nicknames []string
+					var seatIndices []int
+					_ = json.Unmarshal(row.NicknamesJSON, &nicknames)
+					_ = json.Unmarshal(row.SeatIndicesJSON, &seatIndices)
+					nameBySeat := make(map[int]string, len(nicknames))
+					players := make([]string, 0, len(nicknames))
+					for i, name := range nicknames {
+						if name != "" {
+							players = append(players, name)
+							if i < len(seatIndices) {
+								nameBySeat[seatIndices[i]] = name
+							}
+						}
+					}
+					headers = append(headers, replayHeader{
+						RoomCode:   row.RoomCode,
+						RoundIndex: row.RoundIndex,
+						CreatedAt:  row.CreatedAt,
+						Players:    players,
+						NameBySeat: nameBySeat,
+					})
+				}
 			}
 		}
 	} else {
+		var models []store.RoundOpeningModel
 		s.logMu.Lock()
 		for _, opening := range s.openings {
 			models = append(models, opening)
@@ -463,15 +495,35 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 			}
 			return models[i].RoundIndex > models[j].RoundIndex
 		})
+		headers = make([]replayHeader, 0, len(models))
+		for _, m := range models {
+			var seats []domain.Seat
+			_ = json.Unmarshal(m.SeatsJSON, &seats)
+			nameBySeat := make(map[int]string, len(seats))
+			players := make([]string, 0, len(seats))
+			for _, seat := range seats {
+				if seat.Nickname != "" {
+					players = append(players, seat.Nickname)
+					nameBySeat[seat.SeatIndex] = seat.Nickname
+				}
+			}
+			headers = append(headers, replayHeader{
+				RoomCode:   m.RoomCode,
+				RoundIndex: m.RoundIndex,
+				CreatedAt:  m.CreatedAt,
+				Players:    players,
+				NameBySeat: nameBySeat,
+			})
+		}
 	}
 
 	// 收集去重后的 roomCode，用 1 次批量 IN 查询替代全表扫描和 N+1 查询。
-	roomCodeSet := make(map[string]struct{}, len(models))
-	roomCodes := make([]string, 0, len(models))
-	for _, m := range models {
-		if _, exists := roomCodeSet[m.RoomCode]; !exists {
-			roomCodeSet[m.RoomCode] = struct{}{}
-			roomCodes = append(roomCodes, m.RoomCode)
+	roomCodeSet := make(map[string]struct{}, len(headers))
+	roomCodes := make([]string, 0, len(headers))
+	for _, h := range headers {
+		if _, exists := roomCodeSet[h.RoomCode]; !exists {
+			roomCodeSet[h.RoomCode] = struct{}{}
+			roomCodes = append(roomCodes, h.RoomCode)
 		}
 	}
 
@@ -519,29 +571,26 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 		}
 	}
 
-	items := make([]AdminReplayRoundInfo, 0, len(models))
-	for _, model := range models {
-		var seats []domain.Seat
-		_ = json.Unmarshal(model.SeatsJSON, &seats)
-		players := make([]string, 0, len(seats))
+	items := make([]AdminReplayRoundInfo, 0, len(headers))
+	for _, h := range headers {
 		matchedPlayer := false
-		for _, seat := range seats {
-			if seat.Nickname != "" {
-				players = append(players, seat.Nickname)
-				if q != "" && strings.Contains(strings.ToLower(seat.Nickname), q) {
+		if q != "" {
+			for _, p := range h.Players {
+				if strings.Contains(strings.ToLower(p), q) {
 					matchedPlayer = true
+					break
 				}
 			}
 		}
 
-		joinCode := joinByRoom[model.RoomCode]
-		ruleSet := ruleByRoom[model.RoomCode]
+		joinCode := joinByRoom[h.RoomCode]
+		ruleSet := ruleByRoom[h.RoomCode]
 		if ruleSet == "" {
 			ruleSet = string(domain.RuleSetClassic)
 		}
 
 		if q != "" {
-			codeMatch := strings.Contains(strings.ToLower(model.RoomCode), q) ||
+			codeMatch := strings.Contains(strings.ToLower(h.RoomCode), q) ||
 				strings.Contains(strings.ToLower(joinCode), q)
 			if !codeMatch && !matchedPlayer {
 				continue
@@ -549,28 +598,32 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 		}
 
 		winnerLine := ""
-		if res := resultsByKey[fmt.Sprintf("%s#%d", model.RoomCode, model.RoundIndex)]; res != nil {
+		if res := resultsByKey[fmt.Sprintf("%s#%d", h.RoomCode, h.RoundIndex)]; res != nil {
 			if res.IsLiuju {
 				winnerLine = "流局"
 			} else if len(res.WinnerSeats) > 0 {
 				names := make([]string, 0, len(res.WinnerSeats))
 				for _, ws := range res.WinnerSeats {
-					names = append(names, seatNameFromList(seats, ws))
+					if n := h.NameBySeat[ws]; n != "" {
+						names = append(names, n)
+					} else {
+						names = append(names, fmt.Sprintf("座位 %d", ws+1))
+					}
 				}
 				winnerLine = strings.Join(names, "、") + " 胡牌"
 			}
 		}
 
 		createdAt := ""
-		if !model.CreatedAt.IsZero() {
-			createdAt = model.CreatedAt.Format(time.RFC3339)
+		if !h.CreatedAt.IsZero() {
+			createdAt = h.CreatedAt.Format(time.RFC3339)
 		}
 		items = append(items, AdminReplayRoundInfo{
-			RoomCode:   model.RoomCode,
+			RoomCode:   h.RoomCode,
 			JoinCode:   joinCode,
-			RoundIndex: model.RoundIndex,
+			RoundIndex: h.RoundIndex,
 			RuleSet:    ruleSet,
-			Players:    players,
+			Players:    h.Players,
 			CreatedAt:  createdAt,
 			WinnerLine: winnerLine,
 		})
@@ -658,11 +711,17 @@ func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRo
 		if nickname == "" {
 			nickname = fmt.Sprintf("座位 %d", i+1)
 		}
+		avatar := seatMeta[i].Avatar
+		if avatar == "" && seatMeta[i].UserID != "" && s.auth != nil {
+			if user, ok := s.auth.GetUserByID(seatMeta[i].UserID); ok {
+				avatar = user.Avatar
+			}
+		}
 		stateSeats[i] = AdminReplaySeatState{
 			SeatIndex:      i,
 			PlayerID:       seatMeta[i].PlayerID,
 			Nickname:       nickname,
-			Avatar:         seatMeta[i].Avatar,
+			Avatar:         avatar,
 			Level:          seatMeta[i].Level,
 			Title:          seatMeta[i].Title,
 			ConcealedTiles: concealed,

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
 	"gorm.io/driver/mysql"
@@ -24,6 +25,12 @@ func OpenMySQL(dsn string) (Repository, error) {
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
 	if err != nil {
 		return nil, err
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDB.SetMaxIdleConns(10)
+		sqlDB.SetMaxOpenConns(25)
+		sqlDB.SetConnMaxLifetime(30 * time.Minute)
+		sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 	}
 	if err := db.AutoMigrate(
 		&RoomModel{},
@@ -281,17 +288,18 @@ func (r *MySQLRepository) CountRoundOpenings() (int64, error) {
 	return count, err
 }
 
-// ListAllRoundOpeningHeaders 按主键倒序读取开局列表头信息（不拉取大体积 snapshot_json）。
-func (r *MySQLRepository) ListAllRoundOpeningHeaders(limit int) ([]RoundOpeningModel, error) {
+// ListAllRoundOpeningHeaders 按主键倒序读取超轻量开局列表头信息（仅提取昵称与座位号，不拉取 snapshot_json 与 Base64 头像）。
+func (r *MySQLRepository) ListAllRoundOpeningHeaders(limit int) ([]AdminRoundOpeningHeader, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
-	var models []RoundOpeningModel
-	err := r.db.Select("id, room_code, round_index, seats_json, created_at").
+	var rows []AdminRoundOpeningHeader
+	err := r.db.Model(&RoundOpeningModel{}).
+		Select("id, room_code, round_index, JSON_EXTRACT(seats_json, '$[*].nickname') AS nicknames_json, JSON_EXTRACT(seats_json, '$[*].seatIndex') AS seat_indices_json, created_at").
 		Order("id desc").
 		Limit(limit).
-		Find(&models).Error
-	return models, err
+		Scan(&rows).Error
+	return rows, err
 }
 
 // AppendRoundAction 追加一条操作日志。

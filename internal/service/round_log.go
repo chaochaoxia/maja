@@ -310,6 +310,10 @@ func openingSeats(room *domain.Room) []domain.Seat {
 		if seat.PlayerID == "" {
 			continue
 		}
+		// 避免把大体积自定义 Base64 头像重复写入每一小局的开局快照；回放时按 userId 动态回填。
+		if domain.IsCustomAvatarDataURL(seat.Avatar) {
+			seat.Avatar = ""
+		}
 		seats = append(seats, seat)
 	}
 	return seats
