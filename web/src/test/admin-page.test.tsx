@@ -64,18 +64,24 @@ describe('AdminPage', () => {
       memoryAllocMb: 18,
       mysqlConnected: true,
     })
-    vi.spyOn(api, 'fetchAdminReplays').mockResolvedValue([
-      {
-        roomCode: '889900',
-        joinCode: '889900',
-        roundIndex: 1,
-        ruleSet: 'hongzhong',
-        players: ['超管', '林叔'],
-        winnerLine: '超管 胡牌',
-      },
-    ])
+    vi.spyOn(api, 'fetchAdminReplays').mockResolvedValue({
+      replays: [
+        {
+          roomCode: 'room-abc',
+          joinCode: '889900',
+          roundIndex: 1,
+          ruleSet: 'hongzhong',
+          players: ['超管', '林叔'],
+          winnerLine: '超管 胡牌',
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 10,
+    })
     vi.spyOn(api, 'fetchAdminRoundReplay').mockResolvedValue({
-      roomCode: '889900',
+      roomCode: 'room-abc',
+      joinCode: '889900',
       roundIndex: 1,
       ruleSet: 'hongzhong',
       wildcardTile: '中',
@@ -100,7 +106,7 @@ describe('AdminPage', () => {
           seats: [
             { seatIndex: 0, playerId: 'p1', nickname: '超管', concealedTiles: ['1万', '中'], melds: [], discards: [] },
             { seatIndex: 1, playerId: 'p2', nickname: '林叔', concealedTiles: ['2筒'], melds: [], discards: [] },
-            { seatIndex: 2, nickname: '座位 3', concealedTiles: [], melds: [], discards: [] },
+            { seatIndex: 2, nickname: '座位 3', concealedTiles: null as unknown as string[], melds: null as unknown as string[][], discards: null as unknown as string[] },
             { seatIndex: 3, nickname: '座位 4', concealedTiles: [], melds: [], discards: [] },
           ],
         },
@@ -123,7 +129,7 @@ describe('AdminPage', () => {
           seats: [
             { seatIndex: 0, playerId: 'p1', nickname: '超管', concealedTiles: ['1万', '中'], melds: [], discards: [] },
             { seatIndex: 1, playerId: 'p2', nickname: '林叔', concealedTiles: ['2筒'], melds: [], discards: [] },
-            { seatIndex: 2, nickname: '座位 3', concealedTiles: [], melds: [], discards: [] },
+            { seatIndex: 2, nickname: '座位 3', concealedTiles: null as unknown as string[], melds: null as unknown as string[][], discards: null as unknown as string[] },
             { seatIndex: 3, nickname: '座位 4', concealedTiles: [], melds: [], discards: [] },
           ],
         },

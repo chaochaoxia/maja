@@ -330,14 +330,26 @@ export function JoinRoomPage() {
       <div className="df-shell-bg" aria-hidden="true" />
 
       <header className="df-shell-nav">
-        <div className="df-brand-pill">
-          <span className="df-brand-seal">
-            <img src="/brand-icon.png" alt="塞狗红中" draggable={false} />
-          </span>
-          <div className="df-brand-copy">
-            <strong>MAJA · 塞狗红中</strong>
-            <small>私人麻将在线对战</small>
+        <div className="df-nav-left">
+          <div className="df-brand-pill">
+            <span className="df-brand-seal">
+              <img src="/brand-icon.png" alt="塞狗红中" draggable={false} />
+            </span>
+            <div className="df-brand-copy">
+              <strong>MAJA · 塞狗红中</strong>
+              <small>私人麻将在线对战</small>
+            </div>
           </div>
+          {authUser?.role === 'admin' ? (
+            <button
+              type="button"
+              className="df-nav-btn df-nav-admin-btn"
+              onClick={() => navigate('/admin')}
+            >
+              <Shield size={15} />
+              <span>管理后台</span>
+            </button>
+          ) : null}
         </div>
         <div className="df-nav-right">
           {authUser ? (
@@ -364,16 +376,6 @@ export function JoinRoomPage() {
                 <Award size={15} />
                 <span>等级图鉴</span>
               </button>
-              {authUser.role === 'admin' ? (
-                <button
-                  type="button"
-                  className="df-nav-btn df-nav-admin-btn"
-                  onClick={() => navigate('/admin')}
-                >
-                  <Shield size={15} />
-                  <span>管理后台</span>
-                </button>
-              ) : null}
             </>
           ) : null}
           {showDownload ? (

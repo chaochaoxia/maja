@@ -189,6 +189,22 @@
   margin-left: auto;
 }
 
+.adm-code-sub {
+  font-size: 11px;
+  color: rgba(236, 229, 206, 0.5);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.adm-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 6px;
+  font-size: 12px;
+  color: rgba(236, 229, 206, 0.78);
+}
+
 .adm-inline-btn {
   padding: 7px 13px !important;
   font-size: 12px !important;

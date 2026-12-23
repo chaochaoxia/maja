@@ -45,9 +45,10 @@ export function ReplayPlayer({ replay, onClose }: Props) {
   const [logFilter, setLogFilter] = useState<'all' | 'rejected' | 'timeout'>('all')
   const activeLogRef = useRef<HTMLButtonElement | null>(null)
 
-  const maxStep = Math.max(0, replay.frames.length - 1)
+  const frames = Array.isArray(replay.frames) ? replay.frames : []
+  const maxStep = Math.max(0, frames.length - 1)
   const clampedStep = Math.min(step, maxStep)
-  const frame: AdminReplayFrame | undefined = replay.frames[clampedStep]
+  const frame: AdminReplayFrame | undefined = frames[clampedStep]
 
   useEffect(() => {
     setStep(0)
@@ -73,13 +74,14 @@ export function ReplayPlayer({ replay, onClose }: Props) {
   }, [clampedStep])
 
   const filteredFrames = useMemo(() => {
+    const list = Array.isArray(replay.frames) ? replay.frames : []
     if (logFilter === 'rejected') {
-      return replay.frames.filter((item) => !item.accepted)
+      return list.filter((item) => !item.accepted)
     }
     if (logFilter === 'timeout') {
-      return replay.frames.filter((item) => item.source === 'timeout')
+      return list.filter((item) => item.source === 'timeout')
     }
-    return replay.frames
+    return list
   }, [logFilter, replay.frames])
 
   if (!frame) {
@@ -91,7 +93,7 @@ export function ReplayPlayer({ replay, onClose }: Props) {
       <header className="adm-replay-topbar">
         <div className="adm-replay-title">
           <strong>
-            房号 {replay.roomCode} · 第 {replay.roundIndex} 局
+            房号 {replay.joinCode || replay.roomCode} · 第 {replay.roundIndex} 局
           </strong>
           <span className={`adm-pill ${replay.ruleSet === 'hongzhong' ? 'is-gold' : ''}`}>
             {replay.ruleSet === 'hongzhong' ? '红中百变' : '经典东风'}
@@ -128,12 +130,15 @@ export function ReplayPlayer({ replay, onClose }: Props) {
           </div>
 
           <div className="adm-god-grid">
-            {frame.seats.map((seat) => {
+            {(Array.isArray(frame.seats) ? frame.seats : []).map((seat) => {
               const isTurn = frame.currentTurnSeatIndex === seat.seatIndex
               const isDealer = frame.dealerSeatIndex === seat.seatIndex
               const isActionSeat = frame.seatIndex === seat.seatIndex
-              const sortedHand = sortTiles(seat.concealedTiles)
-              const hasPlayer = Boolean(seat.playerId || seat.concealedTiles.length > 0 || seat.discards.length > 0)
+              const concealedTiles = Array.isArray(seat.concealedTiles) ? seat.concealedTiles : []
+              const melds = Array.isArray(seat.melds) ? seat.melds : []
+              const discards = Array.isArray(seat.discards) ? seat.discards : []
+              const sortedHand = sortTiles(concealedTiles)
+              const hasPlayer = Boolean(seat.playerId || concealedTiles.length > 0 || discards.length > 0)
               return (
                 <article
                   key={seat.seatIndex}
@@ -151,19 +156,22 @@ export function ReplayPlayer({ replay, onClose }: Props) {
                     <strong>{seat.nickname}</strong>
                     {isDealer ? <em className="adm-dealer-tag">庄</em> : null}
                     {isTurn ? <em className="adm-turn-tag">行动</em> : null}
-                    <small>{seat.concealedTiles.length} 张</small>
+                    <small>{concealedTiles.length} 张</small>
                   </div>
 
                   <div className="adm-god-hand-row" aria-label={`${seat.nickname} 明牌手牌`}>
-                    {seat.melds.length > 0 ? (
+                    {melds.length > 0 ? (
                       <div className="adm-god-melds">
-                        {seat.melds.map((group, gIdx) => (
-                          <span key={`${gIdx}-${group.join('-')}`} className="adm-god-meld-group">
-                            {group.map((tile, tIdx) => (
-                              <Face key={`${tile}-${tIdx}`} tile={tile} variant="mini" />
-                            ))}
-                          </span>
-                        ))}
+                        {melds.map((group, gIdx) => {
+                          const grp = Array.isArray(group) ? group : []
+                          return (
+                            <span key={`${gIdx}-${grp.join('-')}`} className="adm-god-meld-group">
+                              {grp.map((tile, tIdx) => (
+                                <Face key={`${tile}-${tIdx}`} tile={tile} variant="mini" />
+                              ))}
+                            </span>
+                          )
+                        })}
                       </div>
                     ) : null}
                     <div className="adm-god-concealed">
@@ -183,12 +191,12 @@ export function ReplayPlayer({ replay, onClose }: Props) {
                   </div>
 
                   <div className="adm-god-discards" aria-label={`${seat.nickname} 弃牌区`}>
-                    <span className="adm-god-section-label">弃牌 ({seat.discards.length})</span>
+                    <span className="adm-god-section-label">弃牌 ({discards.length})</span>
                     <div className="adm-god-discard-list">
-                      {seat.discards.map((tile, dIdx) => {
+                      {discards.map((tile, dIdx) => {
                         const isLatest =
                           frame.lastDiscardSeat === seat.seatIndex &&
-                          dIdx === seat.discards.length - 1 &&
+                          dIdx === discards.length - 1 &&
                           frame.lastDiscardTile === tile
                         return (
                           <span key={`${tile}-${dIdx}`} className={isLatest ? 'adm-tile-wrap is-latest-discard' : 'adm-tile-wrap'}>
@@ -326,7 +334,7 @@ export function ReplayPlayer({ replay, onClose }: Props) {
               className={logFilter === 'all' ? 'is-active' : undefined}
               onClick={() => setLogFilter('all')}
             >
-              全部 ({replay.frames.length})
+              全部 ({frames.length})
             </button>
             <button
               type="button"

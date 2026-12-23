@@ -77,8 +77,15 @@ func registerAdminRoutes(router *gin.Engine, deps *Dependencies) {
 	group.GET("/rooms", func(c *gin.Context) {
 		status := strings.TrimSpace(c.Query("status"))
 		q := strings.TrimSpace(c.Query("q"))
-		rooms := adminRooms.AdminListRooms(status, q)
-		c.JSON(http.StatusOK, gin.H{"rooms": rooms})
+		page, _ := strconv.Atoi(c.Query("page"))
+		pageSize, _ := strconv.Atoi(c.Query("pageSize"))
+		all := adminRooms.AdminListRooms(status, q)
+		if page > 0 || pageSize > 0 {
+			paged := service.PaginateAdminRooms(all, page, pageSize)
+			c.JSON(http.StatusOK, paged)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"rooms": all, "total": len(all), "page": 1, "pageSize": len(all)})
 	})
 
 	group.POST("/rooms/sweep", func(c *gin.Context) {
@@ -211,8 +218,15 @@ func registerAdminRoutes(router *gin.Engine, deps *Dependencies) {
 
 	group.GET("/replays", func(c *gin.Context) {
 		q := strings.TrimSpace(c.Query("q"))
-		replays := adminRooms.AdminListReplays(q)
-		c.JSON(http.StatusOK, gin.H{"replays": replays})
+		page, _ := strconv.Atoi(c.Query("page"))
+		pageSize, _ := strconv.Atoi(c.Query("pageSize"))
+		all := adminRooms.AdminListReplays(q)
+		if page > 0 || pageSize > 0 {
+			paged := service.PaginateAdminReplays(all, page, pageSize)
+			c.JSON(http.StatusOK, paged)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"replays": all, "total": len(all), "page": 1, "pageSize": len(all)})
 	})
 
 	group.GET("/replays/:roomCode/:roundIndex", func(c *gin.Context) {

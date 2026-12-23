@@ -112,6 +112,7 @@ type AdminReplayResultSummary struct {
 // AdminRoundReplay 表示一小局完整的上帝视角录像回放数据。
 type AdminRoundReplay struct {
 	RoomCode      string                    `json:"roomCode"`
+	JoinCode      string                    `json:"joinCode,omitempty"`
 	RoundIndex    int                       `json:"roundIndex"`
 	RuleSet       string                    `json:"ruleSet"`
 	WildcardTile  string                    `json:"wildcardTile,omitempty"`
@@ -121,6 +122,22 @@ type AdminRoundReplay struct {
 	TimeoutCount  int                       `json:"timeoutCount"`
 	Frames        []AdminReplayFrame        `json:"frames"`
 	Result        *AdminReplayResultSummary `json:"result,omitempty"`
+}
+
+// AdminPagedRooms 表示分页后的房间列表响应。
+type AdminPagedRooms struct {
+	Items    []AdminRoomItem `json:"rooms"`
+	Total    int             `json:"total"`
+	Page     int             `json:"page"`
+	PageSize int             `json:"pageSize"`
+}
+
+// AdminPagedReplays 表示分页后的录像列表响应。
+type AdminPagedReplays struct {
+	Items    []AdminReplayRoundInfo `json:"replays"`
+	Total    int                    `json:"total"`
+	Page     int                    `json:"page"`
+	PageSize int                    `json:"pageSize"`
 }
 
 // GetAdminOverview 汇总当前服务运行指标、房间分布与用户概览。
@@ -395,11 +412,25 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 
 	joinByRoom := map[string]string{}
 	ruleByRoom := map[string]string{}
+	if s.repo != nil {
+		if allRooms, err := s.repo.ListRooms(); err == nil {
+			for _, rm := range allRooms {
+				if rm.JoinCode != nil && *rm.JoinCode != "" {
+					joinByRoom[rm.RoomCode] = *rm.JoinCode
+				}
+				if rm.RuleSet != "" {
+					ruleByRoom[rm.RoomCode] = rm.RuleSet
+				}
+			}
+		}
+	}
 	for code, room := range s.rooms {
 		if room == nil {
 			continue
 		}
-		joinByRoom[code] = room.JoinCode
+		if room.JoinCode != "" {
+			joinByRoom[code] = room.JoinCode
+		}
 		ruleByRoom[code] = string(domain.NormalizeRuleSet(room.RuleSet))
 	}
 
@@ -468,8 +499,24 @@ func (s *RoomService) AdminListReplays(query string) []AdminReplayRoundInfo {
 // BuildRoundReplay 基于开局快照与操作日志逐帧重演，生成上帝视角录像回放数据。
 func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRoundReplay, error) {
 	resolvedCode := roomCode
+	resolvedJoinCode := ""
 	if room, ok := s.resolveRoom(roomCode); ok {
 		resolvedCode = room.RoomCode
+		resolvedJoinCode = room.JoinCode
+	} else if s.repo != nil {
+		if allRooms, err := s.repo.ListRooms(); err == nil {
+			for _, rm := range allRooms {
+				jc := ""
+				if rm.JoinCode != nil {
+					jc = *rm.JoinCode
+				}
+				if rm.RoomCode == roomCode || (jc != "" && jc == roomCode) {
+					resolvedCode = rm.RoomCode
+					resolvedJoinCode = jc
+					break
+				}
+			}
+		}
 	}
 	opening, err := s.loadRoundOpening(resolvedCode, roundIndex)
 	if err != nil {
@@ -717,6 +764,7 @@ func (s *RoomService) BuildRoundReplay(roomCode string, roundIndex int) (AdminRo
 
 	return AdminRoundReplay{
 		RoomCode:      resolvedCode,
+		JoinCode:      resolvedJoinCode,
 		RoundIndex:    roundIndex,
 		RuleSet:       string(domain.NormalizeRuleSet(round.RuleSet)),
 		WildcardTile:  wildcard,
@@ -772,8 +820,14 @@ func cloneReplaySeats(src []AdminReplaySeatState) []AdminReplaySeatState {
 	for i, seat := range src {
 		melds := make([][]string, len(seat.Melds))
 		for mIdx, grp := range seat.Melds {
-			melds[mIdx] = append([]string(nil), grp...)
+			copiedGrp := make([]string, len(grp))
+			copy(copiedGrp, grp)
+			melds[mIdx] = copiedGrp
 		}
+		concealed := make([]string, len(seat.ConcealedTiles))
+		copy(concealed, seat.ConcealedTiles)
+		discards := make([]string, len(seat.Discards))
+		copy(discards, seat.Discards)
 		out[i] = AdminReplaySeatState{
 			SeatIndex:      seat.SeatIndex,
 			PlayerID:       seat.PlayerID,
@@ -781,13 +835,59 @@ func cloneReplaySeats(src []AdminReplaySeatState) []AdminReplaySeatState {
 			Avatar:         seat.Avatar,
 			Level:          seat.Level,
 			Title:          seat.Title,
-			ConcealedTiles: append([]string(nil), seat.ConcealedTiles...),
+			ConcealedTiles: concealed,
 			Melds:          melds,
-			Discards:       append([]string(nil), seat.Discards...),
+			Discards:       discards,
 			LatestDraw:     seat.LatestDraw,
 		}
 	}
 	return out
+}
+
+// PaginateAdminRooms 对房间列表执行分页切片并返回分页元数据。
+func PaginateAdminRooms(all []AdminRoomItem, page int, pageSize int) AdminPagedRooms {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	total := len(all)
+	start := (page - 1) * pageSize
+	if start >= total {
+		return AdminPagedRooms{Items: []AdminRoomItem{}, Total: total, Page: page, PageSize: pageSize}
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return AdminPagedRooms{Items: all[start:end], Total: total, Page: page, PageSize: pageSize}
+}
+
+// PaginateAdminReplays 对录像列表执行分页切片并返回分页元数据。
+func PaginateAdminReplays(all []AdminReplayRoundInfo, page int, pageSize int) AdminPagedReplays {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	total := len(all)
+	start := (page - 1) * pageSize
+	if start >= total {
+		return AdminPagedReplays{Items: []AdminReplayRoundInfo{}, Total: total, Page: page, PageSize: pageSize}
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return AdminPagedReplays{Items: all[start:end], Total: total, Page: page, PageSize: pageSize}
 }
 
 func removeTileCopies(tiles []string, target string, count int) []string {

@@ -399,6 +399,7 @@ export type AdminReplayResultSummary = {
 
 export type AdminRoundReplay = {
   roomCode: string
+  joinCode?: string
   roundIndex: number
   ruleSet: string
   wildcardTile?: string

@@ -363,7 +363,12 @@ export async function fetchAdminOverview(): Promise<AdminOverview> {
   return data.overview
 }
 
-export async function fetchAdminRooms(params?: { status?: string; q?: string }): Promise<AdminRoomItem[]> {
+export async function fetchAdminRooms(params?: {
+  status?: string
+  q?: string
+  page?: number
+  pageSize?: number
+}): Promise<{ rooms: AdminRoomItem[]; total: number; page: number; pageSize: number }> {
   const search = new URLSearchParams()
   if (params?.status) {
     search.set('status', params.status)
@@ -371,12 +376,24 @@ export async function fetchAdminRooms(params?: { status?: string; q?: string }):
   if (params?.q?.trim()) {
     search.set('q', params.q.trim())
   }
+  if (params?.page) {
+    search.set('page', String(params.page))
+  }
+  if (params?.pageSize) {
+    search.set('pageSize', String(params.pageSize))
+  }
   const suffix = search.toString() ? `?${search.toString()}` : ''
   const response = await fetch(resolveApiUrl(`/api/admin/rooms${suffix}`), {
     headers: authHeaders(),
   })
-  const data = await readJSONOrThrow<{ rooms?: AdminRoomItem[] }>(response)
-  return Array.isArray(data.rooms) ? data.rooms : []
+  const data = await readJSONOrThrow<{ rooms?: AdminRoomItem[]; total?: number; page?: number; pageSize?: number }>(response)
+  const rooms = Array.isArray(data.rooms) ? data.rooms : []
+  return {
+    rooms,
+    total: typeof data.total === 'number' ? data.total : rooms.length,
+    page: data.page ?? params?.page ?? 1,
+    pageSize: data.pageSize ?? params?.pageSize ?? 10,
+  }
 }
 
 export async function adminSweepExpiredRooms(): Promise<number> {
@@ -471,17 +488,33 @@ export async function adminKickUser(userID: string): Promise<number> {
   return data.revokedSessions ?? 0
 }
 
-export async function fetchAdminReplays(q?: string): Promise<AdminReplayRoundInfo[]> {
+export async function fetchAdminReplays(params?: {
+  q?: string
+  page?: number
+  pageSize?: number
+}): Promise<{ replays: AdminReplayRoundInfo[]; total: number; page: number; pageSize: number }> {
   const search = new URLSearchParams()
-  if (q?.trim()) {
-    search.set('q', q.trim())
+  if (params?.q?.trim()) {
+    search.set('q', params.q.trim())
+  }
+  if (params?.page) {
+    search.set('page', String(params.page))
+  }
+  if (params?.pageSize) {
+    search.set('pageSize', String(params.pageSize))
   }
   const suffix = search.toString() ? `?${search.toString()}` : ''
   const response = await fetch(resolveApiUrl(`/api/admin/replays${suffix}`), {
     headers: authHeaders(),
   })
-  const data = await readJSONOrThrow<{ replays?: AdminReplayRoundInfo[] }>(response)
-  return Array.isArray(data.replays) ? data.replays : []
+  const data = await readJSONOrThrow<{ replays?: AdminReplayRoundInfo[]; total?: number; page?: number; pageSize?: number }>(response)
+  const replays = Array.isArray(data.replays) ? data.replays : []
+  return {
+    replays,
+    total: typeof data.total === 'number' ? data.total : replays.length,
+    page: data.page ?? params?.page ?? 1,
+    pageSize: data.pageSize ?? params?.pageSize ?? 10,
+  }
 }
 
 export async function fetchAdminRoundReplay(roomCode: string, roundIndex: number): Promise<AdminRoundReplay> {

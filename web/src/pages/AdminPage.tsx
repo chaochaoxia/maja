@@ -65,6 +65,8 @@ function formatDateTime(iso?: string): string {
   return d.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
+const PAGE_SIZE = 10
+
 export function AdminPage() {
   const navigate = useNavigate()
   const [authUser, setAuthUser] = useState<UserProfile | null>(() => readAuthUser())
@@ -79,6 +81,8 @@ export function AdminPage() {
 
   // Rooms
   const [rooms, setRooms] = useState<AdminRoomItem[]>([])
+  const [roomTotal, setRoomTotal] = useState(0)
+  const [roomPage, setRoomPage] = useState(1)
   const [roomStatusFilter, setRoomStatusFilter] = useState('')
   const [roomQuery, setRoomQuery] = useState('')
   const [transferRoom, setTransferRoom] = useState<AdminRoomItem | null>(null)
@@ -97,6 +101,8 @@ export function AdminPage() {
 
   // Replays
   const [replays, setReplays] = useState<AdminReplayRoundInfo[]>([])
+  const [replayTotal, setReplayTotal] = useState(0)
+  const [replayPage, setReplayPage] = useState(1)
   const [replayQuery, setReplayQuery] = useState('')
   const [activeReplay, setActiveReplay] = useState<AdminRoundReplay | null>(null)
   const [replayLoading, setReplayLoading] = useState(false)
@@ -147,21 +153,23 @@ export function AdminPage() {
         const next = await api.fetchAdminOverview()
         setOverview(next)
       } else if (tab === 'rooms') {
-        const list = await api.fetchAdminRooms({ status: roomStatusFilter, q: roomQuery })
-        setRooms(list)
+        const res = await api.fetchAdminRooms({ status: roomStatusFilter, q: roomQuery, page: roomPage, pageSize: PAGE_SIZE })
+        setRooms(res.rooms)
+        setRoomTotal(res.total)
       } else if (tab === 'users') {
         const res = await api.fetchAdminUsers(userQuery)
         setUsers(res.users)
       } else if (tab === 'replays') {
-        const list = await api.fetchAdminReplays(replayQuery)
-        setReplays(list)
+        const res = await api.fetchAdminReplays({ q: replayQuery, page: replayPage, pageSize: PAGE_SIZE })
+        setReplays(res.replays)
+        setReplayTotal(res.total)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载后台数据失败')
     } finally {
       setLoading(false)
     }
-  }, [isAdmin, replayQuery, roomQuery, roomStatusFilter, tab, userQuery])
+  }, [isAdmin, replayPage, replayQuery, roomPage, roomQuery, roomStatusFilter, tab, userQuery])
 
   useEffect(() => {
     if (!checkingAuth && isAdmin) {
@@ -447,9 +455,12 @@ export function AdminPage() {
                 <Search size={15} className="df-input-icon" aria-hidden="true" />
                 <input
                   aria-label="搜索房间"
-                  placeholder="搜房号或玩家"
+                  placeholder="搜房号(joinCode/roomCode)或玩家"
                   value={roomQuery}
-                  onChange={(event) => setRoomQuery(event.target.value)}
+                  onChange={(event) => {
+                    setRoomPage(1)
+                    setRoomQuery(event.target.value)
+                  }}
                 />
               </div>
               <div className="adm-filter-pills">
@@ -463,12 +474,16 @@ export function AdminPage() {
                     key={opt.id || 'all'}
                     type="button"
                     className={roomStatusFilter === opt.id ? 'is-active' : undefined}
-                    onClick={() => setRoomStatusFilter(opt.id)}
+                    onClick={() => {
+                      setRoomPage(1)
+                      setRoomStatusFilter(opt.id)
+                    }}
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
+              <span className="adm-count-tip">共 {roomTotal} 间</span>
               <button type="button" className="df-btn df-btn-ghost adm-inline-btn" onClick={() => void handleSweepRooms()}>
                 清理超时房
               </button>
@@ -483,6 +498,9 @@ export function AdminPage() {
                     <div className="adm-room-main">
                       <div className="adm-room-head">
                         <strong>房号 {room.joinCode || room.roomCode}</strong>
+                        {room.joinCode && room.roomCode && room.joinCode !== room.roomCode ? (
+                          <span className="adm-code-sub">#{room.roomCode}</span>
+                        ) : null}
                         <span className={`adm-pill is-status-${room.status}`}>
                           {room.status === 'playing' ? '对局中' : room.status === 'waiting' ? '候场中' : '已结束'}
                         </span>
@@ -556,6 +574,29 @@ export function AdminPage() {
                 ))}
               </div>
             )}
+            {roomTotal > PAGE_SIZE ? (
+              <div className="adm-pagination" aria-label="房间分页">
+                <button
+                  type="button"
+                  className="adm-act-btn"
+                  disabled={roomPage <= 1 || loading}
+                  onClick={() => setRoomPage((p) => Math.max(1, p - 1))}
+                >
+                  上一页
+                </button>
+                <span>
+                  第 {roomPage} / {Math.max(1, Math.ceil(roomTotal / PAGE_SIZE))} 页
+                </span>
+                <button
+                  type="button"
+                  className="adm-act-btn"
+                  disabled={roomPage >= Math.ceil(roomTotal / PAGE_SIZE) || loading}
+                  onClick={() => setRoomPage((p) => p + 1)}
+                >
+                  下一页
+                </button>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
@@ -650,12 +691,15 @@ export function AdminPage() {
                     <Search size={15} className="df-input-icon" aria-hidden="true" />
                     <input
                       aria-label="搜索录像"
-                      placeholder="搜房号或玩家"
+                      placeholder="搜房号(joinCode/roomCode)或玩家"
                       value={replayQuery}
-                      onChange={(event) => setReplayQuery(event.target.value)}
+                      onChange={(event) => {
+                        setReplayPage(1)
+                        setReplayQuery(event.target.value)
+                      }}
                     />
                   </div>
-                  <span className="adm-count-tip">共 {replays.length} 局记录</span>
+                  <span className="adm-count-tip">共 {replayTotal} 局记录</span>
                 </div>
 
                 {replays.length === 0 ? (
@@ -669,6 +713,9 @@ export function AdminPage() {
                             <strong>
                               房号 {item.joinCode || item.roomCode} · 第 {item.roundIndex} 局
                             </strong>
+                            {item.joinCode && item.roomCode && item.joinCode !== item.roomCode ? (
+                              <span className="adm-code-sub">#{item.roomCode}</span>
+                            ) : null}
                             <span className={`adm-pill ${item.ruleSet === 'hongzhong' ? 'is-gold' : ''}`}>
                               {item.ruleSet === 'hongzhong' ? '红中百变' : '经典东风'}
                             </span>
@@ -694,6 +741,29 @@ export function AdminPage() {
                     ))}
                   </div>
                 )}
+                {replayTotal > PAGE_SIZE ? (
+                  <div className="adm-pagination" aria-label="录像分页">
+                    <button
+                      type="button"
+                      className="adm-act-btn"
+                      disabled={replayPage <= 1 || loading}
+                      onClick={() => setReplayPage((p) => Math.max(1, p - 1))}
+                    >
+                      上一页
+                    </button>
+                    <span>
+                      第 {replayPage} / {Math.max(1, Math.ceil(replayTotal / PAGE_SIZE))} 页
+                    </span>
+                    <button
+                      type="button"
+                      className="adm-act-btn"
+                      disabled={replayPage >= Math.ceil(replayTotal / PAGE_SIZE) || loading}
+                      onClick={() => setReplayPage((p) => p + 1)}
+                    >
+                      下一页
+                    </button>
+                  </div>
+                ) : null}
               </div>
             )}
           </section>
