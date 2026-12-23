@@ -11,9 +11,12 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import type { AdminReplayFrame, AdminRoundReplay } from '../../types/protocol'
+import type { AdminReplayFrame, AdminReplaySeatState, AdminRoundReplay } from '../../types/protocol'
+import { avatarImageSrc } from './avatars'
+import { Compass } from './Compass'
 import { sortTiles } from './tileOrder'
 import { Face } from './tiles'
+import type { SeatDirection } from './types'
 
 const WIND_LABELS = ['东', '南', '西', '北']
 const SPEED_OPTIONS = [
@@ -38,10 +41,150 @@ function formatTime(iso?: string): string {
   return d.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
+function seatToRelativeDirection(seatIndex: number, perspectiveSeat: number): SeatDirection | undefined {
+  if (seatIndex < 0 || seatIndex > 3) {
+    return undefined
+  }
+  const offset = (seatIndex - perspectiveSeat + 4) % 4
+  switch (offset) {
+    case 0:
+      return 'self'
+    case 1:
+      return 'right'
+    case 2:
+      return 'top'
+    case 3:
+      return 'left'
+    default:
+      return undefined
+  }
+}
+
+function ReplaySeatBadge({
+  seat,
+  isDealer,
+  isTurn,
+  isError,
+  isMainPerspective,
+  onSelectPerspective,
+}: {
+  seat: AdminReplaySeatState
+  isDealer: boolean
+  isTurn: boolean
+  isError: boolean
+  isMainPerspective?: boolean
+  onSelectPerspective?: () => void
+}) {
+  const src = avatarImageSrc(seat.avatar)
+  const wind = WIND_LABELS[seat.seatIndex] ?? String(seat.seatIndex + 1)
+  return (
+    <button
+      type="button"
+      className={[
+        'adm-tbl-player',
+        isTurn ? 'is-turn' : '',
+        isError ? 'is-error' : '',
+        isMainPerspective ? 'is-perspective' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      title={isMainPerspective ? '当前主视角' : `切换 ${seat.nickname} 为主视角`}
+      onClick={onSelectPerspective}
+    >
+      <span className="adm-tbl-avatar">
+        {src ? <img src={src} alt={seat.nickname} draggable={false} /> : <b>{seat.nickname.slice(0, 1)}</b>}
+        <i className="adm-tbl-wind">{wind}</i>
+        {isDealer ? <em className="adm-tbl-dealer">庄</em> : null}
+      </span>
+      <div className="adm-tbl-player-meta">
+        <strong>{seat.nickname}</strong>
+        <small>{(Array.isArray(seat.concealedTiles) ? seat.concealedTiles : []).length} 张</small>
+      </div>
+    </button>
+  )
+}
+
+function ReplayOpenHand({
+  seat,
+  variant = 'mini',
+  vertical = false,
+}: {
+  seat: AdminReplaySeatState
+  variant?: 'mini' | 'flat'
+  vertical?: boolean
+}) {
+  const concealed = Array.isArray(seat.concealedTiles) ? seat.concealedTiles : []
+  const melds = Array.isArray(seat.melds) ? seat.melds : []
+  const sorted = sortTiles(concealed)
+  const drawIdx = seat.latestDraw ? sorted.lastIndexOf(seat.latestDraw) : -1
+
+  return (
+    <div className={`adm-tbl-hand${vertical ? ' is-vertical' : ''}`} aria-label={`${seat.nickname} 明牌手牌`}>
+      {melds.length > 0 ? (
+        <div className="adm-tbl-melds">
+          {melds.map((group, gIdx) => {
+            const grp = Array.isArray(group) ? group : []
+            return (
+              <span key={`${gIdx}-${grp.join('-')}`} className="adm-tbl-meld-group">
+                {grp.map((tile, tIdx) => (
+                  <Face key={`${tile}-${tIdx}`} tile={tile} variant="mini" />
+                ))}
+              </span>
+            )
+          })}
+        </div>
+      ) : null}
+      <div className="adm-tbl-concealed">
+        {sorted.map((tile, tIdx) => (
+          <span
+            key={`${tile}-${tIdx}`}
+            className={tIdx === drawIdx ? 'adm-tile-wrap is-draw' : 'adm-tile-wrap'}
+          >
+            <Face tile={tile} variant={variant} />
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ReplayDiscardRiver({
+  seat,
+  position,
+  lastDiscardSeat,
+  lastDiscardTile,
+}: {
+  seat: AdminReplaySeatState
+  position: 'top' | 'bottom' | 'left' | 'right'
+  lastDiscardSeat: number
+  lastDiscardTile?: string
+}) {
+  const discards = Array.isArray(seat.discards) ? seat.discards : []
+  return (
+    <div className={`adm-tbl-river is-${position}`} aria-label={`${seat.nickname} 弃牌区`}>
+      {discards.map((tile, dIdx) => {
+        const isLatest =
+          lastDiscardSeat === seat.seatIndex &&
+          dIdx === discards.length - 1 &&
+          lastDiscardTile === tile
+        return (
+          <span
+            key={`${tile}-${dIdx}`}
+            className={isLatest ? 'adm-tile-wrap is-latest-discard' : 'adm-tile-wrap'}
+          >
+            <Face tile={tile} variant="mini" />
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 export function ReplayPlayer({ replay, onClose }: Props) {
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speedMs, setSpeedMs] = useState(850)
+  const [perspectiveSeat, setPerspectiveSeat] = useState(0)
   const [logFilter, setLogFilter] = useState<'all' | 'rejected' | 'timeout'>('all')
   const activeLogRef = useRef<HTMLButtonElement | null>(null)
 
@@ -53,6 +196,7 @@ export function ReplayPlayer({ replay, onClose }: Props) {
   useEffect(() => {
     setStep(0)
     setPlaying(false)
+    setPerspectiveSeat(0)
   }, [replay.roomCode, replay.roundIndex])
 
   useEffect(() => {
@@ -87,6 +231,30 @@ export function ReplayPlayer({ replay, onClose }: Props) {
   if (!frame) {
     return null
   }
+
+  const seats = Array.isArray(frame.seats) ? frame.seats : []
+  const seatByIndex = (idx: number): AdminReplaySeatState =>
+    seats.find((s) => s.seatIndex === idx) ?? {
+      seatIndex: idx,
+      nickname: `座位 ${idx + 1}`,
+      concealedTiles: [],
+      melds: [],
+      discards: [],
+    }
+
+  const seatBottom = seatByIndex(perspectiveSeat)
+  const seatRight = seatByIndex((perspectiveSeat + 1) % 4)
+  const seatTop = seatByIndex((perspectiveSeat + 2) % 4)
+  const seatLeft = seatByIndex((perspectiveSeat + 3) % 4)
+
+  const isOccupied = (s: AdminReplaySeatState) =>
+    Boolean(
+      s.playerId ||
+        (Array.isArray(s.concealedTiles) && s.concealedTiles.length > 0) ||
+        (Array.isArray(s.discards) && s.discards.length > 0),
+    )
+
+  const perspectiveCandidates = [0, 1, 2, 3].map((idx) => seatByIndex(idx)).filter((s) => isOccupied(s))
 
   return (
     <section className="adm-replay-shell" aria-label="上帝视角录像回放">
@@ -129,86 +297,124 @@ export function ReplayPlayer({ replay, onClose }: Props) {
             {frame.timestamp ? <time>{formatTime(frame.timestamp)}</time> : null}
           </div>
 
-          <div className="adm-god-grid">
-            {(Array.isArray(frame.seats) ? frame.seats : []).map((seat) => {
-              const isTurn = frame.currentTurnSeatIndex === seat.seatIndex
-              const isDealer = frame.dealerSeatIndex === seat.seatIndex
-              const isActionSeat = frame.seatIndex === seat.seatIndex
-              const concealedTiles = Array.isArray(seat.concealedTiles) ? seat.concealedTiles : []
-              const melds = Array.isArray(seat.melds) ? seat.melds : []
-              const discards = Array.isArray(seat.discards) ? seat.discards : []
-              const sortedHand = sortTiles(concealedTiles)
-              const hasPlayer = Boolean(seat.playerId || concealedTiles.length > 0 || discards.length > 0)
-              return (
-                <article
-                  key={seat.seatIndex}
-                  className={[
-                    'adm-god-seat',
-                    isTurn ? 'is-turn' : '',
-                    isActionSeat && !frame.accepted ? 'is-error-seat' : '',
-                    !hasPlayer ? 'is-empty' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
+          {perspectiveCandidates.length > 1 ? (
+            <div className="adm-perspective-bar" role="group" aria-label="切换主视角">
+              <span>主视角：</span>
+              {perspectiveCandidates.map((s) => (
+                <button
+                  key={s.seatIndex}
+                  type="button"
+                  className={perspectiveSeat === s.seatIndex ? 'adm-perspective-btn is-active' : 'adm-perspective-btn'}
+                  aria-pressed={perspectiveSeat === s.seatIndex}
+                  onClick={() => setPerspectiveSeat(s.seatIndex)}
                 >
-                  <div className="adm-god-seat-head">
-                    <span className="adm-wind-badge">{WIND_LABELS[seat.seatIndex] ?? seat.seatIndex + 1}</span>
-                    <strong>{seat.nickname}</strong>
-                    {isDealer ? <em className="adm-dealer-tag">庄</em> : null}
-                    {isTurn ? <em className="adm-turn-tag">行动</em> : null}
-                    <small>{concealedTiles.length} 张</small>
+                  {WIND_LABELS[s.seatIndex]} · {s.nickname}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="adm-mahjong-table" aria-label="上帝视角牌桌画面">
+            <div className="adm-mahjong-felt">
+              {/* 对家（顶部） */}
+              <div className={`adm-tbl-zone adm-tbl-top${!isOccupied(seatTop) ? ' is-empty' : ''}`}>
+                <div className="adm-tbl-top-bar">
+                  <ReplaySeatBadge
+                    seat={seatTop}
+                    isDealer={frame.dealerSeatIndex === seatTop.seatIndex}
+                    isTurn={frame.currentTurnSeatIndex === seatTop.seatIndex}
+                    isError={frame.seatIndex === seatTop.seatIndex && !frame.accepted}
+                    onSelectPerspective={() => setPerspectiveSeat(seatTop.seatIndex)}
+                  />
+                  <ReplayOpenHand seat={seatTop} variant="mini" />
+                </div>
+              </div>
+
+              {/* 中间行：上家（左） + 弃牌河与中央罗盘 + 下家（右） */}
+              <div className="adm-tbl-middle">
+                <div className={`adm-tbl-zone adm-tbl-left${!isOccupied(seatLeft) ? ' is-empty' : ''}`}>
+                  <ReplaySeatBadge
+                    seat={seatLeft}
+                    isDealer={frame.dealerSeatIndex === seatLeft.seatIndex}
+                    isTurn={frame.currentTurnSeatIndex === seatLeft.seatIndex}
+                    isError={frame.seatIndex === seatLeft.seatIndex && !frame.accepted}
+                    onSelectPerspective={() => setPerspectiveSeat(seatLeft.seatIndex)}
+                  />
+                  <ReplayOpenHand seat={seatLeft} variant="mini" vertical />
+                </div>
+
+                <div className="adm-tbl-center-arena">
+                  <ReplayDiscardRiver
+                    seat={seatTop}
+                    position="top"
+                    lastDiscardSeat={frame.lastDiscardSeat}
+                    lastDiscardTile={frame.lastDiscardTile}
+                  />
+
+                  <div className="adm-tbl-center-mid">
+                    <ReplayDiscardRiver
+                      seat={seatLeft}
+                      position="left"
+                      lastDiscardSeat={frame.lastDiscardSeat}
+                      lastDiscardTile={frame.lastDiscardTile}
+                    />
+
+                    <div className="adm-tbl-compass-wrap">
+                      <Compass
+                        countdown={String(frame.step)}
+                        centerValue={String(frame.wallRemaining)}
+                        caption="塞狗红中"
+                        captionDetail={replay.ruleSet === 'hongzhong' ? '红中百变' : ''}
+                        activeDirection={seatToRelativeDirection(frame.currentTurnSeatIndex, perspectiveSeat)}
+                        winds={{
+                          self: WIND_LABELS[seatBottom.seatIndex],
+                          right: WIND_LABELS[seatRight.seatIndex],
+                          top: WIND_LABELS[seatTop.seatIndex],
+                          left: WIND_LABELS[seatLeft.seatIndex],
+                        }}
+                      />
+                    </div>
+
+                    <ReplayDiscardRiver
+                      seat={seatRight}
+                      position="right"
+                      lastDiscardSeat={frame.lastDiscardSeat}
+                      lastDiscardTile={frame.lastDiscardTile}
+                    />
                   </div>
 
-                  <div className="adm-god-hand-row" aria-label={`${seat.nickname} 明牌手牌`}>
-                    {melds.length > 0 ? (
-                      <div className="adm-god-melds">
-                        {melds.map((group, gIdx) => {
-                          const grp = Array.isArray(group) ? group : []
-                          return (
-                            <span key={`${gIdx}-${grp.join('-')}`} className="adm-god-meld-group">
-                              {grp.map((tile, tIdx) => (
-                                <Face key={`${tile}-${tIdx}`} tile={tile} variant="mini" />
-                              ))}
-                            </span>
-                          )
-                        })}
-                      </div>
-                    ) : null}
-                    <div className="adm-god-concealed">
-                      {sortedHand.map((tile, tIdx) => (
-                        <span
-                          key={`${tile}-${tIdx}`}
-                          className={
-                            seat.latestDraw && tile === seat.latestDraw && tIdx === sortedHand.lastIndexOf(tile)
-                              ? 'adm-tile-wrap is-draw'
-                              : 'adm-tile-wrap'
-                          }
-                        >
-                          <Face tile={tile} variant="mini" />
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+                  <ReplayDiscardRiver
+                    seat={seatBottom}
+                    position="bottom"
+                    lastDiscardSeat={frame.lastDiscardSeat}
+                    lastDiscardTile={frame.lastDiscardTile}
+                  />
+                </div>
 
-                  <div className="adm-god-discards" aria-label={`${seat.nickname} 弃牌区`}>
-                    <span className="adm-god-section-label">弃牌 ({discards.length})</span>
-                    <div className="adm-god-discard-list">
-                      {discards.map((tile, dIdx) => {
-                        const isLatest =
-                          frame.lastDiscardSeat === seat.seatIndex &&
-                          dIdx === discards.length - 1 &&
-                          frame.lastDiscardTile === tile
-                        return (
-                          <span key={`${tile}-${dIdx}`} className={isLatest ? 'adm-tile-wrap is-latest-discard' : 'adm-tile-wrap'}>
-                            <Face tile={tile} variant="mini" />
-                          </span>
-                        )
-                      })}
-                    </div>
-                  </div>
-                </article>
-              )
-            })}
+                <div className={`adm-tbl-zone adm-tbl-right${!isOccupied(seatRight) ? ' is-empty' : ''}`}>
+                  <ReplaySeatBadge
+                    seat={seatRight}
+                    isDealer={frame.dealerSeatIndex === seatRight.seatIndex}
+                    isTurn={frame.currentTurnSeatIndex === seatRight.seatIndex}
+                    isError={frame.seatIndex === seatRight.seatIndex && !frame.accepted}
+                    onSelectPerspective={() => setPerspectiveSeat(seatRight.seatIndex)}
+                  />
+                  <ReplayOpenHand seat={seatRight} variant="mini" vertical />
+                </div>
+              </div>
+
+              {/* 本家（底部主视角） */}
+              <div className={`adm-tbl-zone adm-tbl-bottom${!isOccupied(seatBottom) ? ' is-empty' : ''}`}>
+                <ReplaySeatBadge
+                  seat={seatBottom}
+                  isDealer={frame.dealerSeatIndex === seatBottom.seatIndex}
+                  isTurn={frame.currentTurnSeatIndex === seatBottom.seatIndex}
+                  isError={frame.seatIndex === seatBottom.seatIndex && !frame.accepted}
+                  isMainPerspective
+                />
+                <ReplayOpenHand seat={seatBottom} variant="flat" />
+              </div>
+            </div>
           </div>
 
           <div className="adm-replay-controls">
