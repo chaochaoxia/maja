@@ -164,10 +164,15 @@ export function DongfengTable({
   }, [hasAnyTenpai])
 
   useEffect(() => {
-    if (raisedTile && !discardWaits?.[raisedTile]) {
+    if (!raisedTile) {
+      return
+    }
+    const stillInHand =
+      model.self.hand.some((card) => card.tile === raisedTile) || model.self.draw?.tile === raisedTile
+    if (!stillInHand) {
       setRaisedTile(null)
     }
-  }, [discardWaits, raisedTile])
+  }, [model.self.draw, model.self.hand, raisedTile])
 
   useEffect(() => {
     if (!model.self.currentTurn) {
@@ -249,6 +254,7 @@ export function DongfengTable({
           discardSlotRef={discardSlotRef}
           showNames={Boolean(banner)}
           holdLastDiscard={holdLastDiscard}
+          highlightTile={raisedTile}
           chatBubbles={chatBubbles}
           onInspectPlayer={setInspectedPlayer}
         >
@@ -260,6 +266,7 @@ export function DongfengTable({
             acting={model.self.currentTurn}
             wildcardTile={wildcardTile}
             tenpaiTiles={tenpaiTiles}
+            highlightTile={raisedTile}
             onRaiseTile={setRaisedTile}
             onTile={handleSelfTile}
           />

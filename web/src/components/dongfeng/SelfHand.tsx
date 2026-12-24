@@ -11,6 +11,7 @@ type Props = {
   acting?: boolean
   wildcardTile?: string
   tenpaiTiles?: Set<string>
+  highlightTile?: string | null
   onRaiseTile?: (tile: string | null) => void
   onTile?: (source: 'hand' | 'draw', index: number, element: HTMLElement) => void
 }
@@ -23,6 +24,7 @@ export function SelfHand({
   acting = false,
   wildcardTile,
   tenpaiTiles,
+  highlightTile,
   onRaiseTile,
   onTile,
 }: Props) {
@@ -58,7 +60,12 @@ export function SelfHand({
             {melds.map((group, groupIndex) => (
               <div key={`${group.join('-')}-${groupIndex}`} className="df-meld">
                 {group.map((tile, index) => (
-                  <Face key={`${tile}-${index}`} tile={tile} variant="flat" />
+                  <span
+                    key={`${tile}-${index}`}
+                    className={highlightTile && tile === highlightTile ? 'df-meld-tile is-match-highlight' : 'df-meld-tile'}
+                  >
+                    <Face tile={tile} variant="flat" />
+                  </span>
                 ))}
               </div>
             ))}

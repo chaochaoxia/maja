@@ -12,6 +12,7 @@ type Props = {
   flow?: DiscardFlow
   holdLast?: boolean
   highlightLast?: boolean
+  highlightTile?: string | null
 }
 
 export function DiscardArea({
@@ -23,6 +24,7 @@ export function DiscardArea({
   flow = 'down',
   holdLast = false,
   highlightLast = false,
+  highlightTile = null,
 }: Props) {
   const sideways = flow === 'turn-left' || flow === 'turn-right'
   const slotAllowance = slotRef ? 1 : 0
@@ -65,10 +67,17 @@ export function DiscardArea({
         const place = placeFor(index)
         if (tile) {
           const isLatest = highlightLast && index === lastIndex
+          const isMatched = Boolean(highlightTile && tile === highlightTile)
           return (
             <span
               key={`${className}-${tile}-${index}`}
-              className={isLatest ? 'df-discard-tile is-latest-discard' : 'df-discard-tile'}
+              className={[
+                'df-discard-tile',
+                isLatest ? 'is-latest-discard' : '',
+                isMatched ? 'is-match-highlight' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
               style={place}
             >
               <Face tile={tile} variant="flat" />
