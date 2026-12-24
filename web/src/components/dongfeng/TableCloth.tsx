@@ -49,6 +49,7 @@ type Props = {
   discardSlotRef?: RefObject<HTMLDivElement>
   showNames?: boolean
   holdLastDiscard?: boolean
+  highlightTile?: string | null
   chatBubbles?: ChatBubbleMap
   onInspectPlayer?: (player: PublicPlayerProfile) => void
   children?: ReactNode
@@ -72,6 +73,7 @@ export function TableCloth({
   discardSlotRef,
   showNames = false,
   holdLastDiscard = false,
+  highlightTile = null,
   chatBubbles,
   onInspectPlayer,
   children,
@@ -97,6 +99,7 @@ export function TableCloth({
             badge={showNames ? undefined : model.top.badge}
             wind={model.top.wind}
             online={model.top.online}
+            trustee={model.top.trustee}
             isDealer={model.top.isDealer}
             badgeFirst={!showNames}
             showName={showNames}
@@ -134,6 +137,7 @@ export function TableCloth({
             badge={showNames ? undefined : model.left.badge}
             wind={model.left.wind}
             online={model.left.online}
+            trustee={model.left.trustee}
             isDealer={model.left.isDealer}
             showName={showNames}
             currentTurn={model.left.currentTurn}
@@ -169,6 +173,7 @@ export function TableCloth({
             title={model.right.title}
             wind={model.right.wind}
             online={model.right.online}
+            trustee={model.right.trustee}
             isDealer={model.right.isDealer}
             showName={showNames}
             currentTurn={model.right.currentTurn}
@@ -202,7 +207,7 @@ export function TableCloth({
               <ConcealedHand count={model.top.concealed} label="对家手牌" className="df-opp-hand df-opp-hand-across" />
               {model.top.melds.length > 0 ? (
                 <div className="df-opp df-opp-top">
-                  <MeldGroups groups={model.top.melds} />
+                  <MeldGroups groups={model.top.melds} highlightTile={highlightTile} />
                 </div>
               ) : null}
             </div>
@@ -211,10 +216,10 @@ export function TableCloth({
             <ConcealedHand count={model.right.concealed} label="下家手牌" className="df-opp-hand df-opp-hand-side df-opp-hand-right" />
 
             <div className="df-opp df-opp-left">
-              <MeldGroups groups={model.left.melds} flat />
+              <MeldGroups groups={model.left.melds} flat highlightTile={highlightTile} />
             </div>
             <div className="df-opp df-opp-right">
-              <MeldGroups groups={model.right.melds} flat />
+              <MeldGroups groups={model.right.melds} flat highlightTile={highlightTile} />
             </div>
 
             <div className="df-river-frame" data-testid="center-desk">
@@ -225,6 +230,7 @@ export function TableCloth({
                 rows={horizRows}
                 flow="up-left"
                 highlightLast={model.latestDiscardSeat === 'top'}
+                highlightTile={highlightTile}
               />
               <DiscardArea
                 className="df-discards df-discards-left"
@@ -233,6 +239,7 @@ export function TableCloth({
                 rows={sideRows}
                 flow="turn-left"
                 highlightLast={model.latestDiscardSeat === 'left'}
+                highlightTile={highlightTile}
               />
               <Compass
                 countdown={model.countdown}
@@ -254,6 +261,7 @@ export function TableCloth({
                 rows={sideRows}
                 flow="turn-right"
                 highlightLast={model.latestDiscardSeat === 'right'}
+                highlightTile={highlightTile}
               />
               <DiscardArea
                 className="df-discards df-discards-bottom"
@@ -263,6 +271,7 @@ export function TableCloth({
                 slotRef={discardSlotRef}
                 holdLast={holdLastDiscard}
                 highlightLast={model.latestDiscardSeat === 'self'}
+                highlightTile={highlightTile}
               />
             </div>
           </div>

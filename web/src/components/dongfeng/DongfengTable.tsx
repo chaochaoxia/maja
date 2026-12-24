@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { MessageSquareText, Palette, RotateCcw, Sparkles, Volume2, Wifi, WifiOff } from 'lucide-react'
+import { Bot, MessageSquareText, Palette, RotateCcw, Sparkles, Volume2, Wifi, WifiOff } from 'lucide-react'
 import { useTheme } from '../../app/theme-context'
 import '../../styles/dongfeng.css'
 import { avatarImageSrc } from './avatars'
@@ -71,6 +71,8 @@ type Props = {
   selfSeat?: number
   effectSkippable?: boolean
   onSkipEffect?: () => void
+  trusteeEnabled?: boolean
+  onToggleTrustee?: (enabled: boolean) => void
 }
 
 const previewActions: LiveAction[] = [
@@ -126,6 +128,8 @@ export function DongfengTable({
   selfSeat = 0,
   effectSkippable = false,
   onSkipEffect,
+  trusteeEnabled,
+  onToggleTrustee,
 }: Props) {
   const { vfxQuality } = useTheme()
   const waiting = waits ?? []
@@ -164,10 +168,15 @@ export function DongfengTable({
   }, [hasAnyTenpai])
 
   useEffect(() => {
-    if (raisedTile && !discardWaits?.[raisedTile]) {
+    if (!raisedTile) {
+      return
+    }
+    const stillInHand =
+      model.self.hand.some((card) => card.tile === raisedTile) || model.self.draw?.tile === raisedTile
+    if (!stillInHand) {
       setRaisedTile(null)
     }
-  }, [discardWaits, raisedTile])
+  }, [model.self.draw, model.self.hand, raisedTile])
 
   useEffect(() => {
     if (!model.self.currentTurn) {
@@ -208,6 +217,7 @@ export function DongfengTable({
   const numericSelfScore = Number(model.selfScore)
   const selfNegative = !Number.isNaN(numericSelfScore) && numericSelfScore < 0
   const isOffline = banner?.networkStatus.includes('中断') ?? false
+  const isTrustee = trusteeEnabled ?? Boolean(model.self.trustee)
 
   return (
     <main className="df-stage df-stage-table">
@@ -249,6 +259,7 @@ export function DongfengTable({
           discardSlotRef={discardSlotRef}
           showNames={Boolean(banner)}
           holdLastDiscard={holdLastDiscard}
+          highlightTile={raisedTile}
           chatBubbles={chatBubbles}
           onInspectPlayer={setInspectedPlayer}
         >
@@ -260,9 +271,20 @@ export function DongfengTable({
             acting={model.self.currentTurn}
             wildcardTile={wildcardTile}
             tenpaiTiles={tenpaiTiles}
+            highlightTile={raisedTile}
             onRaiseTile={setRaisedTile}
             onTile={handleSelfTile}
           />
+          {isTrustee && onToggleTrustee ? (
+            <button
+              type="button"
+              className="df-trustee-banner"
+              onClick={() => onToggleTrustee(false)}
+            >
+              <Bot size={15} aria-hidden="true" />
+              <span>智能托管中 · 点击取消</span>
+            </button>
+          ) : null}
           {shownActions.length > 0 ? (
             <div className="df-actions">
               {shownActions.map((action, index) => (
@@ -429,6 +451,7 @@ export function DongfengTable({
                   {model.selfWind}
                 </span>
               ) : null}
+              {isTrustee ? <em className="df-trustee-flag">托管</em> : null}
               {model.self.currentTurn ? <em className="df-turn-flag">出牌</em> : null}
             </span>
             <div className="df-dock-meta">
@@ -460,6 +483,18 @@ export function DongfengTable({
                 </span>
               ) : null}
             </button>
+            {onToggleTrustee ? (
+              <button
+                type="button"
+                className={isTrustee ? 'df-tool-pill is-active' : 'df-tool-pill'}
+                aria-pressed={isTrustee}
+                aria-label={isTrustee ? '取消托管' : '开启智能托管'}
+                onClick={() => onToggleTrustee(!isTrustee)}
+              >
+                <Bot size={15} aria-hidden="true" />
+                <span>{isTrustee ? '取消托管' : '托管'}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               className="df-tool-pill df-chat-trigger"

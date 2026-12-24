@@ -17,13 +17,34 @@ import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/D
 import { ProfileModal } from '../components/dongfeng/ProfileModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
-import type { ActiveRoomInfo, GuestIdentity, OnlineRoomItem, RuleSet, UserProfile } from '../types/protocol'
+import type { ActiveRoomInfo, GuestIdentity, OnlineRoomItem, RoomRuleConfig, RuleSet, UserProfile } from '../types/protocol'
 import '../styles/dongfeng.css'
 
 const rounds = [4, 8, 16]
+const actingTimeouts: Array<{ value: 15 | 30 | 60; label: string }> = [
+  { value: 15, label: '15秒' },
+  { value: 30, label: '30秒' },
+  { value: 60, label: '60秒' },
+]
+const maxMultipliers: Array<{ value: 0 | 8 | 16; label: string }> = [
+  { value: 0, label: '不封顶' },
+  { value: 8, label: '8倍' },
+  { value: 16, label: '16倍' },
+]
+const classicBirds: Array<{ value: 0 | 4 | 6 | 8; label: string }> = [
+  { value: 0, label: '翻1码' },
+  { value: 4, label: '扎4码' },
+  { value: 6, label: '扎6码' },
+  { value: 8, label: '扎8码' },
+]
+const hongzhongBirds: Array<{ value: 4 | 6 | 8; label: string }> = [
+  { value: 4, label: '4码' },
+  { value: 6, label: '6码' },
+  { value: 8, label: '8码' },
+]
 const ruleSets: Array<{ id: RuleSet; title: string; desc: string }> = [
   { id: 'classic', title: '经典东风', desc: '136 张 · 碰杠点炮 · 翻码大番' },
-  { id: 'hongzhong', title: '红中百变', desc: '112 张 · 红中万能 · 仅自摸扎8码' },
+  { id: 'hongzhong', title: '红中百变', desc: '112 张 · 红中万能 · 仅自摸扎码' },
 ]
 
 export function JoinRoomPage() {
@@ -35,6 +56,13 @@ export function JoinRoomPage() {
   const [createPassword, setCreatePassword] = useState('')
   const [totalRounds, setTotalRounds] = useState(8)
   const [ruleSet, setRuleSet] = useState<RuleSet>('classic')
+  const [actingTimeoutSeconds, setActingTimeoutSeconds] = useState<15 | 30 | 60>(30)
+  const [maxMultiplier, setMaxMultiplier] = useState<0 | 8 | 16>(0)
+  const [disableFollowDealer, setDisableFollowDealer] = useState(false)
+  const [classicBirdCount, setClassicBirdCount] = useState<0 | 4 | 6 | 8>(0)
+  const [hongzhongBirdCount, setHongzhongBirdCount] = useState<4 | 6 | 8>(8)
+  const [disableNoWildcardDouble, setDisableNoWildcardDouble] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const [joinOpen, setJoinOpen] = useState(false)
   const [browseOpen, setBrowseOpen] = useState(false)
   const [browseQuery, setBrowseQuery] = useState('')
@@ -249,6 +277,32 @@ export function JoinRoomPage() {
     }
   }
 
+  const buildCustomRuleConfig = (): RoomRuleConfig | undefined => {
+    const cfg: RoomRuleConfig = {}
+    if (actingTimeoutSeconds !== 30) {
+      cfg.actingTimeoutSeconds = actingTimeoutSeconds
+    }
+    if (ruleSet === 'classic') {
+      if (maxMultiplier !== 0) {
+        cfg.maxMultiplier = maxMultiplier
+      }
+      if (disableFollowDealer) {
+        cfg.disableFollowDealer = true
+      }
+      if (classicBirdCount !== 0) {
+        cfg.classicBirdCount = classicBirdCount
+      }
+    } else {
+      if (hongzhongBirdCount !== 8) {
+        cfg.hongzhongBirdCount = hongzhongBirdCount
+      }
+      if (disableNoWildcardDouble) {
+        cfg.disableNoWildcardDouble = true
+      }
+    }
+    return Object.keys(cfg).length > 0 ? cfg : undefined
+  }
+
   const handleSolo = async () => {
     if (!activeNickname) {
       navigate('/')
@@ -257,7 +311,14 @@ export function JoinRoomPage() {
     setError('')
     setSubmitting(true)
     try {
-      const payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet; password?: string } = {
+      const ruleConfig = buildCustomRuleConfig()
+      const payload: {
+        nickname: string
+        totalRounds: number
+        avatar?: string
+        ruleSet?: RuleSet
+        ruleConfig?: RoomRuleConfig
+      } = {
         nickname: activeNickname,
         totalRounds,
       }
@@ -267,8 +328,8 @@ export function JoinRoomPage() {
       if (ruleSet !== 'classic') {
         payload.ruleSet = ruleSet
       }
-      if (createPassword.trim()) {
-        payload.password = createPassword.trim()
+      if (ruleConfig) {
+        payload.ruleConfig = ruleConfig
       }
       const result = await api.createSoloMatch(payload)
       writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
@@ -288,7 +349,15 @@ export function JoinRoomPage() {
     setError('')
     setSubmitting(true)
     try {
-      const payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet; password?: string } = {
+      const ruleConfig = buildCustomRuleConfig()
+      const payload: {
+        nickname: string
+        totalRounds: number
+        avatar?: string
+        ruleSet?: RuleSet
+        ruleConfig?: RoomRuleConfig
+        password?: string
+      } = {
         nickname: activeNickname,
         totalRounds,
       }
@@ -298,11 +367,15 @@ export function JoinRoomPage() {
       if (ruleSet !== 'classic') {
         payload.ruleSet = ruleSet
       }
+      if (ruleConfig) {
+        payload.ruleConfig = ruleConfig
+      }
       if (createPassword.trim()) {
         payload.password = createPassword.trim()
       }
       const result = await api.createRoom(payload)
       writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
+      setCreateOpen(false)
       navigate(`/room/${result.room.roomCode}/waiting`, {
         state: {
           createdRoom: true,
@@ -400,13 +473,7 @@ export function JoinRoomPage() {
           </div>
         </div>
 
-        <form
-          className="df-glass-card df-lobby-card"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void handleCreate()
-          }}
-        >
+        <div className="df-glass-card df-lobby-card">
           {activeRoom ? (
             <div className="df-reconnect-banner" role="region" aria-label="未结束牌局重连提醒">
               <div className="df-reconnect-banner-copy">
@@ -513,66 +580,22 @@ export function JoinRoomPage() {
             </div>
           </div>
 
-          <fieldset className="df-rule-selector">
-            <legend>玩法模式</legend>
-            <div className="df-rule-pills">
-              {ruleSets.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={ruleSet === item.id ? 'is-selected' : undefined}
-                  aria-pressed={ruleSet === item.id}
-                  onClick={() => setRuleSet(item.id)}
-                >
-                  <strong>{item.title}</strong>
-                  <small>{item.desc}</small>
-                </button>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset className="df-round-selector">
-            <legend>总局数</legend>
-            <div className="df-round-pills">
-              {rounds.map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  className={totalRounds === count ? 'is-selected' : undefined}
-                  aria-pressed={totalRounds === count}
-                  onClick={() => setTotalRounds(count)}
-                >
-                  <strong>{count} 局</strong>
-                  <small>{count === 4 ? '快局' : count === 8 ? '经典' : '畅玩'}</small>
-                </button>
-              ))}
-            </div>
-          </fieldset>
-
-          <label className="df-room-password-field">
-            <span className="df-room-password-label">
-              <Lock size={13} aria-hidden="true" />
-              房间密码
-            </span>
-            <input
-              aria-label="创建房间密码"
-              type="password"
-              maxLength={20}
-              autoComplete="off"
-              placeholder="选填，留空公开"
-              value={createPassword}
-              onChange={(event) => setCreatePassword(event.target.value)}
-            />
-          </label>
-
-          {!joinOpen && error ? (
+          {!joinOpen && !createOpen && error ? (
             <p className="df-alert df-inline-alert" role="alert">
               {error}
             </p>
           ) : null}
 
           <div className="df-lobby-actions">
-            <button type="submit" className="df-btn df-btn-primary" disabled={submitting}>
+            <button
+              type="button"
+              className="df-btn df-btn-primary"
+              disabled={submitting}
+              onClick={() => {
+                setError('')
+                setCreateOpen(true)
+              }}
+            >
               <Plus size={17} aria-hidden="true" />
               创建房间
             </button>
@@ -610,8 +633,243 @@ export function JoinRoomPage() {
               </button>
             </div>
           </div>
-        </form>
+        </div>
       </section>
+
+      {createOpen ? (
+        <div
+          className="df-modal-backdrop"
+          onClick={() => {
+            if (!submitting) {
+              setCreateOpen(false)
+              setError('')
+            }
+          }}
+        >
+          <form
+            className="df-modal-panel df-create-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="创建房间"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void handleCreate()
+            }}
+          >
+            <div className="df-browse-head">
+              <h2>创建房间</h2>
+              <button
+                type="button"
+                className="df-browse-close"
+                aria-label="关闭"
+                onClick={() => {
+                  setCreateOpen(false)
+                  setError('')
+                }}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <fieldset className="df-rule-selector">
+              <legend>玩法模式</legend>
+              <div className="df-rule-pills">
+                {ruleSets.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={ruleSet === item.id ? 'is-selected' : undefined}
+                    aria-pressed={ruleSet === item.id}
+                    onClick={() => setRuleSet(item.id)}
+                  >
+                    <strong>{item.title}</strong>
+                    <small>{item.desc}</small>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="df-round-selector">
+              <legend>总局数</legend>
+              <div className="df-round-pills">
+                {rounds.map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    className={totalRounds === count ? 'is-selected' : undefined}
+                    aria-pressed={totalRounds === count}
+                    onClick={() => setTotalRounds(count)}
+                  >
+                    <strong>{count} 局</strong>
+                    <small>{count === 4 ? '快局' : count === 8 ? '经典' : '畅玩'}</small>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="df-tweak-section" aria-label="规则微调">
+              <span className="df-tweak-title">规则微调</span>
+              <div className="df-tweak-grid">
+                <div className="df-tweak-row">
+                  <span className="df-tweak-label">出牌限时</span>
+                  <div className="df-tweak-pills" role="group" aria-label="出牌限时">
+                    {actingTimeouts.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={actingTimeoutSeconds === opt.value ? 'is-selected' : undefined}
+                        aria-pressed={actingTimeoutSeconds === opt.value}
+                        onClick={() => setActingTimeoutSeconds(opt.value)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {ruleSet === 'classic' ? (
+                  <>
+                    <div className="df-tweak-row">
+                      <span className="df-tweak-label">码牌规则</span>
+                      <div className="df-tweak-pills" role="group" aria-label="码牌规则">
+                        {classicBirds.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            className={classicBirdCount === opt.value ? 'is-selected' : undefined}
+                            aria-pressed={classicBirdCount === opt.value}
+                            onClick={() => setClassicBirdCount(opt.value)}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="df-tweak-row">
+                      <span className="df-tweak-label">番数封顶</span>
+                      <div className="df-tweak-pills" role="group" aria-label="番数封顶">
+                        {maxMultipliers.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            className={maxMultiplier === opt.value ? 'is-selected' : undefined}
+                            aria-pressed={maxMultiplier === opt.value}
+                            onClick={() => setMaxMultiplier(opt.value)}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="df-tweak-row">
+                      <span className="df-tweak-label">首轮跟张</span>
+                      <div className="df-tweak-pills" role="group" aria-label="首轮跟张">
+                        <button
+                          type="button"
+                          className={!disableFollowDealer ? 'is-selected' : undefined}
+                          aria-pressed={!disableFollowDealer}
+                          onClick={() => setDisableFollowDealer(false)}
+                        >
+                          开启
+                        </button>
+                        <button
+                          type="button"
+                          className={disableFollowDealer ? 'is-selected' : undefined}
+                          aria-pressed={disableFollowDealer}
+                          onClick={() => setDisableFollowDealer(true)}
+                        >
+                          关闭
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="df-tweak-row">
+                      <span className="df-tweak-label">扎鸟码数</span>
+                      <div className="df-tweak-pills" role="group" aria-label="扎鸟码数">
+                        {hongzhongBirds.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            className={hongzhongBirdCount === opt.value ? 'is-selected' : undefined}
+                            aria-pressed={hongzhongBirdCount === opt.value}
+                            onClick={() => setHongzhongBirdCount(opt.value)}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="df-tweak-row">
+                      <span className="df-tweak-label">无红中翻倍</span>
+                      <div className="df-tweak-pills" role="group" aria-label="无红中翻倍">
+                        <button
+                          type="button"
+                          className={!disableNoWildcardDouble ? 'is-selected' : undefined}
+                          aria-pressed={!disableNoWildcardDouble}
+                          onClick={() => setDisableNoWildcardDouble(false)}
+                        >
+                          开启
+                        </button>
+                        <button
+                          type="button"
+                          className={disableNoWildcardDouble ? 'is-selected' : undefined}
+                          aria-pressed={disableNoWildcardDouble}
+                          onClick={() => setDisableNoWildcardDouble(true)}
+                        >
+                          关闭
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <label className="df-room-password-field">
+              <span className="df-room-password-label">
+                <Lock size={13} aria-hidden="true" />
+                房间密码
+              </span>
+              <input
+                aria-label="创建房间密码"
+                type="password"
+                maxLength={20}
+                autoComplete="off"
+                placeholder="选填，留空公开"
+                value={createPassword}
+                onChange={(event) => setCreatePassword(event.target.value)}
+              />
+            </label>
+
+            {error ? (
+              <p className="df-alert df-inline-alert" role="alert">
+                {error}
+              </p>
+            ) : null}
+
+            <div className="df-modal-actions">
+              <button type="submit" className="df-btn df-btn-primary" disabled={submitting}>
+                <Plus size={16} aria-hidden="true" />
+                {submitting ? '创建中…' : '确认创建'}
+              </button>
+              <button
+                type="button"
+                className="df-btn df-btn-ghost"
+                disabled={submitting}
+                onClick={() => {
+                  setCreateOpen(false)
+                  setError('')
+                }}
+              >
+                取消
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
       {joinOpen ? (
         <div

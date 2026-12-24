@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { writeAuthSession, writeGuestIdentity } from '../app/auth-context'
 import { JoinRoomPage } from '../pages/JoinRoomPage'
@@ -266,9 +266,12 @@ describe('JoinRoomPage (Lobby)', () => {
     expect(screen.getByText('东风大侠')).toBeInTheDocument()
     expect(screen.getByText('LV.10')).toBeInTheDocument()
     expect(screen.getByText('万物皆可胡')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '创建房间' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /红中百变/ }))
     fireEvent.click(screen.getByRole('button', { name: '创建房间' }))
+    expect(screen.getByRole('dialog', { name: '创建房间' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /红中百变/ }))
+    fireEvent.click(screen.getByRole('button', { name: '确认创建' }))
 
     await waitFor(() => {
       expect(mockedCreateRoom).toHaveBeenCalledWith({
@@ -546,8 +549,10 @@ describe('JoinRoomPage (Lobby)', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.change(screen.getByLabelText('创建房间密码'), { target: { value: '6688' } })
     fireEvent.click(screen.getByRole('button', { name: '创建房间' }))
+    expect(screen.getByRole('dialog', { name: '创建房间' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('创建房间密码'), { target: { value: '6688' } })
+    fireEvent.click(screen.getByRole('button', { name: '确认创建' }))
 
     await waitFor(() => {
       expect(mockedCreateRoom).toHaveBeenCalledWith({
@@ -559,6 +564,73 @@ describe('JoinRoomPage (Lobby)', () => {
     })
     expect(mockedNavigate).toHaveBeenCalledWith('/room/881122/waiting', {
       state: { createdRoom: true, totalRounds: 8, nickname: '加密房主' },
+    })
+  })
+
+  it('sends custom ruleConfig tweaks from the create-room modal', async () => {
+    writeGuestIdentity({ nickname: '规则房主', avatar: 'avatar-5' })
+    mockedCreateRoom.mockResolvedValueOnce({
+      room: { roomCode: '776655', ruleSet: 'hongzhong' },
+      playerId: 'p_001',
+      playerToken: 'token-p_001',
+    })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '创建房间' }))
+    expect(screen.getByRole('dialog', { name: '创建房间' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /红中百变/ }))
+    fireEvent.click(screen.getByRole('button', { name: '15秒' }))
+    fireEvent.click(screen.getByRole('button', { name: '6码' }))
+    fireEvent.click(within(screen.getByRole('group', { name: '无红中翻倍' })).getByRole('button', { name: '关闭' }))
+    fireEvent.click(screen.getByRole('button', { name: '确认创建' }))
+
+    await waitFor(() => {
+      expect(mockedCreateRoom).toHaveBeenCalledWith({
+        nickname: '规则房主',
+        totalRounds: 8,
+        avatar: 'avatar-5',
+        ruleSet: 'hongzhong',
+        ruleConfig: {
+          actingTimeoutSeconds: 15,
+          hongzhongBirdCount: 6,
+          disableNoWildcardDouble: true,
+        },
+      })
+    })
+  })
+
+  it('allows classic rooms to enable bird-catching (classicBirdCount) in create-room modal', async () => {
+    writeGuestIdentity({ nickname: '经典扎鸟房主', avatar: 'avatar-2' })
+    mockedCreateRoom.mockResolvedValueOnce({
+      room: { roomCode: '776688', ruleSet: 'classic' },
+      playerId: 'p_001',
+      playerToken: 'token-p_001',
+    })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '创建房间' }))
+    fireEvent.click(within(screen.getByRole('group', { name: '码牌规则' })).getByRole('button', { name: '扎6码' }))
+    fireEvent.click(screen.getByRole('button', { name: '确认创建' }))
+
+    await waitFor(() => {
+      expect(mockedCreateRoom).toHaveBeenCalledWith({
+        nickname: '经典扎鸟房主',
+        totalRounds: 8,
+        avatar: 'avatar-2',
+        ruleConfig: {
+          classicBirdCount: 6,
+        },
+      })
     })
   })
 

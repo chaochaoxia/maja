@@ -1291,6 +1291,79 @@ body:has(.df-stage) {
   width: min(100%, 380px);
 }
 
+.df-create-modal {
+  width: min(100%, 460px);
+  max-height: min(90dvh, 680px);
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+}
+
+.df-tweak-section {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(6, 20, 15, 0.52);
+  border: 1px solid rgba(246, 212, 134, 0.16);
+}
+
+.df-tweak-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(246, 212, 134, 0.85);
+  letter-spacing: 0.04em;
+}
+
+.df-tweak-grid {
+  display: grid;
+  gap: 9px;
+}
+
+.df-tweak-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.df-tweak-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(245, 240, 228, 0.86);
+  white-space: nowrap;
+}
+
+.df-tweak-pills {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.df-tweak-pills button {
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(246, 212, 134, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(245, 240, 228, 0.78);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.df-tweak-pills button:hover {
+  border-color: rgba(246, 212, 134, 0.42);
+  color: #fffaf0;
+}
+
+.df-tweak-pills button.is-selected {
+  background: linear-gradient(180deg, rgba(246, 212, 134, 0.24), rgba(212, 162, 74, 0.16));
+  border-color: rgba(246, 212, 134, 0.72);
+  color: var(--df-gold-bright);
+}
+
 .df-modal-actions {
   display: grid;
   grid-template-columns: 1.4fr 1fr;
@@ -1807,7 +1880,46 @@ body:has(.df-stage) {
   transform: rotate(-90deg);
 }
 
+.df-rack.is-acting .df-tile {
+  touch-action: none;
+}
+
+.df-tile.is-dragging {
+  transition: none !important;
+  z-index: 12;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.52));
+}
+
+.df-tile.is-swipe-ready .df-tile-3d {
+  box-shadow:
+    0 0 0 2px #facc15,
+    0 0 16px rgba(250, 204, 21, 0.72);
+}
+
+.df-tile-confirm.is-ready {
+  background: linear-gradient(180deg, #facc15, #d97706);
+  color: #1c1304;
+  font-weight: 800;
+}
+
 /* Latest discarded tile gold aura + bouncing beacon */
+.df-discard-tile.is-match-highlight .df-tile-3d,
+.df-meld-tile.is-match-highlight .df-tile-3d,
+.df-flat-tile.is-match-highlight .df-tile-3d {
+  box-shadow:
+    0 0 0 2px #38bdf8,
+    0 0 12px rgba(56, 189, 248, 0.85),
+    inset 0 0 8px rgba(56, 189, 248, 0.35);
+  filter: brightness(1.12) saturate(1.1);
+  z-index: 3;
+}
+
+.df-meld-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 .df-discard-tile.is-latest-discard {
   z-index: 4;
 }
@@ -2388,6 +2500,63 @@ body:has(.df-stage) {
   top: auto;
   bottom: -6px;
   transform: translate(-50%, 100%);
+}
+
+.df-trustee-flag {
+  position: absolute;
+  left: -4px;
+  bottom: -4px;
+  z-index: 4;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #34d399, #059669);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #032217;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 850;
+  line-height: 15px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.df-trustee-banner {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(128px, 20cqh, 166px);
+  z-index: 11;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 212, 134, 0.55);
+  background: linear-gradient(180deg, rgba(16, 48, 38, 0.94), rgba(9, 28, 22, 0.96));
+  color: var(--df-gold-bright);
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(52, 211, 153, 0.25) inset;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.df-trustee-banner:hover {
+  transform: translateX(-50%) translateY(-1px);
+  border-color: rgba(252, 227, 166, 0.85);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(52, 211, 153, 0.45) inset;
+}
+
+.df-trustee-banner:active {
+  transform: translateX(-50%) scale(0.98);
+}
+
+.df-tool-pill.is-active {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.22));
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.24);
 }
 
 .df-seat-label {

@@ -2,6 +2,15 @@ export type RoomStatus = 'waiting' | 'playing' | 'finished'
 
 export type RuleSet = 'classic' | 'hongzhong'
 
+export type RoomRuleConfig = {
+  actingTimeoutSeconds?: 15 | 30 | 60
+  maxMultiplier?: 0 | 8 | 16
+  disableFollowDealer?: boolean
+  classicBirdCount?: 0 | 4 | 6 | 8
+  hongzhongBirdCount?: 4 | 6 | 8
+  disableNoWildcardDouble?: boolean
+}
+
 export type UserProfile = {
   userId: string
   username: string
@@ -48,6 +57,7 @@ export type Seat = {
   level?: number
   title?: string
   online: boolean
+  trustee?: boolean
   owner?: boolean
 }
 
@@ -56,6 +66,7 @@ export type Room = {
   roomCode: string
   joinCode?: string
   ruleSet?: RuleSet
+  ruleConfig?: RoomRuleConfig
   ownerPlayerId: string
   totalRounds: number
   currentRound: number
@@ -101,6 +112,7 @@ export type PlayerSummary = {
   owner?: boolean
   score: number
   online: boolean
+  trustee?: boolean
   melds: string[][]
   isCurrentTurn?: boolean
 }

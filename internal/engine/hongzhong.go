@@ -269,11 +269,15 @@ func minInt(a int, b int) int {
 	return b
 }
 
-// drawHongzhongBonusTiles 为红中玩法抽取固定 8 张扎鸟码牌；牌墙不足 8 张时重开一副 112 张新牌随机抽 8 张。
+// drawHongzhongBonusTiles 为红中玩法抽取指定数量（默认 8 张）扎鸟码牌；牌墙不足时重开一副 112 张新牌随机抽取。
 func drawHongzhongBonusTiles(round *domain.RoundState) ([]domain.Tile, string) {
-	if round != nil && len(round.Wall) >= hongzhongBonusCount {
-		start := len(round.Wall) - hongzhongBonusCount
-		drawn := make([]domain.Tile, 0, hongzhongBonusCount)
+	birdCount := hongzhongBonusCount
+	if round != nil {
+		birdCount = round.EffectiveHongzhongBirdCount()
+	}
+	if round != nil && len(round.Wall) >= birdCount {
+		start := len(round.Wall) - birdCount
+		drawn := make([]domain.Tile, 0, birdCount)
 		for i := len(round.Wall) - 1; i >= start; i-- {
 			drawn = append(drawn, round.Wall[i])
 		}
@@ -286,7 +290,7 @@ func drawHongzhongBonusTiles(round *domain.RoundState) ([]domain.Tile, string) {
 	wallRand.Shuffle(len(fresh), func(i int, j int) {
 		fresh[i], fresh[j] = fresh[j], fresh[i]
 	})
-	return append([]domain.Tile(nil), fresh[:hongzhongBonusCount]...), "fresh_deck"
+	return append([]domain.Tile(nil), fresh[:birdCount]...), "fresh_deck"
 }
 
 // buildHongzhongHuResult 生成红中百变牌模式的自摸扎鸟结算结果。
@@ -295,10 +299,10 @@ func buildHongzhongHuResult(round *domain.RoundState, seatIndex int, winningTile
 	allTiles := collectWinningTiles(hand, winningTile, true)
 	wildCount := countTile(allTiles, HongzhongTile)
 
-	// 规则：大牌均为 1 倍，倍数仅取决于是否无红中自摸（无红中 2 倍，有红中 1 倍）。
+	// 规则：大牌均为 1 倍，倍数仅取决于是否无红中自摸（开启无红中翻倍时 2 倍，否则 1 倍）。
 	multiplier := 1
 	reason := "hongzhong_zimo"
-	if wildCount == 0 {
+	if wildCount == 0 && !round.RuleConfig.DisableNoWildcardDouble {
 		multiplier = 2
 		reason = "no_hongzhong"
 	} else if wildCount == 4 {

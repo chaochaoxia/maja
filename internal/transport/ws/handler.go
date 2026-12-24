@@ -182,6 +182,8 @@ func (h *Handler) handleIncoming(roomCode string, playerID string, client *Clien
 		switch event.Type {
 		case EventPlayerChat:
 			_ = h.handlePlayerChat(roomCode, playerID, event.Data)
+		case EventPlayerTrustee:
+			_ = h.handlePlayerTrustee(roomCode, playerID, event.Data)
 		case EventPlayerAction:
 			if err := h.handlePlayerAction(roomCode, playerID, client, event.Data); err != nil {
 				rejected := ActionRejected{
@@ -209,6 +211,8 @@ func (h *Handler) handlePlayerAction(roomCode string, playerID string, client *C
 		return err
 	}
 	if h.roomService != nil {
+		// 玩家手动提交任何操作时自动退出托管状态，避免抢操作。
+		_, _, _ = h.roomService.SetSeatTrustee(roomCode, playerID, false)
 		_, _, err := h.roomService.ApplyPlayerAction(roomCode, playerID, service.PlayerActionInput{
 			Action:           domain.ActionType(action.Action),
 			Tile:             domain.Tile(action.Tile),
@@ -413,6 +417,22 @@ func (h *Handler) handlePlayerChat(roomCode string, playerID string, data any) e
 		SentAt:    now.Format(time.RFC3339),
 	})
 	return nil
+}
+
+func (h *Handler) handlePlayerTrustee(roomCode string, playerID string, data any) error {
+	if h.roomService == nil {
+		return nil
+	}
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	var req PlayerTrusteeRequest
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return err
+	}
+	_, _, err = h.roomService.SetSeatTrustee(roomCode, playerID, req.Enabled)
+	return err
 }
 
 func formatTimeoutDeadline(deadline time.Time) string {

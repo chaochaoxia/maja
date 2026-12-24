@@ -14,6 +14,8 @@ const (
 type RoundState struct {
 	// RuleSet 表示当前小局采用的玩法规则集。
 	RuleSet RuleSet
+	// RuleConfig 表示当前小局生效的自定义规则微调参数。
+	RuleConfig RoomRuleConfig
 	// RoundIndex 表示当前是一整场中的第几小局。
 	RoundIndex int
 	// DealerSeatIndex 表示当前小局庄家的座位索引。
@@ -93,6 +95,32 @@ func (r *RoundState) EffectiveRuleSet() RuleSet {
 // IsHongzhong 返回当前小局是否为红中百变牌玩法。
 func (r *RoundState) IsHongzhong() bool {
 	return r.EffectiveRuleSet() == RuleSetHongzhong
+}
+
+// EffectiveActingTimeoutSeconds 返回当前小局生效的出牌超时秒数（默认 30 秒）。
+func (r *RoundState) EffectiveActingTimeoutSeconds() int {
+	if r == nil {
+		return 30
+	}
+	switch r.RuleConfig.ActingTimeoutSeconds {
+	case 15, 30, 60:
+		return r.RuleConfig.ActingTimeoutSeconds
+	default:
+		return 30
+	}
+}
+
+// EffectiveHongzhongBirdCount 返回当前小局生效的红中扎鸟码数（默认 8 码）。
+func (r *RoundState) EffectiveHongzhongBirdCount() int {
+	if r == nil {
+		return 8
+	}
+	switch r.RuleConfig.HongzhongBirdCount {
+	case 4, 6, 8:
+		return r.RuleConfig.HongzhongBirdCount
+	default:
+		return 8
+	}
 }
 
 // GetActiveSeatIndices 返回当前小局生效中的活跃座位列表副本。

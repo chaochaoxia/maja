@@ -9,6 +9,7 @@ const (
 	EventTableSnapshot  = "table.snapshot"
 	EventActionRejected = "action.rejected"
 	EventPlayerAction   = "player.action"
+	EventPlayerTrustee  = "player.trustee"
 	EventPlayerChat     = "player.chat"
 	EventTableChat      = "table.chat"
 	EventTableEffect    = "table.effect"
@@ -76,6 +77,8 @@ type TablePlayerSnapshot struct {
 	Score int `json:"score"`
 	// Online 表示该玩家当前是否在线。
 	Online bool `json:"online"`
+	// Trustee 表示该玩家当前是否处于智能托管状态。
+	Trustee bool `json:"trustee,omitempty"`
 	// Melds 表示该玩家当前已经公开的副露真实牌面。
 	Melds [][]string `json:"melds"`
 	// IsCurrentTurn 表示当前是否轮到该玩家行动。
@@ -248,6 +251,12 @@ type PlayerChat struct {
 	Text string `json:"text"`
 	// Quick 表示该消息是否来自快捷语录。
 	Quick bool `json:"quick,omitempty"`
+}
+
+// PlayerTrusteeRequest 表示客户端切换智能托管状态的请求。
+type PlayerTrusteeRequest struct {
+	// Enabled 表示是否开启智能托管。
+	Enabled bool `json:"enabled"`
 }
 
 // TableChatMessage 表示服务端广播给房间全员的聊天消息。

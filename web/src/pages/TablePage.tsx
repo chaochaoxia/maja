@@ -423,6 +423,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
                 ? {
                     ...current.selfPlayer,
                     owner: Boolean(updatedSelfSeat.owner),
+                    trustee: Boolean(updatedSelfSeat.trustee),
                   }
                 : current.selfPlayer,
               opponents: current.opponents.map((opp) => {
@@ -432,6 +433,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
                       ...opp,
                       owner: Boolean(matched.owner),
                       online: matched.online,
+                      trustee: Boolean(matched.trustee),
                     }
                   : opp
               }),
@@ -756,6 +758,23 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       quick,
       sentAt: new Date().toISOString(),
     })
+  }
+
+  const handleToggleTrustee = (enabled: boolean) => {
+    if (sessionPlayerToken && sessionRoomCode === roomCode && socketRef.current && !socketDisconnected) {
+      socketRef.current.send(JSON.stringify({ type: 'player.trustee', data: { enabled } }))
+      setTableState((current) =>
+        current
+          ? {
+              ...current,
+              selfPlayer: {
+                ...current.selfPlayer,
+                trustee: enabled,
+              },
+            }
+          : current,
+      )
+    }
   }
 
   const handleStartNextRound = async () => {
@@ -1217,6 +1236,8 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         selfSeat={currentState.selfPlayer.seatIndex}
         effectSkippable={holdingSettlement && Boolean(currentState.roundResult)}
         onSkipEffect={handleSkipEffect}
+        trusteeEnabled={Boolean(currentState.selfPlayer.trustee)}
+        onToggleTrustee={showLiveContinue && !sheet ? handleToggleTrustee : undefined}
         extras={liveExtras}
         overlay={
           roomExpired || sessionSuperseded || socketDisconnected ? (

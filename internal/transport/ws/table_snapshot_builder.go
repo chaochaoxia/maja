@@ -103,6 +103,7 @@ func buildTablePlayer(room *domain.Room, round *domain.RoundState, seatIndex int
 		Owner:         seat.Owner,
 		Score:         scores[seatIndex],
 		Online:        seat.Online,
+		Trustee:       seat.Trustee,
 		Melds:         toMeldTileLabels(round.Hands[seatIndex].Melds),
 		IsCurrentTurn: round.CurrentTurnSeatIndex == seatIndex && round.Phase == domain.RoundPhaseActing,
 	}
