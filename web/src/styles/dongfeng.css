@@ -1807,6 +1807,28 @@ body:has(.df-stage) {
   transform: rotate(-90deg);
 }
 
+.df-rack.is-acting .df-tile {
+  touch-action: none;
+}
+
+.df-tile.is-dragging {
+  transition: none !important;
+  z-index: 12;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.52));
+}
+
+.df-tile.is-swipe-ready .df-tile-3d {
+  box-shadow:
+    0 0 0 2px #facc15,
+    0 0 16px rgba(250, 204, 21, 0.72);
+}
+
+.df-tile-confirm.is-ready {
+  background: linear-gradient(180deg, #facc15, #d97706);
+  color: #1c1304;
+  font-weight: 800;
+}
+
 /* Latest discarded tile gold aura + bouncing beacon */
 .df-discard-tile.is-match-highlight .df-tile-3d,
 .df-meld-tile.is-match-highlight .df-tile-3d,
