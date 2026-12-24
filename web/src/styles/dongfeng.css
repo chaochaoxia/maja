@@ -1294,9 +1294,44 @@ body:has(.df-stage) {
 .df-create-modal {
   width: min(100%, 460px);
   max-height: min(90dvh, 680px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+
+.df-create-modal .df-modal-header {
+  flex-shrink: 0;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid rgba(246, 212, 134, 0.14);
+  background: var(--df-surface-strong);
+  z-index: 2;
+}
+
+.df-create-modal .df-modal-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--df-ink);
+}
+
+.df-create-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 18px;
   display: grid;
   gap: 14px;
+  align-content: start;
+}
+
+.df-create-modal .df-modal-actions {
+  flex-shrink: 0;
+  padding: 12px 18px 16px;
+  border-top: 1px solid rgba(246, 212, 134, 0.12);
+  background: var(--df-surface-strong);
 }
 
 .df-tweak-section {
@@ -1377,6 +1412,30 @@ body:has(.df-stage) {
   gap: 10px;
 }
 
+.df-settings-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+
+.df-settings-panel .df-modal-header {
+  flex-shrink: 0;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid rgba(246, 212, 134, 0.14);
+  background: var(--df-surface-strong);
+  z-index: 2;
+}
+
+.df-settings-panel .df-settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 18px 20px;
+}
+
 .df-settings-tabs {
   display: inline-flex;
   padding: 3px;
@@ -1406,14 +1465,17 @@ body:has(.df-stage) {
 }
 
 .df-icon-close {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--df-ink);
   display: grid;
   place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
 .df-settings-body {
@@ -5480,6 +5542,26 @@ body:has(.df-stage) {
     max-height: calc(100dvh - 20px);
     padding: 14px 16px;
     gap: 10px;
+  }
+
+  .df-modal-panel.df-settings-panel,
+  .df-modal-panel.df-create-modal {
+    padding: 0;
+    gap: 0;
+  }
+
+  .df-settings-panel .df-modal-header,
+  .df-create-modal .df-modal-header {
+    padding: 12px 14px;
+  }
+
+  .df-settings-panel .df-settings-body,
+  .df-create-modal-body {
+    padding: 14px 14px 18px;
+  }
+
+  .df-create-modal .df-modal-actions {
+    padding: 10px 14px 12px;
   }
 }
 

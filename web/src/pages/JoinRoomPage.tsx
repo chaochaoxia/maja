@@ -26,11 +26,6 @@ const actingTimeouts: Array<{ value: 15 | 30 | 60; label: string }> = [
   { value: 30, label: '30秒' },
   { value: 60, label: '60秒' },
 ]
-const maxMultipliers: Array<{ value: 0 | 8 | 16; label: string }> = [
-  { value: 0, label: '不封顶' },
-  { value: 8, label: '8倍' },
-  { value: 16, label: '16倍' },
-]
 const classicBirds: Array<{ value: 0 | 4 | 6 | 8; label: string }> = [
   { value: 0, label: '翻1码' },
   { value: 4, label: '扎4码' },
@@ -57,7 +52,6 @@ export function JoinRoomPage() {
   const [totalRounds, setTotalRounds] = useState(8)
   const [ruleSet, setRuleSet] = useState<RuleSet>('classic')
   const [actingTimeoutSeconds, setActingTimeoutSeconds] = useState<15 | 30 | 60>(30)
-  const [maxMultiplier, setMaxMultiplier] = useState<0 | 8 | 16>(0)
   const [disableFollowDealer, setDisableFollowDealer] = useState(false)
   const [classicBirdCount, setClassicBirdCount] = useState<0 | 4 | 6 | 8>(0)
   const [hongzhongBirdCount, setHongzhongBirdCount] = useState<4 | 6 | 8>(8)
@@ -283,9 +277,6 @@ export function JoinRoomPage() {
       cfg.actingTimeoutSeconds = actingTimeoutSeconds
     }
     if (ruleSet === 'classic') {
-      if (maxMultiplier !== 0) {
-        cfg.maxMultiplier = maxMultiplier
-      }
       if (disableFollowDealer) {
         cfg.disableFollowDealer = true
       }
@@ -657,21 +648,22 @@ export function JoinRoomPage() {
               void handleCreate()
             }}
           >
-            <div className="df-browse-head">
+            <header className="df-modal-header">
               <h2>创建房间</h2>
               <button
                 type="button"
-                className="df-browse-close"
+                className="df-icon-close"
                 aria-label="关闭"
                 onClick={() => {
                   setCreateOpen(false)
                   setError('')
                 }}
               >
-                <X size={16} aria-hidden="true" />
+                <X size={18} aria-hidden="true" />
               </button>
-            </div>
+            </header>
 
+            <div className="df-create-modal-body">
             <fieldset className="df-rule-selector">
               <legend>玩法模式</legend>
               <div className="df-rule-pills">
@@ -740,22 +732,6 @@ export function JoinRoomPage() {
                             className={classicBirdCount === opt.value ? 'is-selected' : undefined}
                             aria-pressed={classicBirdCount === opt.value}
                             onClick={() => setClassicBirdCount(opt.value)}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="df-tweak-row">
-                      <span className="df-tweak-label">番数封顶</span>
-                      <div className="df-tweak-pills" role="group" aria-label="番数封顶">
-                        {maxMultipliers.map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            className={maxMultiplier === opt.value ? 'is-selected' : undefined}
-                            aria-pressed={maxMultiplier === opt.value}
-                            onClick={() => setMaxMultiplier(opt.value)}
                           >
                             {opt.label}
                           </button>
@@ -849,6 +825,7 @@ export function JoinRoomPage() {
                 {error}
               </p>
             ) : null}
+            </div>
 
             <div className="df-modal-actions">
               <button type="submit" className="df-btn df-btn-primary" disabled={submitting}>
