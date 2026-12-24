@@ -657,21 +657,22 @@ export function JoinRoomPage() {
               void handleCreate()
             }}
           >
-            <div className="df-browse-head">
+            <header className="df-modal-header">
               <h2>创建房间</h2>
               <button
                 type="button"
-                className="df-browse-close"
+                className="df-icon-close"
                 aria-label="关闭"
                 onClick={() => {
                   setCreateOpen(false)
                   setError('')
                 }}
               >
-                <X size={16} aria-hidden="true" />
+                <X size={18} aria-hidden="true" />
               </button>
-            </div>
+            </header>
 
+            <div className="df-create-modal-body">
             <fieldset className="df-rule-selector">
               <legend>玩法模式</legend>
               <div className="df-rule-pills">
@@ -849,6 +850,7 @@ export function JoinRoomPage() {
                 {error}
               </p>
             ) : null}
+            </div>
 
             <div className="df-modal-actions">
               <button type="submit" className="df-btn df-btn-primary" disabled={submitting}>
