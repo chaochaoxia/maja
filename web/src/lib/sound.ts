@@ -197,10 +197,66 @@ type WebkitWindow = Window & {
   webkitAudioContext?: typeof AudioContext
 }
 
+type AudioSessionNavigator = Navigator & {
+  audioSession?: {
+    type?: string
+  }
+}
+
+function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') {
+    return false
+  }
+  const ua = navigator.userAgent || ''
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    return true
+  }
+  // iPadOS 13+ Safari reports Macintosh with multi-touch support
+  return /Macintosh/i.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1
+}
+
+function configureIosAmbientAudioSession() {
+  if (typeof navigator === 'undefined') {
+    return
+  }
+  try {
+    const nav = navigator as AudioSessionNavigator
+    if (nav.audioSession && nav.audioSession.type !== 'ambient') {
+      // 显式声明 ambient 会话，确保 iOS 严格遵循手机侧边静音开关
+      nav.audioSession.type = 'ambient'
+    }
+  } catch {
+    // ignore unsupported audioSession
+  }
+}
+
+function isContextInterrupted(ctx: AudioContext): boolean {
+  return (ctx.state as string) === 'interrupted'
+}
+
+function recreateAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  stopBgmNodes()
+  if (audioCtx) {
+    try {
+      void Promise.resolve(audioCtx.close()).catch(() => {})
+    } catch {
+      // ignore
+    }
+    audioCtx = null
+  }
+  hardwareUnlocked = false
+  pendingLoads.clear()
+  return getAudioContext()
+}
+
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') {
     return null
   }
+  configureIosAmbientAudioSession()
   if (audioCtx) {
     if (audioCtx.state === 'closed') {
       audioCtx = null
@@ -237,7 +293,9 @@ function playSilentUnlockBuffer(ctx: AudioContext) {
 }
 
 function unlockReusableHtmlAudio() {
-  if (unlockedVoiceAudio || typeof Audio === 'undefined' || isJsdomEnv()) {
+  // iOS 上播放任何 HTML <audio>（哪怕静音 WAV）都会把 Safari 音频会话强切到 playback，导致无视物理静音键；
+  // 因此 iOS 端只使用 Web Audio API，不初始化 HTMLAudio。
+  if (isIosDevice() || unlockedVoiceAudio || typeof Audio === 'undefined' || isJsdomEnv()) {
     return
   }
   try {
@@ -269,18 +327,48 @@ export function bindAudioUnlock() {
   }
   unlockBound = true
   const unlock = () => {
-    const ctx = getAudioContext()
+    configureIosAmbientAudioSession()
+    let ctx = getAudioContext()
+    if (ctx && isContextInterrupted(ctx)) {
+      // iOS 切后台/来电/锁屏后 AudioContext 进入 interrupted 状态，直接重建避免卡死无声
+      ctx = recreateAudioContext()
+    }
     if (ctx) {
       if (!isContextRunning(ctx)) {
-        void Promise.resolve(ctx.resume())
+        const targetCtx = ctx
+        let settled = false
+        const stallGuard = window.setTimeout(() => {
+          if (settled || audioCtx !== targetCtx || isContextRunning(targetCtx)) {
+            return
+          }
+          // 若 resume 卡死超过 400ms 仍未 running，重建 AudioContext 防止必须重启页面
+          const fresh = recreateAudioContext()
+          if (fresh) {
+            void Promise.resolve(fresh.resume())
+              .then(() => {
+                if (isContextRunning(fresh)) {
+                  hardwareUnlocked = true
+                  playSilentUnlockBuffer(fresh)
+                  syncBgmPlayback()
+                }
+              })
+              .catch(() => {})
+          }
+        }, 400)
+        void Promise.resolve(targetCtx.resume())
           .then(() => {
-            if (!hardwareUnlocked && isContextRunning(ctx)) {
+            settled = true
+            window.clearTimeout(stallGuard)
+            if (!hardwareUnlocked && isContextRunning(targetCtx)) {
               hardwareUnlocked = true
-              playSilentUnlockBuffer(ctx)
+              playSilentUnlockBuffer(targetCtx)
             }
             syncBgmPlayback()
           })
-          .catch(() => {})
+          .catch(() => {
+            settled = true
+            window.clearTimeout(stallGuard)
+          })
       } else if (!hardwareUnlocked) {
         hardwareUnlocked = true
         playSilentUnlockBuffer(ctx)
@@ -298,7 +386,17 @@ export function bindAudioUnlock() {
       syncBgmPlayback()
       return
     }
+    configureIosAmbientAudioSession()
     const ctx = audioCtx
+    if (ctx && isContextInterrupted(ctx)) {
+      const fresh = recreateAudioContext()
+      if (fresh) {
+        void Promise.resolve(fresh.resume())
+          .then(() => syncBgmPlayback())
+          .catch(() => {})
+      }
+      return
+    }
     if (ctx && !isContextRunning(ctx) && ctx.state !== 'closed') {
       void Promise.resolve(ctx.resume())
         .then(() => syncBgmPlayback())
@@ -550,7 +648,8 @@ function isJsdomEnv(): boolean {
 }
 
 function startBgmHtmlFallback(track: Exclude<BgmTrack, 'off'>, url: string, seq: number) {
-  if (typeof Audio === 'undefined' || isJsdomEnv() || seq !== bgmLoadSequence || !shouldRunBgm()) {
+  // iOS 禁止回落到 HTMLAudio 播放 BGM，否则会绕过手机物理静音开关
+  if (isIosDevice() || typeof Audio === 'undefined' || isJsdomEnv() || seq !== bgmLoadSequence || !shouldRunBgm()) {
     return
   }
   try {
@@ -1024,7 +1123,7 @@ export function playVoiceClip(clipKey: string, overridePack?: VoicePack) {
     }
     if (buffer) {
       playBuffer(ctx, buffer, effectiveVolume(1), seq, url)
-    } else {
+    } else if (!isIosDevice()) {
       playViaHtmlAudio(url, effectiveVolume(1), seq)
     }
   })
@@ -1057,7 +1156,7 @@ function playBuffer(ctx: AudioContext, buffer: AudioBuffer, vol: number, seq: nu
         scheduleBgmDuckRestore(buffer.duration * 1000 + 180, seq)
       }
     } catch {
-      if (fallbackUrl) {
+      if (fallbackUrl && !isIosDevice()) {
         playViaHtmlAudio(fallbackUrl, vol, seq)
       }
     }
@@ -1070,12 +1169,12 @@ function playBuffer(ctx: AudioContext, buffer: AudioBuffer, vol: number, seq: nu
     .then(() => {
       if (isContextRunning(ctx)) {
         startNow(ctx)
-      } else if (fallbackUrl) {
+      } else if (fallbackUrl && !isIosDevice()) {
         playViaHtmlAudio(fallbackUrl, vol, seq)
       }
     })
     .catch(() => {
-      if (fallbackUrl) {
+      if (fallbackUrl && !isIosDevice()) {
         playViaHtmlAudio(fallbackUrl, vol, seq)
       }
     })
@@ -1170,7 +1269,7 @@ export function playQuickChatVoice(text: string, overridePack?: VoicePack): bool
     }
     if (buffer) {
       playBuffer(ctx, buffer, effectiveVolume(1), seq, url)
-    } else {
+    } else if (!isIosDevice()) {
       playViaHtmlAudio(url, effectiveVolume(1), seq)
     }
   })
