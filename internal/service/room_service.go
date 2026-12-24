@@ -197,27 +197,32 @@ func (s *RoomService) SetAuthService(auth *AuthService) {
 
 // CreateRoom 创建房间、占用房主座位并返回身份与 token。
 func (s *RoomService) CreateRoom(nickname string, totalRounds int) (*domain.Room, string, string, error) {
-	return s.createRoom(nil, nickname, totalRounds, false, "", domain.RuleSetClassic, "")
+	return s.createRoom(nil, nickname, totalRounds, false, "", domain.RuleSetClassic, domain.RoomRuleConfig{}, "")
 }
 
 // CreateRoomWithAvatar 创建房间并指定或随机分配房主头像。
 func (s *RoomService) CreateRoomWithAvatar(nickname string, totalRounds int, avatar string) (*domain.Room, string, string, error) {
-	return s.createRoom(nil, nickname, totalRounds, false, avatar, domain.RuleSetClassic, "")
+	return s.createRoom(nil, nickname, totalRounds, false, avatar, domain.RuleSetClassic, domain.RoomRuleConfig{}, "")
 }
 
 // CreateRoomWithOptions 创建房间并指定房主头像与玩法规则集。
 func (s *RoomService) CreateRoomWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
-	return s.createRoom(nil, nickname, totalRounds, false, avatar, ruleSet, "")
+	return s.createRoom(nil, nickname, totalRounds, false, avatar, ruleSet, domain.RoomRuleConfig{}, "")
 }
 
 // CreateRoomForUser 为登录用户或游客创建房间；登录用户自动使用账号昵称、头像与等级。
 func (s *RoomService) CreateRoomForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
-	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet, "")
+	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet, domain.RoomRuleConfig{}, "")
 }
 
 // CreateRoomForUserWithPassword 为登录用户或游客创建支持可选密码保护的房间。
 func (s *RoomService) CreateRoomForUserWithPassword(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, password string) (*domain.Room, string, string, error) {
-	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet, password)
+	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet, domain.RoomRuleConfig{}, password)
+}
+
+// CreateRoomForUserWithConfig 为登录用户或游客创建支持自定义规则微调与可选密码的房间。
+func (s *RoomService) CreateRoomForUserWithConfig(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, ruleConfig domain.RoomRuleConfig, password string) (*domain.Room, string, string, error) {
+	return s.createRoom(user, nickname, totalRounds, false, avatar, ruleSet, ruleConfig, password)
 }
 
 // CreateSoloMatch 创建单人房并立刻开局。
@@ -237,7 +242,12 @@ func (s *RoomService) CreateSoloMatchWithOptions(nickname string, totalRounds in
 
 // CreateSoloMatchForUser 为登录用户或游客创建单人房并立刻开局。
 func (s *RoomService) CreateSoloMatchForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error) {
-	room, playerID, token, err := s.createRoom(user, nickname, totalRounds, true, avatar, ruleSet, "")
+	return s.CreateSoloMatchForUserWithConfig(user, nickname, totalRounds, avatar, ruleSet, domain.RoomRuleConfig{})
+}
+
+// CreateSoloMatchForUserWithConfig 为登录用户或游客创建支持自定义规则微调的单人房并立刻开局。
+func (s *RoomService) CreateSoloMatchForUserWithConfig(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, ruleConfig domain.RoomRuleConfig) (*domain.Room, string, string, error) {
+	room, playerID, token, err := s.createRoom(user, nickname, totalRounds, true, avatar, ruleSet, ruleConfig, "")
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -247,7 +257,7 @@ func (s *RoomService) CreateSoloMatchForUser(user *domain.User, nickname string,
 	return s.rooms[room.RoomCode], playerID, token, nil
 }
 
-func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds int, solo bool, avatar string, ruleSet domain.RuleSet, password string) (*domain.Room, string, string, error) {
+func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds int, solo bool, avatar string, ruleSet domain.RuleSet, ruleConfig domain.RoomRuleConfig, password string) (*domain.Room, string, string, error) {
 	if !domain.IsValidRuleSet(ruleSet) {
 		return nil, "", "", fmt.Errorf("invalid ruleSet")
 	}
@@ -266,6 +276,7 @@ func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds
 	room := &domain.Room{
 		Solo:         solo,
 		RuleSet:      domain.NormalizeRuleSet(ruleSet),
+		RuleConfig:   domain.NormalizeRuleConfig(ruleConfig),
 		TotalRounds:  totalRounds,
 		Status:       domain.RoomStatusWaiting,
 		HasPassword:  passwordHash != "",
@@ -1130,6 +1141,7 @@ func (s *RoomService) startContinuedMatch(room *domain.Room, addedRounds int) (*
 	nextRoundIndex := room.CurrentRound + 1
 	nextRound := domain.NewRound(nextRoundIndex, dealerSeatIndex)
 	nextRound.RuleSet = domain.NormalizeRuleSet(room.RuleSet)
+	nextRound.RuleConfig = domain.NormalizeRuleConfig(room.RuleConfig)
 	nextRound.SetActiveSeatIndices(activeSeats)
 	if err := s.engine.StartRound(nextRound); err != nil {
 		return nil, err
@@ -1681,6 +1693,7 @@ func (s *RoomService) startMatch(roomCode string, ownerPlayerID string) (*domain
 	dealerSeatIndex := activeSeatIndices[0]
 	round := domain.NewRound(1, dealerSeatIndex)
 	round.RuleSet = domain.NormalizeRuleSet(room.RuleSet)
+	round.RuleConfig = domain.NormalizeRuleConfig(room.RuleConfig)
 	round.SetActiveSeatIndices(activeSeatIndices)
 	if err := s.engine.StartRound(round); err != nil {
 		return nil, err
@@ -1769,6 +1782,7 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 
 	nextRound := domain.NewRound(nextRoundIndex, dealerSeatIndex)
 	nextRound.RuleSet = domain.NormalizeRuleSet(room.RuleSet)
+	nextRound.RuleConfig = domain.NormalizeRuleConfig(room.RuleConfig)
 	nextRound.SetActiveSeatIndices(currentRound.GetActiveSeatIndices())
 	if err := s.engine.StartRound(nextRound); err != nil {
 		return nil, err
@@ -1810,22 +1824,27 @@ func (s *RoomService) saveRoom(room *domain.Room) error {
 	if err != nil {
 		return err
 	}
+	ruleConfigJSON, err := json.Marshal(domain.NormalizeRuleConfig(room.RuleConfig))
+	if err != nil {
+		return err
+	}
 	var joinCode *string
 	if room.JoinCode != "" {
 		code := room.JoinCode
 		joinCode = &code
 	}
 	return s.repo.SaveRoom(store.RoomModel{
-		RoomCode:      room.RoomCode,
-		JoinCode:      joinCode,
-		OwnerPlayerID: room.OwnerPlayerID,
-		TotalRounds:   room.TotalRounds,
-		CurrentRound:  room.CurrentRound,
-		Status:        string(room.Status),
-		Solo:          room.Solo,
-		RuleSet:       string(domain.NormalizeRuleSet(room.RuleSet)),
-		PasswordHash:  room.PasswordHash,
-		SeatsJSON:     payload,
+		RoomCode:       room.RoomCode,
+		JoinCode:       joinCode,
+		OwnerPlayerID:  room.OwnerPlayerID,
+		TotalRounds:    room.TotalRounds,
+		CurrentRound:   room.CurrentRound,
+		Status:         string(room.Status),
+		Solo:           room.Solo,
+		RuleSet:        string(domain.NormalizeRuleSet(room.RuleSet)),
+		RuleConfigJSON: ruleConfigJSON,
+		PasswordHash:   room.PasswordHash,
+		SeatsJSON:      payload,
 	})
 }
 
@@ -1898,6 +1917,12 @@ func decodeRoomModel(model store.RoomModel) (*domain.Room, error) {
 	}
 	if model.JoinCode != nil {
 		room.JoinCode = *model.JoinCode
+	}
+	if len(model.RuleConfigJSON) > 0 {
+		var cfg domain.RoomRuleConfig
+		if err := json.Unmarshal(model.RuleConfigJSON, &cfg); err == nil {
+			room.RuleConfig = domain.NormalizeRuleConfig(cfg)
+		}
 	}
 	if len(model.SeatsJSON) == 0 {
 		return room, nil
@@ -2468,7 +2493,7 @@ func (s *RoomService) nextTimeoutPlan(round *domain.RoundState) runtime.TimeoutP
 	}
 	switch round.Phase {
 	case domain.RoundPhaseActing:
-		return runtime.TimeoutPlan{TimeoutSeconds: actingTimeoutSeconds, TimeoutAction: runtime.TimeoutActionAutoDiscard}
+		return runtime.TimeoutPlan{TimeoutSeconds: round.EffectiveActingTimeoutSeconds(), TimeoutAction: runtime.TimeoutActionAutoDiscard}
 	case domain.RoundPhaseResponding:
 		return runtime.TimeoutPlan{TimeoutSeconds: respondingTimeoutSeconds, TimeoutAction: runtime.TimeoutActionAutoPass}
 	default:

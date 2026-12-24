@@ -236,6 +236,12 @@ func (e *Engine) ApplySelfDrawHu(round *domain.RoundState, seatIndex int) error 
 		}
 		multiplier, multiplierReason = resolveAppliedMultiplier(round, []int{seatIndex}, winningTile, true, multiplier, multiplierReason)
 
+		var bonusTiles, bonusHitTiles []domain.Tile
+		var bonusSource string
+		if round.RuleConfig.ClassicBirdCount > 0 {
+			bonusTiles, bonusHitTiles, bonusSource = drawClassicBirdTiles(round, round.RuleConfig.ClassicBirdCount)
+		}
+
 		result = buildHuResult(huSettlementInput{
 			winners:          []int{seatIndex},
 			sourceSeat:       seatIndex,
@@ -245,6 +251,9 @@ func (e *Engine) ApplySelfDrawHu(round *domain.RoundState, seatIndex int) error 
 			winningTile:      winningTile,
 			bonusTile:        winningTile,
 			bonusFromWall:    true,
+			bonusTiles:       bonusTiles,
+			bonusHitTiles:    bonusHitTiles,
+			bonusSource:      bonusSource,
 			multiplier:       multiplier,
 			multiplierReason: multiplierReason,
 		})
@@ -457,6 +466,12 @@ func resolveHuReaction(round *domain.RoundState, winners []int) error {
 	}
 	multiplier, multiplierReason = resolveAppliedMultiplier(round, winners, round.ReactionWindow.Tile, false, multiplier, multiplierReason)
 
+	var bonusTiles, bonusHitTiles []domain.Tile
+	var bonusSource string
+	if round.RuleConfig.ClassicBirdCount > 0 {
+		bonusTiles, bonusHitTiles, bonusSource = drawClassicBirdTiles(round, round.RuleConfig.ClassicBirdCount)
+	}
+
 	result := buildHuResult(huSettlementInput{
 		winners:          winners,
 		sourceSeat:       round.ReactionWindow.SourceSeatIndex,
@@ -465,6 +480,9 @@ func resolveHuReaction(round *domain.RoundState, winners []int) error {
 		winningTile:      round.ReactionWindow.Tile,
 		bonusTile:        round.ReactionWindow.Tile,
 		bonusFromWall:    true,
+		bonusTiles:       bonusTiles,
+		bonusHitTiles:    bonusHitTiles,
+		bonusSource:      bonusSource,
 		multiplier:       multiplier,
 		multiplierReason: multiplierReason,
 		activeSeats:      round.GetActiveSeatIndices(),
@@ -493,6 +511,9 @@ func mergeDeltas(parts ...map[int]int) map[int]int {
 
 // recordFollowDealerDiscard 在首轮中记录庄家第一张后的跟张状态。
 func recordFollowDealerDiscard(round *domain.RoundState, seatIndex int, tile domain.Tile) {
+	if round == nil || round.RuleConfig.DisableFollowDealer {
+		return
+	}
 	if len(round.Hands[seatIndex].DiscardedTiles) != 1 {
 		return
 	}

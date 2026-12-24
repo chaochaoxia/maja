@@ -397,3 +397,39 @@ func TestListWaitsUsesPatternMultiplier(t *testing.T) {
 		t.Fatalf("unexpected waits %#v", waits)
 	}
 }
+
+func TestClassicHuSupportsCustomBirdCatching(t *testing.T) {
+	eng := New()
+	round := domain.NewRound(1, 0)
+	round.RuleSet = domain.RuleSetClassic
+	round.RuleConfig = domain.RoomRuleConfig{ClassicBirdCount: 4}
+	round.Phase = domain.RoundPhaseActing
+	round.CurrentTurnSeatIndex = 0
+	round.ActiveSeatIndices = []int{0, 1}
+	// 碰碰胡 2倍 + 牌墙尾部放 4 张码牌：1W(中), 中(经典不中), 东(中), 5T(中) => 共中 3 码
+	round.Hands[0] = domain.HandState{
+		ConcealedTiles: []domain.Tile{"1W", "1W", "1W", "2T", "2T", "2T", "3B", "3B", "3B", "4W", "4W", "4W", "5B", "5B"},
+		DiscardedTiles: []domain.Tile{"9B"},
+		LatestDraw:     "5B",
+	}
+	round.LatestDraw = "5B"
+	round.Wall = []domain.Tile{"3B", "5T", "东", "中", "1W"}
+	round.RemainingTileCount = len(round.Wall)
+
+	if err := eng.ApplySelfDrawHu(round, 0); err != nil {
+		t.Fatalf("ApplySelfDrawHu failed: %v", err)
+	}
+	if round.Result == nil {
+		t.Fatal("expected non-nil round.Result")
+	}
+	if len(round.Result.BonusTiles) != 4 {
+		t.Fatalf("expected 4 bird tiles, got %d (%v)", len(round.Result.BonusTiles), round.Result.BonusTiles)
+	}
+	if len(round.Result.BonusHitTiles) != 3 {
+		t.Fatalf("expected 3 hit bird tiles (1W/东/5T, excluding 中), got %d (%v)", len(round.Result.BonusHitTiles), round.Result.BonusHitTiles)
+	}
+	// baseScore = 1 + 3 = 4, 碰碰胡 multiplier = 2 => huUnit = 8
+	if round.Result.BaseScore != 4 || round.Result.AppliedMultiplier != 2 || round.Result.HuScoreDeltas[0] != 8 || round.Result.HuScoreDeltas[1] != -8 {
+		t.Fatalf("unexpected bird settlement: base=%d mult=%d deltas=%#v", round.Result.BaseScore, round.Result.AppliedMultiplier, round.Result.HuScoreDeltas)
+	}
+}

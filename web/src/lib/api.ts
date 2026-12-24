@@ -10,6 +10,7 @@ import type {
   MatchSummary,
   OnlineRoomItem,
   Room,
+  RoomRuleConfig,
   RuleSet,
   UserProfile,
 } from '../types/protocol'
@@ -134,7 +135,13 @@ export async function changeAccountPassword(payload: {
   await readJSONOrThrow<{ ok?: boolean }>(response)
 }
 
-export async function createSoloMatch(payload: { nickname: string; totalRounds: number; avatar?: string; ruleSet?: RuleSet }) {
+export async function createSoloMatch(payload: {
+  nickname: string
+  totalRounds: number
+  avatar?: string
+  ruleSet?: RuleSet
+  ruleConfig?: RoomRuleConfig
+}) {
   const response = await fetch(resolveApiUrl('/api/rooms/solo'), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -148,6 +155,7 @@ export async function createRoom(payload: {
   totalRounds: number
   avatar?: string
   ruleSet?: RuleSet
+  ruleConfig?: RoomRuleConfig
   password?: string
 }) {
   const response = await fetch(resolveApiUrl('/api/rooms'), {

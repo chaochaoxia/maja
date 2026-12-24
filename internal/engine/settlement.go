@@ -22,6 +22,12 @@ type huSettlementInput struct {
 	bonusTile domain.Tile
 	// bonusFromWall 表示本次码牌是否来自牌墙翻码。
 	bonusFromWall bool
+	// bonusTiles 表示经典玩法开启扎鸟模式时抓到的全部码牌。
+	bonusTiles []domain.Tile
+	// bonusHitTiles 表示扎鸟码牌中命中 1/5/9/红中 规则的牌。
+	bonusHitTiles []domain.Tile
+	// bonusSource 表示扎鸟码牌的来源（wall 或 fresh_deck）。
+	bonusSource string
 	// multiplier 表示本次胡牌最终采用的倍数。
 	multiplier int
 	// multiplierReason 表示本次倍数生效的原因。
@@ -72,6 +78,55 @@ func bonusScore(tile domain.Tile) int {
 	}
 }
 
+// isClassicBirdHit 判断经典东风玩法扎鸟码牌是否中码（1/5/9 或 东）。
+func isClassicBirdHit(tile domain.Tile) bool {
+	if tile == "东" {
+		return true
+	}
+	code := string(tile)
+	if len(code) != 2 {
+		return false
+	}
+	switch code[1] {
+	case 'W', 'T', 'B':
+		return code[0] == '1' || code[0] == '5' || code[0] == '9'
+	default:
+		return false
+	}
+}
+
+// drawClassicBirdTiles 为经典玩法开启扎鸟微调时从牌墙尾部抓取指定数量码牌（不足则重洗 136 张新牌抽取）。
+func drawClassicBirdTiles(round *domain.RoundState, birdCount int) ([]domain.Tile, []domain.Tile, string) {
+	if birdCount <= 0 {
+		return nil, nil, ""
+	}
+	var drawn []domain.Tile
+	source := "wall"
+	if round != nil && len(round.Wall) >= birdCount {
+		start := len(round.Wall) - birdCount
+		drawn = make([]domain.Tile, 0, birdCount)
+		for i := len(round.Wall) - 1; i >= start; i-- {
+			drawn = append(drawn, round.Wall[i])
+		}
+		round.Wall = round.Wall[:start]
+		round.RemainingTileCount = len(round.Wall)
+	} else {
+		fresh := append([]domain.Tile(nil), baseWall...)
+		wallRand.Shuffle(len(fresh), func(i int, j int) {
+			fresh[i], fresh[j] = fresh[j], fresh[i]
+		})
+		drawn = append([]domain.Tile(nil), fresh[:birdCount]...)
+		source = "fresh_deck"
+	}
+	hits := make([]domain.Tile, 0, len(drawn))
+	for _, tile := range drawn {
+		if isClassicBirdHit(tile) {
+			hits = append(hits, tile)
+		}
+	}
+	return drawn, hits, source
+}
+
 // buildHuResult 根据统一输入生成完整的胡牌结算结果。
 func buildHuResult(input huSettlementInput) *domain.RoundResult {
 	appliedMultiplier := input.multiplier
@@ -81,12 +136,25 @@ func buildHuResult(input huSettlementInput) *domain.RoundResult {
 
 	bonusTile := input.bonusTile
 	bonusTileSource := "wall"
-	if bonusTile == "" || !input.bonusFromWall {
-		bonusTile = input.winningTile
-		bonusTileSource = "winning_tile"
+	var bonusTiles []domain.Tile
+	var bonusHitTiles []domain.Tile
+	var baseScore int
+	if len(input.bonusTiles) > 0 {
+		bonusTiles = append([]domain.Tile(nil), input.bonusTiles...)
+		bonusHitTiles = append([]domain.Tile(nil), input.bonusHitTiles...)
+		bonusTile = bonusTiles[0]
+		bonusTileSource = input.bonusSource
+		if bonusTileSource == "" {
+			bonusTileSource = "wall"
+		}
+		baseScore = 1 + len(bonusHitTiles)
+	} else {
+		if bonusTile == "" || !input.bonusFromWall {
+			bonusTile = input.winningTile
+			bonusTileSource = "winning_tile"
+		}
+		baseScore = 1 + bonusScore(bonusTile)
 	}
-
-	baseScore := 1 + bonusScore(bonusTile)
 	huUnit := baseScore * appliedMultiplier
 	huDeltas := map[int]int{}
 
@@ -132,6 +200,8 @@ func buildHuResult(input huSettlementInput) *domain.RoundResult {
 		ScoreDeltas:             scoreDeltas,
 		PaymentType:             input.paymentType,
 		BonusTile:               bonusTile,
+		BonusTiles:              bonusTiles,
+		BonusHitTiles:           bonusHitTiles,
 		BonusTileSource:         bonusTileSource,
 		BaseScore:               baseScore,
 		AppliedMultiplier:       appliedMultiplier,
@@ -149,6 +219,9 @@ func resolveAppliedMultiplier(round *domain.RoundState, winners []int, winningTi
 	for _, winner := range winners {
 		candidateMultiplier, candidateReason := resolveHuMultiplier(round, winner, winningTile, selfDraw)
 		multiplier, reason = chooseHigherMultiplier(multiplier, reason, candidateMultiplier, candidateReason)
+	}
+	if round != nil && round.RuleConfig.MaxMultiplier > 0 && multiplier > round.RuleConfig.MaxMultiplier {
+		multiplier = round.RuleConfig.MaxMultiplier
 	}
 	return multiplier, reason
 }

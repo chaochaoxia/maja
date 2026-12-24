@@ -1,5 +1,7 @@
 package http
 
+import "maja/internal/domain"
+
 import "github.com/gin-gonic/gin"
 
 // Dependencies 聚合 HTTP 层需要的服务依赖。
@@ -24,6 +26,8 @@ type createRoomRequest struct {
 	Avatar string `json:"avatar,omitempty"`
 	// RuleSet 表示玩法规则集（classic 或 hongzhong，留空默认 classic）。
 	RuleSet string `json:"ruleSet,omitempty"`
+	// RuleConfig 表示房主建房时的自定义规则微调参数。
+	RuleConfig *domain.RoomRuleConfig `json:"ruleConfig,omitempty"`
 	// Password 表示可选的房间加入密码（留空为公开房）。
 	Password string `json:"password,omitempty"`
 }

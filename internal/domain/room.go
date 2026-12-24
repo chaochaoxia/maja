@@ -39,6 +39,48 @@ func IsValidRuleSet(ruleSet RuleSet) bool {
 	}
 }
 
+// RoomRuleConfig 表示房主建房时可选的规则微调参数（零值表示沿用玩法默认规则）。
+type RoomRuleConfig struct {
+	// ActingTimeoutSeconds 表示出牌限时（秒），支持 15 / 30 / 60，默认 30。
+	ActingTimeoutSeconds int `json:"actingTimeoutSeconds,omitempty"`
+	// MaxMultiplier 表示经典东风玩法的最大封顶倍数（0 表示不封顶，支持 0 / 8 / 16）。
+	MaxMultiplier int `json:"maxMultiplier,omitempty"`
+	// DisableFollowDealer 表示经典东风玩法是否关闭「首轮跟张」扣分（默认 false 即开启）。
+	DisableFollowDealer bool `json:"disableFollowDealer,omitempty"`
+	// ClassicBirdCount 表示经典东风玩法是否改为扎鸟抓多码（0 表示沿用翻 1 码，支持 0 / 4 / 6 / 8）。
+	ClassicBirdCount int `json:"classicBirdCount,omitempty"`
+	// HongzhongBirdCount 表示红中百变玩法的扎鸟码数（支持 4 / 6 / 8，默认 8）。
+	HongzhongBirdCount int `json:"hongzhongBirdCount,omitempty"`
+	// DisableNoWildcardDouble 表示红中百变玩法是否关闭「无红中翻倍」（默认 false 即开启）。
+	DisableNoWildcardDouble bool `json:"disableNoWildcardDouble,omitempty"`
+}
+
+// NormalizeRuleConfig 校验并规整建房自定义规则微调参数，非法或空值回落到默认值。
+func NormalizeRuleConfig(cfg RoomRuleConfig) RoomRuleConfig {
+	out := cfg
+	switch out.ActingTimeoutSeconds {
+	case 15, 30, 60:
+	default:
+		out.ActingTimeoutSeconds = 0
+	}
+	switch out.MaxMultiplier {
+	case 0, 8, 16:
+	default:
+		out.MaxMultiplier = 0
+	}
+	switch out.ClassicBirdCount {
+	case 0, 4, 6, 8:
+	default:
+		out.ClassicBirdCount = 0
+	}
+	switch out.HongzhongBirdCount {
+	case 4, 6, 8:
+	default:
+		out.HongzhongBirdCount = 0
+	}
+	return out
+}
+
 var ValidAvatarIDs = []string{
 	"avatar-1",
 	"avatar-2",
@@ -95,6 +137,8 @@ type Room struct {
 	Solo bool `json:"solo,omitempty"`
 	// RuleSet 表示这间房采用的玩法类型（classic 或 hongzhong）。
 	RuleSet RuleSet `json:"ruleSet,omitempty"`
+	// RuleConfig 表示房主建房时的自定义规则微调参数。
+	RuleConfig RoomRuleConfig `json:"ruleConfig,omitempty"`
 	// OwnerPlayerID 表示当前房主的玩家标识。
 	OwnerPlayerID string `json:"ownerPlayerId"`
 	// TotalRounds 表示整场预定要进行的总局数。
