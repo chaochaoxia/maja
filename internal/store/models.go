@@ -178,6 +178,14 @@ type UserModel struct {
 	RoundsPlayed int `gorm:"comment:累计完成小局数"`
 	// HuWins 表示累计胡牌次数。
 	HuWins int `gorm:"comment:累计胡牌次数"`
+	// ZimoWins 表示累计自摸胡牌次数。
+	ZimoWins int `gorm:"comment:累计自摸胡牌次数"`
+	// DianpaoCount 表示累计点炮次数（点炮慈善家榜单统计）。
+	DianpaoCount int `gorm:"comment:累计点炮次数"`
+	// HongzhongHeldTotal 表示累计持有/打出红中张数（红中批发王榜单统计）。
+	HongzhongHeldTotal int `gorm:"comment:累计持有红中张数"`
+	// DrawRounds 表示累计参与流局次数（流局大师榜单统计）。
+	DrawRounds int `gorm:"comment:累计参与流局次数"`
 	// CreatedAt 表示注册时间。
 	CreatedAt time.Time `gorm:"comment:创建时间"`
 	// UpdatedAt 表示更新时间。

@@ -1547,6 +1547,9 @@ func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.Ro
 	for _, seatIdx := range round.Result.WinnerSeats {
 		winnerSet[seatIdx] = true
 	}
+	isDrawRound := round.Result.WinType == "draw" || len(round.Result.WinnerSeats) == 0
+	isZimoRound := round.Result.WinType == "self_draw_hu" || round.Result.PaymentType == "zimo"
+	isDianpaoRound := round.Result.WinType == "discard_hu" && !isDrawRound
 
 	rewards := make([]domain.ExpReward, 0)
 	roomUpdated := false
@@ -1558,7 +1561,15 @@ func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.Ro
 		if seat.UserID == "" {
 			continue
 		}
-		reward, ok, err := s.auth.GrantRoundExp(seat.UserID, seatIdx, winnerSet[seatIdx])
+		won := winnerSet[seatIdx]
+		stats := RoundStatsInput{
+			WonHu:          won,
+			IsZimo:         won && isZimoRound,
+			IsDianpao:      isDianpaoRound && round.Result.SourceSeat == seatIdx && !won,
+			IsDrawRound:    isDrawRound,
+			HongzhongCount: countSeatHongzhong(round.Hands[seatIdx]),
+		}
+		reward, ok, err := s.auth.GrantRoundExpWithStats(seat.UserID, seatIdx, stats)
 		if err != nil || !ok {
 			continue
 		}

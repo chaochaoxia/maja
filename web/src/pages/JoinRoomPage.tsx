@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Award, DoorOpen, Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Sparkles, UserCog, X } from 'lucide-react'
+import { Award, DoorOpen, Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Sparkles, Trophy, UserCog, X } from 'lucide-react'
 import {
   clearAuthSession,
   clearGuestIdentity,
@@ -14,6 +14,7 @@ import { avatarImageSrc } from '../components/dongfeng/avatars'
 import { LevelBadge } from '../components/dongfeng/LevelBadge'
 import { levelClassName } from '../components/dongfeng/levels'
 import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/DownloadModal'
+import { LeaderboardModal } from '../components/dongfeng/LeaderboardModal'
 import { ProfileModal } from '../components/dongfeng/ProfileModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
@@ -67,6 +68,7 @@ export function JoinRoomPage() {
   const [passwordTargetRoom, setPasswordTargetRoom] = useState<string | null>(null)
   const [browseJoinPassword, setBrowseJoinPassword] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false)
   const [downloadOpen, setDownloadOpen] = useState(false)
   const showDownload = shouldShowDownloadEntry()
   const [profileOpen, setProfileOpen] = useState(false)
@@ -448,6 +450,10 @@ export function JoinRoomPage() {
               <span>下载客户端</span>
             </button>
           ) : null}
+          <button type="button" className="df-nav-btn df-nav-lb-btn" onClick={() => setLeaderboardOpen(true)}>
+            <Trophy size={15} />
+            <span>趣味榜单</span>
+          </button>
           <button type="button" className="df-nav-btn" onClick={() => setSettingsOpen(true)}>
             <Palette size={15} />
             <span>风格与规则</span>
@@ -1139,6 +1145,7 @@ export function JoinRoomPage() {
       ) : null}
 
       <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
+      <LeaderboardModal open={leaderboardOpen} onClose={() => setLeaderboardOpen(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </main>
   )

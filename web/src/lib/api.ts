@@ -7,6 +7,7 @@ import type {
   AdminRoomItem,
   AdminRoundReplay,
   ContinueVote,
+  LeaderboardResponse,
   MatchSummary,
   OnlineRoomItem,
   Room,
@@ -531,4 +532,11 @@ export async function fetchAdminRoundReplay(roomCode: string, roundIndex: number
   })
   const data = await readJSONOrThrow<{ replay: AdminRoundReplay }>(response)
   return data.replay
+}
+
+export async function fetchLeaderboard(limit = 20): Promise<LeaderboardResponse> {
+  const response = await fetch(resolveApiUrl(`/api/leaderboard?limit=${encodeURIComponent(String(limit))}`), {
+    headers: authHeaders(),
+  })
+  return readJSONOrThrow<LeaderboardResponse>(response)
 }

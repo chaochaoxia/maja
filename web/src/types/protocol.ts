@@ -34,6 +34,33 @@ export type GuestIdentity = {
   avatar: string
 }
 
+export type LeaderboardEntry = {
+  rank: number
+  userId: string
+  nickname: string
+  avatar: string
+  level: number
+  title: string
+  value: number
+  valueLabel: string
+  secondary: string
+  roundsPlayed: number
+  isSelf?: boolean
+}
+
+export type LeaderboardBoard = {
+  key: 'god' | 'dianpao' | 'hongzhong' | 'draw' | string
+  title: string
+  subtitle: string
+  metricLabel: string
+  entries: LeaderboardEntry[]
+  selfEntry?: LeaderboardEntry | null
+}
+
+export type LeaderboardResponse = {
+  boards: LeaderboardBoard[]
+}
+
 export type ExpReward = {
   seatIndex: number
   userId: string

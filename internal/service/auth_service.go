@@ -29,9 +29,13 @@ type authUserRecord struct {
 	Role         string
 	Banned       bool
 	Exp          int
-	RoundsPlayed int
-	HuWins       int
-	CreatedAt    time.Time
+	RoundsPlayed       int
+	HuWins             int
+	ZimoWins           int
+	DianpaoCount       int
+	HongzhongHeldTotal int
+	DrawRounds         int
+	CreatedAt          time.Time
 }
 
 type authSessionRecord struct {
@@ -93,9 +97,13 @@ func (s *AuthService) RestoreFromRepository() error {
 			Role:         domain.NormalizeUserRole(model.Role),
 			Banned:       model.Banned,
 			Exp:          model.Exp,
-			RoundsPlayed: model.RoundsPlayed,
-			HuWins:       model.HuWins,
-			CreatedAt:    model.CreatedAt,
+			RoundsPlayed:       model.RoundsPlayed,
+			HuWins:             model.HuWins,
+			ZimoWins:           model.ZimoWins,
+			DianpaoCount:       model.DianpaoCount,
+			HongzhongHeldTotal: model.HongzhongHeldTotal,
+			DrawRounds:         model.DrawRounds,
+			CreatedAt:          model.CreatedAt,
 		}
 		s.usersByID[rec.UserID] = rec
 		s.userIDByName[strings.ToLower(rec.Username)] = rec.UserID
@@ -373,8 +381,22 @@ func (s *AuthService) ChangePassword(token string, oldPassword string, newPasswo
 	return s.saveUserLocked(rec)
 }
 
+// RoundStatsInput 表示一小局结算时同步累计到玩家档案的趣味统计增量。
+type RoundStatsInput struct {
+	WonHu          bool
+	IsZimo         bool
+	IsDianpao      bool
+	IsDrawRound    bool
+	HongzhongCount int
+}
+
 // GrantRoundExp 为完成一小局的登录玩家发放经验（参与 +1，胡牌额外 +1）。
 func (s *AuthService) GrantRoundExp(userID string, seatIndex int, wonHu bool) (domain.ExpReward, bool, error) {
+	return s.GrantRoundExpWithStats(userID, seatIndex, RoundStatsInput{WonHu: wonHu})
+}
+
+// GrantRoundExpWithStats 为完成一小局的登录玩家发放经验并累计趣味榜单统计。
+func (s *AuthService) GrantRoundExpWithStats(userID string, seatIndex int, stats RoundStatsInput) (domain.ExpReward, bool, error) {
 	if userID == "" {
 		return domain.ExpReward{}, false, nil
 	}
@@ -389,9 +411,21 @@ func (s *AuthService) GrantRoundExp(userID string, seatIndex int, wonHu bool) (d
 
 	before := domain.ComputeLevel(rec.Exp)
 	gained := 1
-	if wonHu {
+	if stats.WonHu {
 		gained++
 		rec.HuWins++
+	}
+	if stats.IsZimo {
+		rec.ZimoWins++
+	}
+	if stats.IsDianpao {
+		rec.DianpaoCount++
+	}
+	if stats.IsDrawRound {
+		rec.DrawRounds++
+	}
+	if stats.HongzhongCount > 0 {
+		rec.HongzhongHeldTotal += stats.HongzhongCount
 	}
 	rec.RoundsPlayed++
 	rec.Exp += gained
@@ -406,7 +440,7 @@ func (s *AuthService) GrantRoundExp(userID string, seatIndex int, wonHu bool) (d
 		UserID:      rec.UserID,
 		Nickname:    rec.Nickname,
 		Gained:      gained,
-		WonHu:       wonHu,
+		WonHu:       stats.WonHu,
 		TotalExp:    rec.Exp,
 		LevelBefore: before.Level,
 		LevelAfter:  after.Level,
@@ -428,8 +462,12 @@ func (s *AuthService) saveUserLocked(rec *authUserRecord) error {
 		Role:         domain.NormalizeUserRole(rec.Role),
 		Banned:       rec.Banned,
 		Exp:          rec.Exp,
-		RoundsPlayed: rec.RoundsPlayed,
-		HuWins:       rec.HuWins,
+		RoundsPlayed:       rec.RoundsPlayed,
+		HuWins:             rec.HuWins,
+		ZimoWins:           rec.ZimoWins,
+		DianpaoCount:       rec.DianpaoCount,
+		HongzhongHeldTotal: rec.HongzhongHeldTotal,
+		DrawRounds:         rec.DrawRounds,
 	})
 }
 
