@@ -186,6 +186,8 @@ type UserModel struct {
 	HongzhongHeldTotal int `gorm:"comment:累计持有红中张数"`
 	// DrawRounds 表示累计参与流局次数（流局大师榜单统计）。
 	DrawRounds int `gorm:"comment:累计参与流局次数"`
+	// AchievementsJSON 表示已解锁传说成就的时间戳 JSON 映射。
+	AchievementsJSON []byte `gorm:"comment:已解锁传说成就JSON"`
 	// CreatedAt 表示注册时间。
 	CreatedAt time.Time `gorm:"comment:创建时间"`
 	// UpdatedAt 表示更新时间。

@@ -81,6 +81,8 @@ export function toDongfengTable({ state, displayHand, separateDraw, countdown }:
       avatar: player.avatar,
       level: player.level,
       title: player.title,
+      badges: player.badges,
+      badgeCount: player.badgeCount,
       wind: SEAT_WINDS[player.seatIndex % 4],
       online: player.online,
       trustee: Boolean(player.trustee),

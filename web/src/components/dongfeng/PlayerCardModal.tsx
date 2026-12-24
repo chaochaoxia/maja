@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
-import type { TablePropKind } from '../../types/protocol'
+import type { SeatBadge, TablePropKind } from '../../types/protocol'
+import { AchievementIcon, achievementTierClass } from './AchievementIcon'
 import { avatarImageSrc } from './avatars'
 import { LevelBadge } from './LevelBadge'
 import { levelClassName } from './levels'
@@ -10,6 +11,8 @@ export type PublicPlayerProfile = {
   avatar?: string
   level?: number
   title?: string
+  badges?: SeatBadge[]
+  badgeCount?: number
 }
 
 export const TABLE_PROP_OPTIONS: Array<{
@@ -54,6 +57,16 @@ export function PlayerCardModal({ player, onClose, onSendProp, propCooldown = fa
           </span>
           <h3 className="df-player-card-name">{player.nickname}</h3>
           {player.level ? <LevelBadge level={player.level} title={player.title} showTitle size="md" /> : null}
+          {player.badges && player.badges.length > 0 ? (
+            <div className="df-card-badges-row" aria-label="已点亮成就徽章">
+              {player.badges.map((badge) => (
+                <span key={badge.id} className={`df-card-badge-chip ${achievementTierClass(badge.tier)}`} title={badge.name}>
+                  <AchievementIcon id={badge.id} tier={badge.tier} size={28} />
+                </span>
+              ))}
+              {player.badgeCount ? <em className="df-card-badge-count">{player.badgeCount}/12</em> : null}
+            </div>
+          ) : null}
         </div>
 
         {canSendProp ? (

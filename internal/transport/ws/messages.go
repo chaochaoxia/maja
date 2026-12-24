@@ -73,6 +73,10 @@ type TablePlayerSnapshot struct {
 	Level int `json:"level,omitempty"`
 	// Title 表示已登录玩家的等级称号（游客为空）。
 	Title string `json:"title,omitempty"`
+	// Badges 表示已登录玩家精选成就徽章（供牌桌资料卡展示）。
+	Badges []domain.SeatBadge `json:"badges,omitempty"`
+	// BadgeCount 表示已登录玩家已点亮徽章总数。
+	BadgeCount int `json:"badgeCount,omitempty"`
 	// Owner 表示该玩家是否为当前房间房主。
 	Owner bool `json:"owner,omitempty"`
 	// Score 表示该玩家当前整场累计总分。

@@ -114,6 +114,8 @@ export function TableCloth({
                       avatar: model.top.avatar,
                       level: model.top.level,
                       title: model.top.title,
+                      badges: model.top.badges,
+                      badgeCount: model.top.badgeCount,
                     })
                 : undefined
             }
@@ -152,6 +154,8 @@ export function TableCloth({
                       avatar: model.left.avatar,
                       level: model.left.level,
                       title: model.left.title,
+                      badges: model.left.badges,
+                      badgeCount: model.left.badgeCount,
                     })
                 : undefined
             }
@@ -189,6 +193,8 @@ export function TableCloth({
                       avatar: model.right.avatar,
                       level: model.right.level,
                       title: model.right.title,
+                      badges: model.right.badges,
+                      badgeCount: model.right.badgeCount,
                     })
                 : undefined
             }

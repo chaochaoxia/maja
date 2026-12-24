@@ -97,6 +97,10 @@ type RoomService struct {
 	savedRoundIndices map[string]map[int]bool
 	// lastRoundDealer 记录整场结束时下一局应轮转的庄家座位，供续局无缝衔接。
 	lastRoundDealer map[string]int
+	// dealerStreakSeat 记录当前房间连续坐庄的座位索引。
+	dealerStreakSeat map[string]int
+	// dealerStreakCount 记录当前房间连续坐庄局数（满 3 局触发「焊死庄家位」成就）。
+	dealerStreakCount map[string]int
 	// lastActiveSeats 记录整场结束时的有效参与座位列表，供续局无缝衔接。
 	lastActiveSeats map[string][]int
 	// voteMu 保护续局投票状态和定时器。
@@ -159,6 +163,8 @@ func NewRoomService(sessions *SessionService, repo store.Repository, broadcaster
 		summaries:           map[string]domain.MatchSummary{},
 		savedRoundIndices:   map[string]map[int]bool{},
 		lastRoundDealer:     map[string]int{},
+		dealerStreakSeat:    map[string]int{},
+		dealerStreakCount:   map[string]int{},
 		lastActiveSeats:     map[string][]int{},
 		continueVotes:       map[string]*domain.ContinueVote{},
 		continueVoteTimers:  map[string]*time.Timer{},
@@ -292,12 +298,15 @@ func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds
 	userID := ""
 	level := 0
 	title := ""
+	var seatBadges []domain.SeatBadge
+	seatBadgeCount := 0
 	if user != nil {
 		seatNickname = user.Nickname
 		seatAvatar = user.Avatar
 		userID = user.UserID
 		level = user.Level
 		title = user.Title
+		seatBadges, seatBadgeCount = domain.TopSeatBadges(user.Achievements, 4)
 	}
 	resolvedAvatar, err := resolveRoomAvatar(seatAvatar)
 	if err != nil {
@@ -317,15 +326,17 @@ func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds
 	room.JoinCode = joinCode
 	room.OwnerPlayerID = playerID
 	room.Seats[0] = domain.Seat{
-		SeatIndex: 0,
-		PlayerID:  playerID,
-		UserID:    userID,
-		Nickname:  seatNickname,
-		Avatar:    resolvedAvatar,
-		Level:     level,
-		Title:     title,
-		Online:    true,
-		Owner:     true,
+		SeatIndex:  0,
+		PlayerID:   playerID,
+		UserID:     userID,
+		Nickname:   seatNickname,
+		Avatar:     resolvedAvatar,
+		Level:      level,
+		Title:      title,
+		Badges:     seatBadges,
+		BadgeCount: seatBadgeCount,
+		Online:     true,
+		Owner:      true,
 	}
 
 	s.rooms[roomCode] = room
@@ -429,15 +440,22 @@ func (s *RoomService) JoinRoomForUserWithPassword(user *domain.User, roomCode st
 
 	playerID := fmt.Sprintf("p_%03d", s.nextPlayer)
 	s.nextPlayer++
+	var joinBadges []domain.SeatBadge
+	joinBadgeCount := 0
+	if user != nil {
+		joinBadges, joinBadgeCount = domain.TopSeatBadges(user.Achievements, 4)
+	}
 	room.Seats[seatIndex] = domain.Seat{
-		SeatIndex: seatIndex,
-		PlayerID:  playerID,
-		UserID:    userID,
-		Nickname:  seatNickname,
-		Avatar:    resolvedAvatar,
-		Level:     level,
-		Title:     title,
-		Online:    true,
+		SeatIndex:  seatIndex,
+		PlayerID:   playerID,
+		UserID:     userID,
+		Nickname:   seatNickname,
+		Avatar:     resolvedAvatar,
+		Level:      level,
+		Title:      title,
+		Badges:     joinBadges,
+		BadgeCount: joinBadgeCount,
+		Online:     true,
 	}
 
 	token := s.sessions.Issue(playerID)
@@ -1551,6 +1569,15 @@ func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.Ro
 	isZimoRound := round.Result.WinType == "self_draw_hu" || round.Result.PaymentType == "zimo"
 	isDianpaoRound := round.Result.WinType == "discard_hu" && !isDrawRound
 
+	if room.RoomCode != "" {
+		if prevSeat, ok := s.dealerStreakSeat[room.RoomCode]; ok && prevSeat == round.DealerSeatIndex {
+			s.dealerStreakCount[room.RoomCode]++
+		} else {
+			s.dealerStreakSeat[room.RoomCode] = round.DealerSeatIndex
+			s.dealerStreakCount[room.RoomCode] = 1
+		}
+	}
+
 	rewards := make([]domain.ExpReward, 0)
 	roomUpdated := false
 	for _, seatIdx := range round.GetActiveSeatIndices() {
@@ -1562,12 +1589,33 @@ func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.Ro
 			continue
 		}
 		won := winnerSet[seatIdx]
+		triggers := make([]string, 0, 3)
+		if won {
+			switch round.Result.AppliedMultiplierReason {
+			case "four_hongzhong":
+				triggers = append(triggers, "four_hongzhong")
+			case "no_hongzhong":
+				triggers = append(triggers, "pure_no_wild")
+			case "gang_shang_hua":
+				triggers = append(triggers, "gang_bloom")
+			}
+			if len(round.Result.WinnerSeats) >= 2 {
+				triggers = append(triggers, "multi_hu")
+			}
+			if len(round.Result.BonusHitTiles) >= 6 {
+				triggers = append(triggers, "bird_radar")
+			}
+		}
+		if seatIdx == round.DealerSeatIndex && s.dealerStreakCount[room.RoomCode] >= 3 {
+			triggers = append(triggers, "dealer_weld")
+		}
 		stats := RoundStatsInput{
 			WonHu:          won,
 			IsZimo:         won && isZimoRound,
 			IsDianpao:      isDianpaoRound && round.Result.SourceSeat == seatIdx && !won,
 			IsDrawRound:    isDrawRound,
 			HongzhongCount: countSeatHongzhong(round.Hands[seatIdx]),
+			LegendTriggers: triggers,
 		}
 		reward, ok, err := s.auth.GrantRoundExpWithStats(seat.UserID, seatIdx, stats)
 		if err != nil || !ok {
@@ -1578,6 +1626,14 @@ func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.Ro
 			room.Seats[seatIdx].Level = reward.LevelAfter
 			room.Seats[seatIdx].Title = reward.TitleAfter
 			roomUpdated = true
+		}
+		if freshUser, ok := s.auth.GetUserByID(seat.UserID); ok {
+			topBadges, totalCount := domain.TopSeatBadges(freshUser.Achievements, 4)
+			if room.Seats[seatIdx].BadgeCount != totalCount || len(reward.NewAchievements) > 0 {
+				room.Seats[seatIdx].Badges = topBadges
+				room.Seats[seatIdx].BadgeCount = totalCount
+				roomUpdated = true
+			}
 		}
 	}
 	if len(rewards) > 0 {

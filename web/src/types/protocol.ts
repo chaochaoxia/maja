@@ -11,6 +11,32 @@ export type RoomRuleConfig = {
   disableNoWildcardDouble?: boolean
 }
 
+export type AchievementBadge = {
+  id: string
+  name: string
+  description: string
+  category: 'tiered' | 'legend'
+  tier: number
+  maxTier: number
+  progress: number
+  nextTarget: number
+  unlocked: boolean
+  unlockedAt?: string
+}
+
+export type AchievementUnlock = {
+  id: string
+  name: string
+  tier: number
+  upgraded?: boolean
+}
+
+export type SeatBadge = {
+  id: string
+  name: string
+  tier: number
+}
+
 export type UserProfile = {
   userId: string
   username: string
@@ -26,6 +52,7 @@ export type UserProfile = {
   currentLevelExp: number
   nextLevelExp: number
   maxLevel: boolean
+  achievements?: AchievementBadge[]
   createdAt?: string
 }
 
@@ -72,6 +99,7 @@ export type ExpReward = {
   levelAfter: number
   titleAfter: string
   leveledUp?: boolean
+  newAchievements?: AchievementUnlock[]
 }
 
 export type Seat = {
@@ -83,6 +111,8 @@ export type Seat = {
   avatar?: string
   level?: number
   title?: string
+  badges?: SeatBadge[]
+  badgeCount?: number
   online: boolean
   trustee?: boolean
   owner?: boolean
@@ -136,6 +166,8 @@ export type PlayerSummary = {
   avatar?: string
   level?: number
   title?: string
+  badges?: SeatBadge[]
+  badgeCount?: number
   owner?: boolean
   score: number
   online: boolean

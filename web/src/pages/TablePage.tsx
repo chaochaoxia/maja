@@ -30,6 +30,7 @@ import {
 } from '../lib/sound'
 import { connectRoomSocket } from '../lib/ws'
 import type {
+  AchievementUnlock,
   ActionType,
   ContinueVote,
   Room,
@@ -294,6 +295,8 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const [activeEffect, setActiveEffect] = useState<TableEffect | null>(null)
   const [activeProps, setActiveProps] = useState<TablePropMessage[]>([])
   const [propCooldown, setPropCooldown] = useState(false)
+  const [achievementToasts, setAchievementToasts] = useState<AchievementUnlock[]>([])
+  const shownAchRoundRef = useRef<number | null>(null)
   const [holdingSettlement, setHoldingSettlement] = useState(false)
   const [roomSeats, setRoomSeats] = useState<Seat[]>([])
   const [continueVote, setContinueVote] = useState<ContinueVote | null>(null)
@@ -588,6 +591,20 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
             }
           }
           hasMatchSummaryRef.current = false
+          const selfReward = payload.data.roundResult?.expRewards?.find(
+            (r) => r.seatIndex === payload.data.selfPlayer.seatIndex && r.newAchievements && r.newAchievements.length > 0,
+          )
+          if (selfReward?.newAchievements && shownAchRoundRef.current !== payload.data.roundIndex) {
+            shownAchRoundRef.current = payload.data.roundIndex
+            const unlocked = selfReward.newAchievements
+            playTenpaiChime()
+            setAchievementToasts(unlocked)
+            window.setTimeout(() => {
+              if (mountedRef.current) {
+                setAchievementToasts([])
+              }
+            }, 4200)
+          }
           setTableState((current) => {
             const next = withNetworkStatus(payload.data, '网络正常', current ?? undefined)
             return {
@@ -1290,6 +1307,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         activeProps={activeProps}
         onSendProp={!example ? handleSendProp : undefined}
         propCooldown={propCooldown}
+        achievementToasts={achievementToasts}
         extras={liveExtras}
         overlay={
           roomExpired || sessionSuperseded || socketDisconnected ? (

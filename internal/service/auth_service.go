@@ -3,6 +3,7 @@ package service
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maja/internal/domain"
 	"maja/internal/store"
@@ -35,6 +36,7 @@ type authUserRecord struct {
 	DianpaoCount       int
 	HongzhongHeldTotal int
 	DrawRounds         int
+	LegendAchievements map[string]string
 	CreatedAt          time.Time
 }
 
@@ -103,6 +105,7 @@ func (s *AuthService) RestoreFromRepository() error {
 			DianpaoCount:       model.DianpaoCount,
 			HongzhongHeldTotal: model.HongzhongHeldTotal,
 			DrawRounds:         model.DrawRounds,
+			LegendAchievements: decodeLegendAchievements(model.AchievementsJSON),
 			CreatedAt:          model.CreatedAt,
 		}
 		s.usersByID[rec.UserID] = rec
@@ -388,6 +391,7 @@ type RoundStatsInput struct {
 	IsDianpao      bool
 	IsDrawRound    bool
 	HongzhongCount int
+	LegendTriggers []string
 }
 
 // GrantRoundExp 为完成一小局的登录玩家发放经验（参与 +1，胡牌额外 +1）。
@@ -410,6 +414,12 @@ func (s *AuthService) GrantRoundExpWithStats(userID string, seatIndex int, stats
 	}
 
 	before := domain.ComputeLevel(rec.Exp)
+	beforeBadges := domain.ComputeAchievements(userAchievementStats(rec), rec.LegendAchievements)
+	beforeTierByID := make(map[string]int, len(beforeBadges))
+	for _, b := range beforeBadges {
+		beforeTierByID[b.ID] = b.Tier
+	}
+
 	gained := 1
 	if stats.WonHu {
 		gained++
@@ -427,25 +437,51 @@ func (s *AuthService) GrantRoundExpWithStats(userID string, seatIndex int, stats
 	if stats.HongzhongCount > 0 {
 		rec.HongzhongHeldTotal += stats.HongzhongCount
 	}
+	if len(stats.LegendTriggers) > 0 {
+		if rec.LegendAchievements == nil {
+			rec.LegendAchievements = map[string]string{}
+		}
+		nowStr := time.Now().UTC().Format(time.RFC3339)
+		for _, id := range stats.LegendTriggers {
+			if id != "" && rec.LegendAchievements[id] == "" {
+				rec.LegendAchievements[id] = nowStr
+			}
+		}
+	}
 	rec.RoundsPlayed++
 	rec.Exp += gained
 	after := domain.ComputeLevel(rec.Exp)
+	afterBadges := domain.ComputeAchievements(userAchievementStats(rec), rec.LegendAchievements)
+
+	unlocked := make([]domain.AchievementUnlock, 0)
+	for _, b := range afterBadges {
+		prevTier := beforeTierByID[b.ID]
+		if b.Tier > prevTier {
+			unlocked = append(unlocked, domain.AchievementUnlock{
+				ID:       b.ID,
+				Name:     b.Name,
+				Tier:     b.Tier,
+				Upgraded: prevTier > 0,
+			})
+		}
+	}
 
 	if err := s.saveUserLocked(rec); err != nil {
 		return domain.ExpReward{}, false, err
 	}
 
 	return domain.ExpReward{
-		SeatIndex:   seatIndex,
-		UserID:      rec.UserID,
-		Nickname:    rec.Nickname,
-		Gained:      gained,
-		WonHu:       stats.WonHu,
-		TotalExp:    rec.Exp,
-		LevelBefore: before.Level,
-		LevelAfter:  after.Level,
-		TitleAfter:  after.Title,
-		LeveledUp:   after.Level > before.Level,
+		SeatIndex:       seatIndex,
+		UserID:          rec.UserID,
+		Nickname:        rec.Nickname,
+		Gained:          gained,
+		WonHu:           stats.WonHu,
+		TotalExp:        rec.Exp,
+		LevelBefore:     before.Level,
+		LevelAfter:      after.Level,
+		TitleAfter:      after.Title,
+		LeveledUp:       after.Level > before.Level,
+		NewAchievements: unlocked,
 	}, true, nil
 }
 
@@ -468,6 +504,7 @@ func (s *AuthService) saveUserLocked(rec *authUserRecord) error {
 		DianpaoCount:       rec.DianpaoCount,
 		HongzhongHeldTotal: rec.HongzhongHeldTotal,
 		DrawRounds:         rec.DrawRounds,
+		AchievementsJSON:   encodeLegendAchievements(rec.LegendAchievements),
 	})
 }
 
@@ -668,6 +705,39 @@ func (s *AuthService) nextUserIDLocked() string {
 	}
 }
 
+func userAchievementStats(rec *authUserRecord) domain.UserAchievementStats {
+	return domain.UserAchievementStats{
+		RoundsPlayed:       rec.RoundsPlayed,
+		HuWins:             rec.HuWins,
+		ZimoWins:           rec.ZimoWins,
+		DianpaoCount:       rec.DianpaoCount,
+		HongzhongHeldTotal: rec.HongzhongHeldTotal,
+		DrawRounds:         rec.DrawRounds,
+	}
+}
+
+func decodeLegendAchievements(raw []byte) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	var m map[string]string
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil
+	}
+	return m
+}
+
+func encodeLegendAchievements(m map[string]string) []byte {
+	if len(m) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
 func toDomainUser(rec *authUserRecord) domain.User {
 	progress := domain.ComputeLevel(rec.Exp)
 	createdAt := ""
@@ -689,6 +759,7 @@ func toDomainUser(rec *authUserRecord) domain.User {
 		CurrentLevelExp: progress.CurrentLevelExp,
 		NextLevelExp:    progress.NextLevelExp,
 		MaxLevel:        progress.MaxLevel,
+		Achievements:    domain.ComputeAchievements(userAchievementStats(rec), rec.LegendAchievements),
 		CreatedAt:       createdAt,
 	}
 }

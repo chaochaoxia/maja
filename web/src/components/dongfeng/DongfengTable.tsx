@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Bot, MessageSquareText, Palette, RotateCcw, Sparkles, Volume2, Wifi, WifiOff } from 'lucide-react'
 import { useTheme } from '../../app/theme-context'
 import '../../styles/dongfeng.css'
+import { AchievementIcon, achievementTierClass, achievementTierLabel } from './AchievementIcon'
 import { avatarImageSrc } from './avatars'
 import { CallEffectOverlay } from './CallEffectOverlay'
 import { ChatPanel } from './ChatPanel'
@@ -13,7 +14,7 @@ import { SettingsModal } from './SettingsModal'
 import { TableCloth, type ChatBubbleMap } from './TableCloth'
 import { TablePropOverlay } from './TablePropOverlay'
 import { Face, tileImage } from './tiles'
-import type { TableChatMessage, TableEffect, TablePropKind, TablePropMessage, TileWait } from '../../types/protocol'
+import type { AchievementUnlock, TableChatMessage, TableEffect, TablePropKind, TablePropMessage, TileWait } from '../../types/protocol'
 import type { DongfengTableModel } from './types'
 
 export type LiveAction = {
@@ -77,6 +78,7 @@ type Props = {
   activeProps?: TablePropMessage[]
   onSendProp?: (targetSeat: number, prop: TablePropKind) => void
   propCooldown?: boolean
+  achievementToasts?: AchievementUnlock[]
 }
 
 const previewActions: LiveAction[] = [
@@ -137,6 +139,7 @@ export function DongfengTable({
   activeProps = [],
   onSendProp,
   propCooldown = false,
+  achievementToasts = [],
 }: Props) {
   const { vfxQuality } = useTheme()
   const waiting = waits ?? []
@@ -533,6 +536,21 @@ export function DongfengTable({
         {extras ? <div className="df-live-extra">{extras}</div> : null}
         {overlay}
         <TablePropOverlay propsList={activeProps} selfSeat={selfSeat} phoneRef={phoneRef} />
+        {achievementToasts.length > 0 ? (
+          <div className="df-ach-toast-stack" role="status" aria-live="polite" aria-label="成就解锁提醒">
+            {achievementToasts.map((item) => (
+              <div key={`${item.id}-${item.tier}`} className={`df-ach-toast ${achievementTierClass(item.tier)}`}>
+                <AchievementIcon id={item.id} tier={item.tier} size={34} />
+                <div className="df-ach-toast-copy">
+                  <small>{item.upgraded ? '徽章升级' : '解锁新成就'}</small>
+                  <strong>
+                    {item.name} · {achievementTierLabel(item.tier)}
+                  </strong>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <ChatPanel
           open={chatOpen}
           messages={chatMessages}

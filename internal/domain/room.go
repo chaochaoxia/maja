@@ -117,6 +117,10 @@ type Seat struct {
 	Level int `json:"level,omitempty"`
 	// Title 表示已登录玩家的等级称号（游客为空）。
 	Title string `json:"title,omitempty"`
+	// Badges 表示已登录玩家最高阶的精选成就徽章（供牌桌资料卡展示）。
+	Badges []SeatBadge `json:"badges,omitempty"`
+	// BadgeCount 表示已登录玩家已点亮的成就徽章总数。
+	BadgeCount int `json:"badgeCount,omitempty"`
 	// Online 表示当前座位玩家是否在线。
 	Online bool `json:"online"`
 	// Trustee 表示当前座位玩家是否开启了智能托管。
