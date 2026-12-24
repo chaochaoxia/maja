@@ -109,6 +109,12 @@ type RoomService struct {
 	continueVoteTimeout time.Duration
 	// nextVoteSeq 表示续局投票 ID 的递增序号。
 	nextVoteSeq int64
+	// trusteeMu 保护智能托管定时器与触发延迟配置。
+	trusteeMu sync.Mutex
+	// trusteeTimers 记录每个房间当前排队的智能托管定时器。
+	trusteeTimers map[string]*time.Timer
+	// trusteeDelay 表示轮到托管玩家行动时自动出牌的拟人延迟。
+	trusteeDelay time.Duration
 }
 
 const (
@@ -157,6 +163,8 @@ func NewRoomService(sessions *SessionService, repo store.Repository, broadcaster
 		continueVotes:       map[string]*domain.ContinueVote{},
 		continueVoteTimers:  map[string]*time.Timer{},
 		continueVoteTimeout: defaultContinueVoteTimeout,
+		trusteeTimers:       map[string]*time.Timer{},
+		trusteeDelay:        defaultTrusteeDelay,
 		roomCodeGenerator:   newSnowflakeRoomCodeGenerator(),
 		nextPlayer:          1,
 	}
@@ -1305,6 +1313,7 @@ func (s *RoomService) removeRoom(roomCode string) error {
 	s.stopContinueVoteTimerLocked(roomCode)
 	delete(s.continueVotes, roomCode)
 	s.voteMu.Unlock()
+	s.stopTrusteeTimer(roomCode)
 	s.runtimes.Delete(roomCode)
 	s.broadcaster.PublishRoomDismissed(roomCode)
 	if s.repo == nil {
@@ -1364,6 +1373,7 @@ func (s *RoomService) closeExpiredRoom(roomCode string) error {
 	s.stopContinueVoteTimerLocked(roomCode)
 	delete(s.continueVotes, roomCode)
 	s.voteMu.Unlock()
+	s.stopTrusteeTimer(roomCode)
 	s.runtimes.Delete(roomCode)
 	s.broadcaster.PublishRoomDismissed(roomCode)
 	return nil
@@ -2263,6 +2273,7 @@ func (s *RoomService) applyPlayerAction(round *domain.RoundState, seatIndex int,
 
 func (s *RoomService) publishTableSnapshotWithTimeout(room *domain.Room, round *domain.RoundState, timeout runtime.TimeoutSnapshot) {
 	s.broadcaster.PublishTableSnapshotWithTimeoutForRoom(room, round, s.buildLiveScores(room.RoomCode), timeout)
+	s.ScheduleTrusteeIfNeeded(room.RoomCode)
 }
 
 func (s *RoomService) publishDetectedTableEffect(

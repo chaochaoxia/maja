@@ -77,6 +77,8 @@ type Seat struct {
 	Title string `json:"title,omitempty"`
 	// Online 表示当前座位玩家是否在线。
 	Online bool `json:"online"`
+	// Trustee 表示当前座位玩家是否开启了智能托管。
+	Trustee bool `json:"trustee,omitempty"`
 	// Owner 表示当前座位玩家是否为房主。
 	Owner bool `json:"owner"`
 }

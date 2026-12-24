@@ -11,6 +11,7 @@ type Props = {
   badge?: string
   wind?: string
   online?: boolean
+  trustee?: boolean
   isDealer?: boolean
   badgeFirst?: boolean
   showName?: boolean
@@ -29,6 +30,7 @@ export function PlayerAvatar({
   badge,
   wind,
   online = true,
+  trustee = false,
   isDealer = false,
   badgeFirst = false,
   showName = false,
@@ -113,6 +115,7 @@ export function PlayerAvatar({
             {wind}
           </span>
         ) : null}
+        {trustee ? <em className="df-trustee-flag">托管</em> : null}
         {currentTurn ? <em className="df-turn-flag">出牌</em> : null}
       </span>
       {label}

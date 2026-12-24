@@ -99,6 +99,7 @@ export function TableCloth({
             badge={showNames ? undefined : model.top.badge}
             wind={model.top.wind}
             online={model.top.online}
+            trustee={model.top.trustee}
             isDealer={model.top.isDealer}
             badgeFirst={!showNames}
             showName={showNames}
@@ -136,6 +137,7 @@ export function TableCloth({
             badge={showNames ? undefined : model.left.badge}
             wind={model.left.wind}
             online={model.left.online}
+            trustee={model.left.trustee}
             isDealer={model.left.isDealer}
             showName={showNames}
             currentTurn={model.left.currentTurn}
@@ -171,6 +173,7 @@ export function TableCloth({
             title={model.right.title}
             wind={model.right.wind}
             online={model.right.online}
+            trustee={model.right.trustee}
             isDealer={model.right.isDealer}
             showName={showNames}
             currentTurn={model.right.currentTurn}

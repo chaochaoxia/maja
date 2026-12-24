@@ -15,6 +15,7 @@ export type SeatSide = {
   badge?: string
   wind?: string
   online?: boolean
+  trustee?: boolean
   isDealer?: boolean
   melds: string[][]
   discards: string[]
@@ -48,6 +49,7 @@ export type DongfengTableModel = {
     draw: HandCard | null
     discards: string[]
     currentTurn?: boolean
+    trustee?: boolean
   }
   top: SeatSide
   left: SeatSide

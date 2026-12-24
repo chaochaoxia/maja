@@ -187,6 +187,8 @@ let bgmPlayingTrack: Exclude<BgmTrack, 'off'> | null = null
 let bgmLoadSequence = 0
 let bgmDuckMultiplier = 1
 let bgmDuckRestoreTimer: number | null = null
+let bgmDuckGeneration = 0
+let bgmHtmlFadeTimer: number | null = null
 
 const decodedCache = new Map<string, AudioBuffer>()
 const pendingLoads = new Map<string, Promise<AudioBuffer | null>>()
@@ -369,12 +371,12 @@ function targetBgmGain(): number {
   return Math.max(0, Math.min(1, bgmConfig.volume * bgmDuckMultiplier))
 }
 
-function applyBgmGain(smooth = true) {
+function applyBgmGain(smooth = true, timeConstantSec = 0.08) {
   const level = targetBgmGain()
   if (bgmGainNode && audioCtx) {
     try {
       if (smooth) {
-        bgmGainNode.gain.setTargetAtTime(level, audioCtx.currentTime, 0.06)
+        bgmGainNode.gain.setTargetAtTime(level, audioCtx.currentTime, timeConstantSec)
       } else {
         bgmGainNode.gain.setValueAtTime(level, audioCtx.currentTime)
       }
@@ -383,8 +385,47 @@ function applyBgmGain(smooth = true) {
     }
   }
   if (bgmHtmlAudio) {
+    if (bgmHtmlFadeTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(bgmHtmlFadeTimer)
+      bgmHtmlFadeTimer = null
+    }
     try {
-      bgmHtmlAudio.volume = level
+      if (!smooth || typeof window === 'undefined') {
+        bgmHtmlAudio.volume = level
+      } else {
+        const audio = bgmHtmlAudio
+        const startVol = audio.volume
+        const delta = level - startVol
+        if (Math.abs(delta) < 0.01) {
+          audio.volume = level
+        } else {
+          const steps = 6
+          let step = 0
+          const stepMs = Math.max(18, Math.round((timeConstantSec * 1000) / steps))
+          bgmHtmlFadeTimer = window.setInterval(() => {
+            step += 1
+            if (!bgmHtmlAudio || bgmHtmlAudio !== audio || step >= steps) {
+              if (bgmHtmlAudio === audio) {
+                try {
+                  audio.volume = level
+                } catch {
+                  // ignore
+                }
+              }
+              if (bgmHtmlFadeTimer !== null) {
+                window.clearInterval(bgmHtmlFadeTimer)
+                bgmHtmlFadeTimer = null
+              }
+              return
+            }
+            try {
+              audio.volume = Math.max(0, Math.min(1, startVol + (delta * step) / steps))
+            } catch {
+              // ignore
+            }
+          }, stepMs)
+        }
+      }
     } catch {
       // ignore
     }
@@ -524,22 +565,50 @@ function startBgmHtmlFallback(track: Exclude<BgmTrack, 'off'>, url: string, seq:
   }
 }
 
-function duckBgmForVoice(holdMs = 1100) {
+function duckBgmForVoice(holdMs = 1400) {
   if (!shouldRunBgm()) {
     return
   }
+  bgmDuckGeneration += 1
+  const gen = bgmDuckGeneration
   if (bgmDuckRestoreTimer !== null && typeof window !== 'undefined') {
     window.clearTimeout(bgmDuckRestoreTimer)
     bgmDuckRestoreTimer = null
   }
   bgmDuckMultiplier = 0.28
-  applyBgmGain(true)
+  // 快压（45ms）：人声立刻清晰突出
+  applyBgmGain(true, 0.045)
   if (typeof window !== 'undefined') {
     bgmDuckRestoreTimer = window.setTimeout(() => {
+      if (gen !== bgmDuckGeneration) {
+        return
+      }
       bgmDuckRestoreTimer = null
       bgmDuckMultiplier = 1
-      applyBgmGain(true)
+      // 慢回（240ms）：人声结束后 BGM 柔和回弹
+      applyBgmGain(true, 0.24)
     }, holdMs)
+  }
+}
+
+function scheduleBgmDuckRestore(delayMs: number, expectedVoiceSeq: number) {
+  if (!shouldRunBgm() || bgmDuckMultiplier >= 0.99 || expectedVoiceSeq !== voiceSequence) {
+    return
+  }
+  const gen = bgmDuckGeneration
+  if (bgmDuckRestoreTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(bgmDuckRestoreTimer)
+    bgmDuckRestoreTimer = null
+  }
+  if (typeof window !== 'undefined') {
+    bgmDuckRestoreTimer = window.setTimeout(() => {
+      if (gen !== bgmDuckGeneration || expectedVoiceSeq !== voiceSequence) {
+        return
+      }
+      bgmDuckRestoreTimer = null
+      bgmDuckMultiplier = 1
+      applyBgmGain(true, 0.24)
+    }, Math.max(80, Math.round(delayMs)))
   }
 }
 
@@ -913,6 +982,12 @@ function playViaHtmlAudio(url: string, vol: number, seq: number) {
     audio.src = url
     audio.currentTime = 0
     audio.volume = vol
+    audio.onended = () => {
+      if (activeHtmlAudio === audio) {
+        activeHtmlAudio = null
+      }
+      scheduleBgmDuckRestore(160, seq)
+    }
     activeHtmlAudio = audio
     void Promise.resolve(audio.play()).catch(() => {})
   } catch {
@@ -974,9 +1049,13 @@ function playBuffer(ctx: AudioContext, buffer: AudioBuffer, vol: number, seq: nu
         if (activeVoiceSource === src) {
           activeVoiceSource = null
         }
+        scheduleBgmDuckRestore(160, seq)
       }
       activeVoiceSource = src
       src.start(0)
+      if (Number.isFinite(buffer.duration) && buffer.duration > 0) {
+        scheduleBgmDuckRestore(buffer.duration * 1000 + 180, seq)
+      }
     } catch {
       if (fallbackUrl) {
         playViaHtmlAudio(fallbackUrl, vol, seq)

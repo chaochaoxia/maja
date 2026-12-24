@@ -48,6 +48,7 @@ export type Seat = {
   level?: number
   title?: string
   online: boolean
+  trustee?: boolean
   owner?: boolean
 }
 
@@ -101,6 +102,7 @@ export type PlayerSummary = {
   owner?: boolean
   score: number
   online: boolean
+  trustee?: boolean
   melds: string[][]
   isCurrentTurn?: boolean
 }
