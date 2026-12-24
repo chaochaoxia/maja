@@ -271,6 +271,22 @@ func (h *Hub) PublishChat(roomCode string, msg TableChatMessage) {
 	}
 }
 
+// PublishTableProp 向房间内所有在线玩家广播一次牌桌互动道具飞行事件。
+func (h *Hub) PublishTableProp(roomCode string, prop TablePropEvent) {
+	h.mu.Lock()
+	roomClients := h.clientsByRoom[roomCode]
+	clients := make([]*Client, 0, len(roomClients))
+	for client := range roomClients {
+		clients = append(clients, client)
+	}
+	h.mu.Unlock()
+
+	event := Event{Type: EventTableProp, Data: prop}
+	for _, client := range clients {
+		_ = client.Send(event)
+	}
+}
+
 // PublishTableEffect 向房间内所有在线玩家实时广播一次碰/杠/点炮/自摸特效（不写入重连快照缓存）。
 func (h *Hub) PublishTableEffect(roomCode string, effect domain.TableEffect) {
 	h.mu.Lock()

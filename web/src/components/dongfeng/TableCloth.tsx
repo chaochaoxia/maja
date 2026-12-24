@@ -89,7 +89,7 @@ export function TableCloth({
       <p className="df-wind">{model.windLabel}</p>
 
       {model.top.name ? (
-        <div className="df-seat df-seat-top">
+        <div className="df-seat df-seat-top" data-seat-anchor="top">
           <PlayerAvatar
             name={model.top.name}
             score={model.top.score}
@@ -109,6 +109,7 @@ export function TableCloth({
               onInspectPlayer
                 ? () =>
                     onInspectPlayer({
+                      seatIndex: model.top.seatIndex,
                       nickname: model.top.name,
                       avatar: model.top.avatar,
                       level: model.top.level,
@@ -127,7 +128,7 @@ export function TableCloth({
       ) : null}
 
       {model.left.name ? (
-        <div className="df-corner df-corner-nw">
+        <div className="df-corner df-corner-nw" data-seat-anchor="left">
           <PlayerAvatar
             name={model.left.name}
             score={model.left.score}
@@ -146,6 +147,7 @@ export function TableCloth({
               onInspectPlayer
                 ? () =>
                     onInspectPlayer({
+                      seatIndex: model.left.seatIndex,
                       nickname: model.left.name,
                       avatar: model.left.avatar,
                       level: model.left.level,
@@ -164,7 +166,7 @@ export function TableCloth({
       ) : null}
 
       {model.right.name ? (
-        <div className="df-corner df-corner-se">
+        <div className="df-corner df-corner-se" data-seat-anchor="right">
           <PlayerAvatar
             name={model.right.name}
             score={model.right.score}
@@ -182,6 +184,7 @@ export function TableCloth({
               onInspectPlayer
                 ? () =>
                     onInspectPlayer({
+                      seatIndex: model.right.seatIndex,
                       nickname: model.right.name,
                       avatar: model.right.avatar,
                       level: model.right.level,

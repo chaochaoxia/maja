@@ -11,8 +11,9 @@ import { PlayerCardModal, type PublicPlayerProfile } from './PlayerCardModal'
 import { SelfHand } from './SelfHand'
 import { SettingsModal } from './SettingsModal'
 import { TableCloth, type ChatBubbleMap } from './TableCloth'
+import { TablePropOverlay } from './TablePropOverlay'
 import { Face, tileImage } from './tiles'
-import type { TableChatMessage, TableEffect, TileWait } from '../../types/protocol'
+import type { TableChatMessage, TableEffect, TablePropKind, TablePropMessage, TileWait } from '../../types/protocol'
 import type { DongfengTableModel } from './types'
 
 export type LiveAction = {
@@ -73,6 +74,9 @@ type Props = {
   onSkipEffect?: () => void
   trusteeEnabled?: boolean
   onToggleTrustee?: (enabled: boolean) => void
+  activeProps?: TablePropMessage[]
+  onSendProp?: (targetSeat: number, prop: TablePropKind) => void
+  propCooldown?: boolean
 }
 
 const previewActions: LiveAction[] = [
@@ -130,6 +134,9 @@ export function DongfengTable({
   onSkipEffect,
   trusteeEnabled,
   onToggleTrustee,
+  activeProps = [],
+  onSendProp,
+  propCooldown = false,
 }: Props) {
   const { vfxQuality } = useTheme()
   const waiting = waits ?? []
@@ -427,7 +434,7 @@ export function DongfengTable({
                 <span>{chatBubbles.self.text}</span>
               </div>
             ) : null}
-            <span className="df-avatar-slot">
+            <span className="df-avatar-slot" data-seat-anchor="self">
               <span
                 className={`${model.self.currentTurn ? 'df-avatar df-avatar-self df-avatar-tone-0 is-turn' : 'df-avatar df-avatar-self df-avatar-tone-0'}${selfAvatarSrc ? ' has-photo' : ''}${selfLvClass ? ` ${selfLvClass}` : ''}`}
                 role="img"
@@ -525,13 +532,19 @@ export function DongfengTable({
 
         {extras ? <div className="df-live-extra">{extras}</div> : null}
         {overlay}
+        <TablePropOverlay propsList={activeProps} selfSeat={selfSeat} phoneRef={phoneRef} />
         <ChatPanel
           open={chatOpen}
           messages={chatMessages}
           onClose={() => setChatOpen(false)}
           onSend={(text, quick) => onSendChat?.(text, quick)}
         />
-        <PlayerCardModal player={inspectedPlayer} onClose={() => setInspectedPlayer(null)} />
+        <PlayerCardModal
+          player={inspectedPlayer}
+          onClose={() => setInspectedPlayer(null)}
+          onSendProp={onSendProp}
+          propCooldown={propCooldown}
+        />
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         {pendingWildDiscard ? (
           <div

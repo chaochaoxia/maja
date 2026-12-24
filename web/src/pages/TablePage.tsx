@@ -20,6 +20,7 @@ import {
   playCallSound,
   playCountdownTick,
   playDiscardSound,
+  playPropSound,
   playQuickChatVoice,
   playTenpaiChime,
   playTileDraw,
@@ -37,6 +38,8 @@ import type {
   TableChatMessage,
   TableEffect,
   TableEvent,
+  TablePropKind,
+  TablePropMessage,
   TableState,
   TableStatePayload,
 } from '../types/protocol'
@@ -289,6 +292,8 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const mountedRef = useRef(true)
   const [tableState, setTableState] = useState<TableState | null>(state ?? null)
   const [activeEffect, setActiveEffect] = useState<TableEffect | null>(null)
+  const [activeProps, setActiveProps] = useState<TablePropMessage[]>([])
+  const [propCooldown, setPropCooldown] = useState(false)
   const [holdingSettlement, setHoldingSettlement] = useState(false)
   const [roomSeats, setRoomSeats] = useState<Seat[]>([])
   const [continueVote, setContinueVote] = useState<ContinueVote | null>(null)
@@ -616,6 +621,17 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           pushChatMessage(payload.data)
           return
         }
+        if (payload.type === 'table.prop') {
+          const item = payload.data
+          playPropSound(item.prop)
+          setActiveProps((prev) => [...prev.slice(-7), item])
+          window.setTimeout(() => {
+            if (mountedRef.current) {
+              setActiveProps((prev) => prev.filter((p) => p.id !== item.id))
+            }
+          }, 1550)
+          return
+        }
         if (payload.type === 'room.dismissed') {
           controller.stop()
           clearSession()
@@ -775,6 +791,39 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           : current,
       )
     }
+  }
+
+  const handleSendProp = (targetSeat: number, prop: TablePropKind) => {
+    if (propCooldown) {
+      return
+    }
+    setPropCooldown(true)
+    window.setTimeout(() => {
+      if (mountedRef.current) {
+        setPropCooldown(false)
+      }
+    }, 1400)
+    if (sessionPlayerToken && sessionRoomCode === roomCode && socketRef.current && !socketDisconnected) {
+      socketRef.current.send(JSON.stringify({ type: 'player.prop', data: { targetSeat, prop } }))
+      return
+    }
+    const localProp: TablePropMessage = {
+      id: `local-prop-${Date.now()}`,
+      roomCode,
+      fromSeat: currentState.selfPlayer.seatIndex,
+      fromName: currentState.selfPlayer.nickname,
+      targetSeat,
+      targetName: currentState.opponents.find((o) => o.seatIndex === targetSeat)?.nickname ?? '',
+      prop,
+      sentAt: new Date().toISOString(),
+    }
+    playPropSound(prop)
+    setActiveProps((prev) => [...prev.slice(-7), localProp])
+    window.setTimeout(() => {
+      if (mountedRef.current) {
+        setActiveProps((prev) => prev.filter((p) => p.id !== localProp.id))
+      }
+    }, 1550)
   }
 
   const handleStartNextRound = async () => {
@@ -1238,6 +1287,9 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         onSkipEffect={handleSkipEffect}
         trusteeEnabled={Boolean(currentState.selfPlayer.trustee)}
         onToggleTrustee={showLiveContinue && !sheet ? handleToggleTrustee : undefined}
+        activeProps={activeProps}
+        onSendProp={!example ? handleSendProp : undefined}
+        propCooldown={propCooldown}
         extras={liveExtras}
         overlay={
           roomExpired || sessionSuperseded || socketDisconnected ? (

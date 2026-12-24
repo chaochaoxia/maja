@@ -8599,3 +8599,146 @@ body:has(.df-stage) {
     padding: 7px 14px;
   }
 }
+
+/* ==========================================================================
+   TABLE INTERACTIVE PROPS (PLAYER CARD PICKER + PARABOLIC FLIGHT OVERLAY)
+   ========================================================================== */
+
+.df-prop-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(246, 212, 134, 0.14);
+}
+
+.df-prop-btn {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(246, 212, 134, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(245, 240, 228, 0.88);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.df-prop-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(246, 212, 134, 0.65);
+  background: rgba(246, 212, 134, 0.14);
+  color: var(--df-gold-bright);
+}
+
+.df-prop-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.df-prop-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.df-prop-emoji {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.df-prop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.df-prop-flight {
+  position: absolute;
+  pointer-events: none;
+}
+
+.df-prop-flight-emoji {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 32px;
+  line-height: 1;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
+  will-change: transform;
+}
+
+.df-prop-flight.is-impacted .df-prop-flight-emoji {
+  animation: df-prop-impact-pop 0.45s ease-out forwards;
+}
+
+.df-prop-burst-label {
+  position: absolute;
+  left: 0;
+  top: -26px;
+  transform: translateX(-50%);
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(246, 212, 134, 0.96), rgba(212, 162, 74, 0.94));
+  color: #2c1503;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 850;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  animation: df-prop-label-rise 0.9s ease-out forwards;
+}
+
+@keyframes df-prop-impact-pop {
+  0% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes df-prop-label-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1.05);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -12px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -18px) scale(0.95);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .df-prop-picker {
+    gap: 6px;
+    padding-top: 8px;
+  }
+
+  .df-prop-btn {
+    padding: 5px 4px;
+    font-size: 11px;
+  }
+
+  .df-prop-emoji {
+    font-size: 17px;
+  }
+
+  .df-prop-flight-emoji {
+    font-size: 26px;
+  }
+}

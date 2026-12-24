@@ -75,6 +75,7 @@ export function toDongfengTable({ state, displayHand, separateDraw, countdown }:
     }
     const melds = normalizeMelds(player.melds)
     return {
+      seatIndex: player.seatIndex,
       name: player.nickname,
       score: String(player.score),
       avatar: player.avatar,

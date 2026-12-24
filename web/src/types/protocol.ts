@@ -272,6 +272,24 @@ export type TableChatEvent = {
   data: TableChatMessage
 }
 
+export type TablePropKind = 'flower' | 'cheers' | 'clock' | 'slipper'
+
+export type TablePropMessage = {
+  id: string
+  roomCode: string
+  fromSeat: number
+  fromName: string
+  targetSeat: number
+  targetName: string
+  prop: TablePropKind
+  sentAt: string
+}
+
+export type TablePropEvent = {
+  type: 'table.prop'
+  data: TablePropMessage
+}
+
 export type TableEffectKind = 'peng' | 'gang' | 'dianpao' | 'zimo'
 
 export type TableEffect = {
@@ -305,6 +323,7 @@ export type TableEvent =
   | ActionRejectedEvent
   | RoomDismissedEvent
   | TableChatEvent
+  | TablePropEvent
   | TableEffectEvent
 
 export type TableStatePayload = {

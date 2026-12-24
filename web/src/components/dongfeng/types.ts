@@ -7,6 +7,7 @@ export type HandCard = {
 export type SeatDirection = 'self' | 'right' | 'top' | 'left'
 
 export type SeatSide = {
+  seatIndex?: number
   name: string
   score: string
   avatar?: string
