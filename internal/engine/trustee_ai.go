@@ -1,9 +1,125 @@
 package engine
 
 import (
+	"math/rand/v2"
+
 	"maja/internal/domain"
 	"maja/internal/rules"
 )
+
+// ChooseBotActingAction 根据单人模式人机难度为出牌阶段选择动作。
+// - easy（摸鱼菜狗）：能自摸胡就胡；约半数回合随机打出一张非红中牌，较少主动杠，节奏轻松；
+// - normal（老油条）：直接复用完整智能托管策略；
+// - hard（雀神塞狗）：完整智能听牌 + 加强危险张避让与大听口优先。
+func ChooseBotActingAction(round *domain.RoundState, seatIndex int, difficulty domain.BotDifficulty) TrusteeDecision {
+	switch domain.NormalizeBotDifficulty(difficulty) {
+	case domain.BotDifficultyEasy:
+		return chooseEasyBotActingAction(round, seatIndex)
+	case domain.BotDifficultyHard:
+		return chooseHardBotActingAction(round, seatIndex)
+	default:
+		return ChooseTrusteeActingAction(round, seatIndex)
+	}
+}
+
+// ChooseBotReaction 根据单人模式人机难度为响应窗口选择动作。
+func ChooseBotReaction(round *domain.RoundState, seatIndex int, candidates []domain.ActionType, difficulty domain.BotDifficulty) domain.ActionType {
+	switch domain.NormalizeBotDifficulty(difficulty) {
+	case domain.BotDifficultyEasy:
+		has := func(target domain.ActionType) bool {
+			for _, c := range candidates {
+				if c == target {
+					return true
+				}
+			}
+			return false
+		}
+		// 简单模式：能胡大概率胡，偶尔放水；很少主动碰杠
+		if has(domain.ActionHu) && rand.IntN(100) < 85 {
+			return domain.ActionHu
+		}
+		if has(domain.ActionPong) && rand.IntN(100) < 25 {
+			return domain.ActionPong
+		}
+		return domain.ActionPass
+	default:
+		return ChooseTrusteeReaction(round, seatIndex, candidates)
+	}
+}
+
+func chooseEasyBotActingAction(round *domain.RoundState, seatIndex int) TrusteeDecision {
+	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
+		return TrusteeDecision{}
+	}
+	hand := round.Hands[seatIndex]
+	if len(hand.ConcealedTiles) == 0 {
+		return TrusteeDecision{}
+	}
+	if canTrusteeSelfDrawHu(round, hand) {
+		return TrusteeDecision{Action: domain.ActionHu}
+	}
+	// 50% 概率走智能选牌，50% 概率随手丢一张非红中牌（制造放炮爽感）
+	if rand.IntN(100) < 50 {
+		return ChooseTrusteeActingAction(round, seatIndex)
+	}
+	isHongzhong := round.IsHongzhong()
+	pool := make([]domain.Tile, 0, len(hand.ConcealedTiles))
+	for _, tile := range hand.ConcealedTiles {
+		if isHongzhong && tile == HongzhongTile {
+			continue
+		}
+		pool = append(pool, tile)
+	}
+	if len(pool) == 0 {
+		pool = hand.ConcealedTiles
+	}
+	return TrusteeDecision{
+		Action: domain.ActionDiscard,
+		Tile:   pool[rand.IntN(len(pool))],
+	}
+}
+
+func chooseHardBotActingAction(round *domain.RoundState, seatIndex int) TrusteeDecision {
+	if round == nil || seatIndex < 0 || seatIndex >= len(round.Hands) {
+		return TrusteeDecision{}
+	}
+	hand := round.Hands[seatIndex]
+	if len(hand.ConcealedTiles) == 0 {
+		return TrusteeDecision{}
+	}
+	// 困难模式在已听牌或一步进听时优先高倍宽听口；残局（余牌 <= 28）进一步提高熟张安全权重，尽量不点炮
+	base := ChooseTrusteeActingAction(round, seatIndex)
+	if base.Action != domain.ActionDiscard {
+		return base
+	}
+	discardWaits := ListDiscardWaits(round, seatIndex)
+	if len(discardWaits) > 0 || len(round.Wall) > 28 {
+		return base
+	}
+	// 残局未进听：优先打桌面上已经出过的熟张（避免生张点炮）
+	isHongzhong := round.IsHongzhong()
+	discarded := map[domain.Tile]int{}
+	for _, h := range round.Hands {
+		for _, t := range h.DiscardedTiles {
+			discarded[t]++
+		}
+	}
+	bestSafe := domain.Tile("")
+	bestCount := 0
+	for _, t := range hand.ConcealedTiles {
+		if isHongzhong && t == HongzhongTile {
+			continue
+		}
+		if c := discarded[t]; c > bestCount {
+			bestCount = c
+			bestSafe = t
+		}
+	}
+	if bestSafe != "" && bestCount >= 2 {
+		return TrusteeDecision{Action: domain.ActionDiscard, Tile: bestSafe}
+	}
+	return base
+}
 
 // TrusteeDecision 表示智能托管在出牌阶段选出的动作与目标牌。
 type TrusteeDecision struct {

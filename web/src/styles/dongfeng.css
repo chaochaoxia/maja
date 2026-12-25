@@ -3872,6 +3872,16 @@ body:has(.df-stage) {
   background: rgba(230, 198, 117, 0.16);
 }
 
+.df-tool-pill-danger {
+  border-color: rgba(235, 112, 92, 0.45);
+  color: #ffc5ba;
+}
+
+.df-tool-pill-danger:hover {
+  border-color: rgba(235, 112, 92, 0.78);
+  background: rgba(214, 72, 54, 0.22);
+}
+
 .df-unread-dot {
   position: absolute;
   top: 2px;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Bot, MessageSquareText, Palette, RotateCcw, Sparkles, Volume2, Wifi, WifiOff } from 'lucide-react'
+import { Bot, LogOut, MessageSquareText, Palette, RotateCcw, Sparkles, Volume2, Wifi, WifiOff } from 'lucide-react'
 import { useTheme } from '../../app/theme-context'
 import '../../styles/dongfeng.css'
 import { AchievementIcon, achievementTierClass, achievementTierLabel } from './AchievementIcon'
@@ -75,6 +75,7 @@ type Props = {
   onSkipEffect?: () => void
   trusteeEnabled?: boolean
   onToggleTrustee?: (enabled: boolean) => void
+  onFinishSoloMatch?: () => void
   activeProps?: TablePropMessage[]
   onSendProp?: (targetSeat: number, prop: TablePropKind) => void
   propCooldown?: boolean
@@ -136,6 +137,7 @@ export function DongfengTable({
   onSkipEffect,
   trusteeEnabled,
   onToggleTrustee,
+  onFinishSoloMatch,
   activeProps = [],
   onSendProp,
   propCooldown = false,
@@ -520,6 +522,17 @@ export function DongfengTable({
               <Palette size={15} aria-hidden="true" />
               <span>风格</span>
             </button>
+            {onFinishSoloMatch ? (
+              <button
+                type="button"
+                className="df-tool-pill df-tool-pill-danger"
+                aria-label="结束牌局"
+                onClick={onFinishSoloMatch}
+              >
+                <LogOut size={15} aria-hidden="true" />
+                <span>结束</span>
+              </button>
+            ) : null}
           </div>
         </footer>
 

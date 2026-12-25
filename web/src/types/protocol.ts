@@ -2,6 +2,8 @@ export type RoomStatus = 'waiting' | 'playing' | 'finished'
 
 export type RuleSet = 'classic' | 'hongzhong'
 
+export type BotDifficulty = 'easy' | 'normal' | 'hard'
+
 export type RoomRuleConfig = {
   actingTimeoutSeconds?: 15 | 30 | 60
   maxMultiplier?: 0 | 8 | 16
@@ -114,6 +116,7 @@ export type Seat = {
   badges?: SeatBadge[]
   badgeCount?: number
   online: boolean
+  isBot?: boolean
   trustee?: boolean
   owner?: boolean
 }
@@ -122,6 +125,8 @@ export type Room = {
   id: string
   roomCode: string
   joinCode?: string
+  solo?: boolean
+  botDifficulty?: BotDifficulty
   ruleSet?: RuleSet
   ruleConfig?: RoomRuleConfig
   ownerPlayerId: string

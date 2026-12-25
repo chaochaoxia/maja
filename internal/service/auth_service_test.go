@@ -108,10 +108,17 @@ func TestLoggedInUserExpGrantAndLevelProgression(t *testing.T) {
 		}
 	}
 
-	// Start a logged-in solo match and win by self-draw -> should grant +2 EXP (1 round + 1 Hu)
-	room, playerID, _, err := rooms.CreateSoloMatchForUser(&user, "", 4, "", domain.RuleSetClassic)
+	// Start a normal 2-player match with logged-in user and win by self-draw -> should grant +2 EXP (1 round + 1 Hu)
+	// (Solo bot matches intentionally do not grant EXP.)
+	room, playerID, _, err := rooms.CreateRoomForUser(&user, "", 4, "", domain.RuleSetClassic)
 	if err != nil {
-		t.Fatalf("create solo match for user failed: %v", err)
+		t.Fatalf("create room for user failed: %v", err)
+	}
+	if _, _, _, err := rooms.JoinRoom(room.RoomCode, "牌友乙"); err != nil {
+		t.Fatalf("join room failed: %v", err)
+	}
+	if err := rooms.StartMatch(room.RoomCode, playerID); err != nil {
+		t.Fatalf("start match failed: %v", err)
 	}
 	if room.Seats[0].Nickname != "东风客" || room.Seats[0].Avatar != "avatar-4" || room.Seats[0].Level != 1 {
 		t.Fatalf("expected logged-in user seat auto-filled, got %+v", room.Seats[0])

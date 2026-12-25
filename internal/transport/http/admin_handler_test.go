@@ -63,10 +63,16 @@ func TestAdminEndpointsEnforceRoleAndSupportUserRoomAndReplayManagement(t *testi
 		t.Fatalf("expected 403 for non-admin user, got %d", playerRec.Code)
 	}
 
-	// 2. Create a solo match so we have both an active room AND a recorded round opening for replay
-	soloRoom, _, _, err := roomSvc.CreateSoloMatch("路人甲", 4)
+	// 2. Create a normal 2-player match so we have both an active room AND a recorded round opening for replay
+	soloRoom, ownerID, _, err := roomSvc.CreateRoom("路人甲", 4)
 	if err != nil {
-		t.Fatalf("create solo match: %v", err)
+		t.Fatalf("create room: %v", err)
+	}
+	if _, _, _, err := roomSvc.JoinRoom(soloRoom.RoomCode, "路人乙"); err != nil {
+		t.Fatalf("join room: %v", err)
+	}
+	if err := roomSvc.StartMatch(soloRoom.RoomCode, ownerID); err != nil {
+		t.Fatalf("start match: %v", err)
 	}
 
 	// 3. Overview works for admin

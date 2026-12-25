@@ -1304,6 +1304,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         onSkipEffect={handleSkipEffect}
         trusteeEnabled={Boolean(currentState.selfPlayer.trustee)}
         onToggleTrustee={showLiveContinue && !sheet ? handleToggleTrustee : undefined}
+        onFinishSoloMatch={Boolean(roomRef.current?.solo) && showLiveContinue && !sheet ? () => setFinishConfirmOpen(true) : undefined}
         activeProps={activeProps}
         onSendProp={!example ? handleSendProp : undefined}
         propCooldown={propCooldown}

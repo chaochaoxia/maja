@@ -23,6 +23,7 @@ type roomService interface {
 	CreateSoloMatchWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
 	CreateSoloMatchForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
 	CreateSoloMatchForUserWithConfig(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, ruleConfig domain.RoomRuleConfig) (*domain.Room, string, string, error)
+	CreateSoloMatchForUserWithBotOptions(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, ruleConfig domain.RoomRuleConfig, botCount int, botDifficulty domain.BotDifficulty) (*domain.Room, string, string, error)
 	JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error)
 	JoinRoomWithAvatar(roomCode string, nickname string, avatar string) (*domain.Room, string, string, error)
 	JoinRoomForUser(user *domain.User, roomCode string, nickname string, avatar string) (*domain.Room, string, string, error)
@@ -93,7 +94,16 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 		if req.RuleConfig != nil {
 			ruleCfg = *req.RuleConfig
 		}
-		room, playerID, token, err := deps.RoomService.CreateSoloMatchForUserWithConfig(authUser, req.Nickname, req.TotalRounds, req.Avatar, domain.RuleSet(req.RuleSet), ruleCfg)
+		room, playerID, token, err := deps.RoomService.CreateSoloMatchForUserWithBotOptions(
+			authUser,
+			req.Nickname,
+			req.TotalRounds,
+			req.Avatar,
+			domain.RuleSet(req.RuleSet),
+			ruleCfg,
+			req.BotCount,
+			domain.BotDifficulty(req.BotDifficulty),
+		)
 		if err != nil {
 			status := http.StatusInternalServerError
 			if err.Error() == "invalid avatar" || err.Error() == "avatar too large" || err.Error() == "invalid ruleSet" {

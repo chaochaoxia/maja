@@ -142,6 +142,8 @@ export async function createSoloMatch(payload: {
   avatar?: string
   ruleSet?: RuleSet
   ruleConfig?: RoomRuleConfig
+  botCount?: number
+  botDifficulty?: 'easy' | 'normal' | 'hard'
 }) {
   const response = await fetch(resolveApiUrl('/api/rooms/solo'), {
     method: 'POST',

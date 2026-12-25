@@ -19,7 +19,7 @@ import { CreateRoomEmblem, JoinRoomEmblem, OnlineRoomsEmblem, SoloPlayEmblem } f
 import { ProfileModal } from '../components/dongfeng/ProfileModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
-import type { ActiveRoomInfo, GuestIdentity, OnlineRoomItem, RoomRuleConfig, RuleSet, UserProfile } from '../types/protocol'
+import type { ActiveRoomInfo, BotDifficulty, GuestIdentity, OnlineRoomItem, RoomRuleConfig, RuleSet, UserProfile } from '../types/protocol'
 import '../styles/dongfeng.css'
 
 const rounds = [4, 8, 16]
@@ -43,6 +43,16 @@ const ruleSets: Array<{ id: RuleSet; title: string; desc: string }> = [
   { id: 'classic', title: '经典东风', desc: '136 张 · 点炮翻码' },
   { id: 'hongzhong', title: '红中百变', desc: '112 张 · 仅自摸扎码' },
 ]
+const soloBotModes: Array<{ count: 3 | 1 | 0; title: string; desc: string }> = [
+  { count: 3, title: '4人满桌', desc: '3 位人机' },
+  { count: 1, title: '2人快局', desc: '1 位人机' },
+  { count: 0, title: '单人练牌', desc: '纯自摸' },
+]
+const soloDifficulties: Array<{ id: BotDifficulty; label: string }> = [
+  { id: 'easy', label: '摸鱼菜狗' },
+  { id: 'normal', label: '老油条' },
+  { id: 'hard', label: '雀神塞狗' },
+]
 
 export function JoinRoomPage() {
   const navigate = useNavigate()
@@ -59,6 +69,11 @@ export function JoinRoomPage() {
   const [hongzhongBirdCount, setHongzhongBirdCount] = useState<4 | 6 | 8>(8)
   const [disableNoWildcardDouble, setDisableNoWildcardDouble] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
+  const [soloOpen, setSoloOpen] = useState(false)
+  const [soloRuleSet, setSoloRuleSet] = useState<RuleSet>('hongzhong')
+  const [soloBotCount, setSoloBotCount] = useState<3 | 1 | 0>(3)
+  const [soloBotDifficulty, setSoloBotDifficulty] = useState<BotDifficulty>('normal')
+  const [soloTotalRounds, setSoloTotalRounds] = useState(8)
   const [joinOpen, setJoinOpen] = useState(false)
   const [browseOpen, setBrowseOpen] = useState(false)
   const [browseQuery, setBrowseQuery] = useState('')
@@ -305,28 +320,28 @@ export function JoinRoomPage() {
     setError('')
     setSubmitting(true)
     try {
-      const ruleConfig = buildCustomRuleConfig()
       const payload: {
         nickname: string
         totalRounds: number
         avatar?: string
         ruleSet?: RuleSet
-        ruleConfig?: RoomRuleConfig
+        botCount?: number
+        botDifficulty?: BotDifficulty
       } = {
         nickname: activeNickname,
-        totalRounds,
+        totalRounds: soloTotalRounds,
+        botCount: soloBotCount,
+        botDifficulty: soloBotDifficulty,
       }
       if (activeAvatar) {
         payload.avatar = activeAvatar
       }
-      if (ruleSet !== 'classic') {
-        payload.ruleSet = ruleSet
-      }
-      if (ruleConfig) {
-        payload.ruleConfig = ruleConfig
+      if (soloRuleSet !== 'classic') {
+        payload.ruleSet = soloRuleSet
       }
       const result = await api.createSoloMatch(payload)
       writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
+      setSoloOpen(false)
       navigate(`/room/${result.room.roomCode}/table`)
     } catch (err) {
       setError(err instanceof Error ? err.message : '单人游玩失败')
@@ -624,7 +639,10 @@ export function JoinRoomPage() {
                 type="button"
                 className="df-game-card df-game-card-slate"
                 disabled={submitting}
-                onClick={() => void handleSolo()}
+                onClick={() => {
+                  setError('')
+                  setSoloOpen(true)
+                }}
               >
                 <span className="df-game-card-emblem">
                   <SoloPlayEmblem size={32} />
@@ -635,6 +653,144 @@ export function JoinRoomPage() {
           </div>
         </div>
       </section>
+
+      {soloOpen ? (
+        <div
+          className="df-modal-backdrop"
+          onClick={() => {
+            if (!submitting) {
+              setSoloOpen(false)
+              setError('')
+            }
+          }}
+        >
+          <form
+            className="df-modal-panel df-create-modal df-solo-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="单人游玩"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void handleSolo()
+            }}
+          >
+            <header className="df-modal-header">
+              <h2>单人游玩</h2>
+              <button
+                type="button"
+                className="df-icon-close"
+                aria-label="关闭"
+                onClick={() => {
+                  setSoloOpen(false)
+                  setError('')
+                }}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="df-create-modal-body">
+              <fieldset className="df-rule-selector">
+                <legend>玩法</legend>
+                <div className="df-rule-pills">
+                  {ruleSets.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={soloRuleSet === item.id ? 'is-selected' : undefined}
+                      aria-pressed={soloRuleSet === item.id}
+                      onClick={() => setSoloRuleSet(item.id)}
+                    >
+                      <strong>{item.title}</strong>
+                      <small>{item.desc}</small>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="df-round-selector">
+                <legend>对手（塞狗肥 / 油 / 头家 / 外省 随机入座）</legend>
+                <div className="df-round-pills">
+                  {soloBotModes.map((mode) => (
+                    <button
+                      key={mode.count}
+                      type="button"
+                      className={soloBotCount === mode.count ? 'is-selected' : undefined}
+                      aria-pressed={soloBotCount === mode.count}
+                      onClick={() => setSoloBotCount(mode.count)}
+                    >
+                      <strong>{mode.title}</strong>
+                      <small>{mode.desc}</small>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              {soloBotCount > 0 ? (
+                <div className="df-tweak-row">
+                  <span className="df-tweak-label">人机难度</span>
+                  <div className="df-tweak-pills" role="group" aria-label="人机难度">
+                    {soloDifficulties.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={soloBotDifficulty === opt.id ? 'is-selected' : undefined}
+                        aria-pressed={soloBotDifficulty === opt.id}
+                        onClick={() => setSoloBotDifficulty(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <fieldset className="df-round-selector">
+                <legend>总局数</legend>
+                <div className="df-round-pills">
+                  {rounds.map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      className={soloTotalRounds === count ? 'is-selected' : undefined}
+                      aria-pressed={soloTotalRounds === count}
+                      onClick={() => setSoloTotalRounds(count)}
+                    >
+                      <strong>{count} 局</strong>
+                      <small>{count === 4 ? '快局' : count === 8 ? '经典' : '畅玩'}</small>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              {error ? (
+                <p className="df-alert df-inline-alert" role="alert">
+                  {error}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="df-modal-actions">
+              <button type="submit" className="df-btn df-btn-primary" disabled={submitting}>
+                <Plus size={16} aria-hidden="true" />
+                {submitting ? '开局中…' : '立即开局'}
+              </button>
+              <button
+                type="button"
+                className="df-btn df-btn-ghost"
+                disabled={submitting}
+                onClick={() => {
+                  setSoloOpen(false)
+                  setError('')
+                }}
+              >
+                取消
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
       {createOpen ? (
         <div
