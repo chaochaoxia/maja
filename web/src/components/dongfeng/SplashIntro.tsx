@@ -3,7 +3,12 @@ import { readAuthToken, readAuthUser, readGuestIdentity } from '../../app/auth-c
 import { bindAudioUnlock } from '../../lib/sound'
 
 const SPLASH_SESSION_KEY = 'maja.splashShown'
-const FALLBACK_VIDEO_MS = 3100
+const SPRITE_URL = '/splash-intro-sprite.jpg'
+const SPRITE_COLS = 6
+const SPRITE_ROWS = 6
+const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS
+const SPRITE_DURATION_MS = 2900
+const SPRITE_LOAD_TIMEOUT_MS = 4500
 const AUTO_LOGIN_HOLD_MS = 1000
 const EXIT_FADE_MS = 480
 
@@ -45,16 +50,22 @@ export function SplashIntro() {
   const [shaking, setShaking] = useState(false)
   const [autoLoginDone, setAutoLoginDone] = useState(false)
   const [autoLoginEnabled] = useState<boolean>(() => hasAutoLoginIdentity())
+  const [spriteReady, setSpriteReady] = useState(false)
+  const [spriteFrame, setSpriteFrame] = useState(0)
 
-  const videoRef = useRef<HTMLVideoElement | null>(null)
   const stageRef = useRef<SplashStage>('video')
   const timersRef = useRef<number[]>([])
+  const rafRef = useRef<number | null>(null)
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) {
       window.clearTimeout(id)
     }
     timersRef.current = []
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
   }, [])
 
   const schedule = useCallback((fn: () => void, ms: number) => {
@@ -94,25 +105,25 @@ export function SplashIntro() {
     }
     stageRef.current = 'reveal'
     setStage('reveal')
-    setProgress(5)
+    setProgress((prev) => Math.max(prev, 50))
 
     // 1. 左上「塞」：重锤砸墙 + 震屏
     schedule(() => {
       setShownCount(1)
-      setProgress(25)
+      setProgress(62)
       triggerShake()
     }, 240)
 
     // 2. 右上「狗」：二哈 Q 弹跳歪头
     schedule(() => {
       setShownCount(2)
-      setProgress(50)
+      setProgress(75)
     }, 840)
 
     // 3. 左下「红」：朱砂大印盖章 + 震屏
     schedule(() => {
       setShownCount(3)
-      setProgress(75)
+      setProgress(88)
       triggerShake()
     }, 1440)
 
@@ -139,58 +150,63 @@ export function SplashIntro() {
       // ignore
     }
 
-    const video = videoRef.current
-    let videoStarted = false
+    let cancelled = false
+    let started = false
 
-    const handleTimeUpdate = () => {
-      if (video && video.currentTime > 0.05) {
-        videoStarted = true
+    const startSpritePlayback = () => {
+      if (cancelled || started || stageRef.current !== 'video') {
+        return
       }
+      started = true
+      setSpriteReady(true)
+      const t0 = performance.now()
+      let lastPct = -1
+      const step = (now: number) => {
+        if (cancelled || stageRef.current !== 'video') {
+          return
+        }
+        const elapsed = now - t0
+        if (elapsed >= SPRITE_DURATION_MS) {
+          setSpriteFrame(SPRITE_FRAMES - 1)
+          setProgress(50)
+          startCharacterReveal()
+          return
+        }
+        const ratio = elapsed / SPRITE_DURATION_MS
+        const nextFrame = Math.min(SPRITE_FRAMES - 1, Math.floor(ratio * SPRITE_FRAMES))
+        setSpriteFrame(nextFrame)
+        const nextPct = Math.min(50, Math.round(ratio * 50))
+        if (nextPct !== lastPct) {
+          lastPct = nextPct
+          setProgress(nextPct)
+        }
+        rafRef.current = window.requestAnimationFrame(step)
+      }
+      rafRef.current = window.requestAnimationFrame(step)
     }
-    const handleEnded = () => {
-      videoStarted = true
-      startCharacterReveal()
-    }
-    const handleError = () => {
-      if (!videoStarted) {
+
+    const img = new Image()
+    img.onload = () => startSpritePlayback()
+    img.onerror = () => {
+      if (!cancelled && !started) {
         startCharacterReveal()
       }
     }
-
-    if (video) {
-      video.addEventListener('timeupdate', handleTimeUpdate)
-      video.addEventListener('ended', handleEnded)
-      video.addEventListener('error', handleError)
-      const p = video.play()
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => {
-          // 省电模式或策略拦截自动播放时直接进入定格图标+四字开场阶段，不卡死
-          startCharacterReveal()
-        })
-      }
-      // 兜底：若 1.2s 内仍未起播，平滑转入图标与四字阶段
-      schedule(() => {
-        if (!videoStarted && stageRef.current === 'video') {
-          startCharacterReveal()
-        }
-      }, 1200)
-      // 视频最长兜底 3.8s 后必进入四字阶段
-      schedule(() => {
-        if (stageRef.current === 'video') {
-          startCharacterReveal()
-        }
-      }, FALLBACK_VIDEO_MS + 700)
-    } else {
-      startCharacterReveal()
+    img.src = SPRITE_URL
+    if (img.complete && img.naturalWidth > 0) {
+      startSpritePlayback()
     }
 
-    return () => {
-      clearTimers()
-      if (video) {
-        video.removeEventListener('timeupdate', handleTimeUpdate)
-        video.removeEventListener('ended', handleEnded)
-        video.removeEventListener('error', handleError)
+    // 极端弱网兜底：若 4.5s 仍未加载出精灵图，直接进入定格图标与四字阶段
+    schedule(() => {
+      if (!cancelled && !started && stageRef.current === 'video') {
+        startCharacterReveal()
       }
+    }, SPRITE_LOAD_TIMEOUT_MS)
+
+    return () => {
+      cancelled = true
+      clearTimers()
     }
   }, [clearTimers, schedule, startCharacterReveal, visible])
 
@@ -219,9 +235,13 @@ export function SplashIntro() {
   }
 
   const showIcon = stage !== 'video'
-  const showProgress = stage === 'reveal'
+  const showProgress = stage === 'video' || stage === 'reveal'
   const showTapPrompt = stage === 'ready'
   const showTopAutoLogin = stage === 'autologin' || (stage === 'exiting' && autoLoginEnabled)
+  const spriteCol = spriteFrame % SPRITE_COLS
+  const spriteRow = Math.floor(spriteFrame / SPRITE_COLS)
+  const spritePosX = `${(spriteCol / (SPRITE_COLS - 1)) * 100}%`
+  const spritePosY = `${(spriteRow / (SPRITE_ROWS - 1)) * 100}%`
 
   return (
     <div
@@ -261,14 +281,13 @@ export function SplashIntro() {
 
       <div className="df-splash-arena">
         <div className="df-splash-media-box">
-          <video
-            ref={videoRef}
-            className={`df-splash-video${showIcon ? ' is-hidden' : ''}`}
-            src="/splash-intro.mp4"
-            autoPlay
-            muted
-            playsInline
-            preload="auto"
+          <div
+            className={`df-splash-sprite${spriteReady ? ' is-ready' : ''}${showIcon ? ' is-hidden' : ''}`}
+            style={{
+              backgroundImage: `url(${SPRITE_URL})`,
+              backgroundPosition: `${spritePosX} ${spritePosY}`,
+            }}
+            aria-hidden="true"
           />
           <img
             className={`df-splash-brand-static${showIcon ? ' is-shown' : ''}${stage === 'ready' ? ' is-idle' : ''}`}
