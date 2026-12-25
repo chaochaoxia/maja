@@ -54,8 +54,10 @@
   },
   "plugins": {
     "updater": {
+      "dangerousInsecureTransportProtocol": true,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAzNjA4NzcxOTEzOEQ3QTEKUldTaDF6aVJjWWRnQTdQemYxZ1ptSTQyOHI0VVlnRFQyNjVVbFFRTWVKQWFaMWMxMVJYNTF5WHoK",
       "endpoints": [
+        "http://175.178.88.75:8088/downloads/latest.json",
         "https://github.com/chaochaoxia/maja/releases/latest/download/latest.json"
       ],
       "windows": {
