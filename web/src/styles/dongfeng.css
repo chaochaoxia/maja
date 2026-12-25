@@ -319,6 +319,357 @@ body:has(.df-stage) {
   transform: scale(0.97);
 }
 
+/* ==========================================================================
+   LOBBY GAME HUD TOP BAR (方案 1：左上立体鎏金名片 + 右上 2.5D 玉盘金章圆钮)
+   ========================================================================== */
+
+.df-lobby-hud-nav {
+  align-items: center;
+  gap: 12px;
+}
+
+.df-hud-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.df-hud-profile-plate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 5px 15px 5px 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(16, 62, 47, 0.94), rgba(5, 28, 21, 0.96));
+  border: 1.5px solid rgba(234, 199, 116, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 214, 0.34),
+    0 6px 18px rgba(0, 0, 0, 0.44);
+  color: var(--df-ink);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.df-hud-profile-plate.is-guest {
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .df-hud-profile-plate:not(.is-guest):hover {
+    border-color: #fde8a5;
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 248, 220, 0.45),
+      0 8px 22px rgba(0, 0, 0, 0.52),
+      0 0 16px rgba(234, 199, 116, 0.2);
+  }
+}
+
+.df-hud-profile-plate:not(.is-guest):active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.df-hud-avatar-ring {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  padding: 2px;
+  background: linear-gradient(145deg, #fde69b, #b67e20);
+  box-shadow: 0 2px 10px rgba(234, 199, 116, 0.34);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.df-hud-avatar-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #082d23;
+  display: grid;
+  place-items: center;
+  color: var(--df-gold-bright);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.df-hud-avatar-inner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.df-hud-profile-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.df-hud-profile-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.df-hud-profile-top strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fffdf7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 132px;
+}
+
+.df-hud-exp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-hud-exp-bar {
+  width: 84px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.df-hud-exp-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399, #f6df9b);
+}
+
+.df-hud-exp-row em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgba(246, 223, 155, 0.85);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.df-hud-guest-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(235, 112, 92, 0.4);
+  background: rgba(214, 72, 54, 0.14);
+  color: #ffc5ba;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.df-hud-coins {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.df-hud-coin-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--df-gold-bright);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.14s ease;
+}
+
+.df-hud-coin-btn > span:last-child {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.df-hud-coin-btn.is-admin > span:last-child {
+  color: #a7f3d0;
+}
+
+.df-hud-coin-disc {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 32% 26%, rgba(30, 108, 82, 0.96), rgba(6, 34, 25, 0.98) 72%);
+  border: 1.5px solid rgba(234, 199, 116, 0.72);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 246, 212, 0.4),
+    0 4px 0 #02120e,
+    0 8px 16px rgba(0, 0, 0, 0.5);
+  color: #fae4a2;
+  transition: box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.df-hud-coin-disc.is-crimson {
+  background: radial-gradient(circle at 32% 26%, #dc2626, #7f1d1d 76%);
+  border-color: #fde68a;
+  color: #fff7db;
+}
+
+.df-hud-coin-disc.is-emerald {
+  background: radial-gradient(circle at 32% 26%, #10b981, #064e3b 76%);
+  border-color: #a7f3d0;
+  color: #ecfdf5;
+}
+
+@media (hover: hover) {
+  .df-hud-coin-btn:hover {
+    transform: translateY(-2px);
+  }
+  .df-hud-coin-btn:hover .df-hud-coin-disc {
+    border-color: #fff2c2;
+    box-shadow:
+      inset 0 1px 2px rgba(255, 250, 224, 0.52),
+      0 5px 0 #02120e,
+      0 10px 20px rgba(0, 0, 0, 0.55),
+      0 0 14px rgba(234, 199, 116, 0.28);
+  }
+}
+
+.df-hud-coin-btn:active {
+  transform: translateY(2px) scale(0.95);
+}
+
+.df-hud-coin-btn:active .df-hud-coin-disc {
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.45),
+    0 2px 0 #02120e;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .df-lobby-hud-nav {
+    flex-wrap: nowrap;
+    padding: max(12px, env(safe-area-inset-top)) 12px 6px;
+    gap: 8px;
+  }
+
+  .df-hud-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .df-hud-profile-plate {
+    gap: 6px;
+    padding: 4px 10px 4px 4px;
+    max-width: 100%;
+  }
+
+  .df-hud-avatar-ring {
+    width: 32px;
+    height: 32px;
+  }
+
+  .df-hud-profile-top strong {
+    font-size: 12px;
+    max-width: 72px;
+  }
+
+  .df-hud-profile-top .df-lv-badge {
+    font-size: 9.5px;
+    padding: 1px 5px;
+  }
+
+  .df-hud-profile-top .df-lv-badge i {
+    display: none;
+  }
+
+  .df-hud-exp-bar {
+    width: 52px;
+    height: 5px;
+  }
+
+  .df-hud-exp-row em {
+    font-size: 9.5px;
+  }
+
+  .df-hud-coins {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .df-hud-coin-disc {
+    width: 33px;
+    height: 33px;
+  }
+
+  .df-hud-coin-disc svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .df-hud-coin-btn > span:last-child {
+    font-size: 9.5px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .df-lobby-hud-nav {
+    padding: max(10px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 4px max(20px, env(safe-area-inset-left));
+  }
+
+  .df-hud-profile-plate {
+    padding: 4px 12px 4px 5px;
+    gap: 8px;
+  }
+
+  .df-hud-avatar-ring {
+    width: 36px;
+    height: 36px;
+  }
+
+  .df-hud-profile-top strong {
+    font-size: 13px;
+  }
+
+  .df-hud-coins {
+    gap: 10px;
+  }
+
+  .df-hud-coin-disc {
+    width: 36px;
+    height: 36px;
+  }
+
+  .df-hud-coin-disc svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .df-hud-coin-btn > span:last-child {
+    font-size: 10px;
+  }
+}
+
 .df-glass-card {
   position: relative;
   border-radius: 22px;
@@ -642,6 +993,171 @@ body:has(.df-stage) {
   background: linear-gradient(180deg, rgba(252, 228, 162, 0.26), rgba(214, 166, 72, 0.18));
   color: var(--df-gold-bright);
   box-shadow: inset 0 0 0 1px var(--df-gold);
+}
+
+.df-lobby-game-cards {
+  display: grid;
+  gap: 12px;
+}
+
+.df-lobby-page-layout .df-lobby-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 0;
+}
+
+.df-game-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.df-game-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .df-game-card:not(:disabled):hover {
+    transform: translateY(-2px);
+  }
+}
+
+.df-game-card:not(:disabled):active {
+  transform: translateY(2px) scale(0.985);
+}
+
+.df-game-card-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.df-game-card-crimson {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 14px 18px;
+  text-align: left;
+  background:
+    radial-gradient(circle at 86% 22%, rgba(254, 226, 150, 0.28), transparent 46%),
+    linear-gradient(145deg, #c8322b 0%, #8f1c18 58%, #5e100d 100%);
+  border: 1.5px solid rgba(253, 224, 138, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.45),
+    0 5px 0 #3f0a08,
+    0 12px 26px rgba(0, 0, 0, 0.52);
+}
+
+.df-game-card-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.df-game-card-crimson strong {
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fff7dc;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.df-game-card-crimson small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(253, 230, 168, 0.88);
+}
+
+.df-game-card-jade,
+.df-game-card-amber,
+.df-game-card-slate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 8px;
+  text-align: center;
+}
+
+.df-game-card-jade strong,
+.df-game-card-amber strong,
+.df-game-card-slate strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.df-game-card-jade {
+  background:
+    radial-gradient(circle at 85% 18%, rgba(110, 231, 183, 0.22), transparent 52%),
+    linear-gradient(145deg, #135c44 0%, #093829 60%, #052219 100%);
+  border: 1.5px solid rgba(110, 231, 183, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(209, 250, 229, 0.28),
+    0 4px 0 #03150f,
+    0 10px 20px rgba(0, 0, 0, 0.45);
+  color: #d1fae5;
+}
+
+.df-game-card-amber {
+  background:
+    radial-gradient(circle at 85% 18%, rgba(251, 191, 36, 0.24), transparent 52%),
+    linear-gradient(145deg, #3c3419 0%, #241e0d 62%, #151107 100%);
+  border: 1.5px solid rgba(234, 199, 116, 0.54);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.26),
+    0 4px 0 #0d0a04,
+    0 10px 20px rgba(0, 0, 0, 0.45);
+  color: #fde68a;
+}
+
+.df-game-card-slate {
+  background:
+    radial-gradient(circle at 85% 18%, rgba(125, 211, 252, 0.18), transparent 52%),
+    linear-gradient(145deg, #143642 0%, #0a2029 62%, #051318 100%);
+  border: 1.5px solid rgba(125, 211, 252, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.22),
+    0 4px 0 #030b0f,
+    0 10px 20px rgba(0, 0, 0, 0.45);
+  color: #bae6fd;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .df-lobby-game-cards {
+    gap: 8px;
+  }
+
+  .df-game-card-crimson {
+    padding: 10px 14px;
+  }
+
+  .df-game-card-crimson strong {
+    font-size: 16px;
+  }
+
+  .df-game-card-jade,
+  .df-game-card-amber,
+  .df-game-card-slate {
+    padding: 8px 6px;
+    gap: 4px;
+  }
+
+  .df-game-card-jade strong,
+  .df-game-card-amber strong,
+  .df-game-card-slate strong {
+    font-size: 12px;
+  }
 }
 
 .df-lobby-actions {
@@ -7463,13 +7979,20 @@ body:has(.df-stage) {
   }
 
   .df-lobby-layout.df-lobby-page-layout {
-    gap: 10px;
-    padding: clamp(24px, 4.5dvh, 42px) 14px max(14px, env(safe-area-inset-bottom));
-    align-content: start;
+    gap: 18px;
+    padding: 12px 14px max(24px, env(safe-area-inset-bottom));
+    align-content: center;
   }
 
   .df-lobby-page-layout .df-lobby-hero {
-    display: none;
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 4px;
+  }
+
+  .df-lobby-page-layout .df-hero-copy h1 {
+    font-size: 36px;
   }
 
   .df-lobby-page-layout .df-lobby-card {
