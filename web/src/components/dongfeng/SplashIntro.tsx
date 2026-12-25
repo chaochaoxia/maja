@@ -7,7 +7,7 @@ const SPRITE_URL = '/splash-intro-sprite.jpg'
 const SPRITE_COLS = 8
 const SPRITE_ROWS = 8
 const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS
-const SPRITE_DURATION_MS = 2960
+const SPRITE_DURATION_MS = 2000
 const SPRITE_LOAD_TIMEOUT_MS = 5000
 const AUTO_LOGIN_HOLD_MS = 1000
 const EXIT_FADE_MS = 480
@@ -136,32 +136,32 @@ export function SplashIntro() {
       setShownCount(1)
       setProgressVisual(62)
       triggerShake()
-    }, 240)
+    }, 120)
 
     // 2. 右上「狗」：二哈 Q 弹跳歪头
     schedule(() => {
       setShownCount(2)
       setProgressVisual(75)
-    }, 840)
+    }, 420)
 
     // 3. 左下「红」：朱砂大印盖章 + 震屏
     schedule(() => {
       setShownCount(3)
       setProgressVisual(88)
       triggerShake()
-    }, 1440)
+    }, 720)
 
     // 4. 右下「中」：720° 飞牌暴击
     schedule(() => {
       setShownCount(4)
       setProgressVisual(100)
-    }, 2040)
+    }, 1020)
 
     // 100% 停顿一下 → 切换为「点击任意处进入游戏」并持续等待用户点击
     schedule(() => {
       stageRef.current = 'ready'
       setStage('ready')
-    }, 2800)
+    }, 1400)
   }, [schedule, setProgressVisual, triggerShake])
 
   useEffect(() => {

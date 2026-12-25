@@ -13,7 +13,23 @@ const dir = path.resolve(parseArg('--dir', 'release-assets'))
 const tag = parseArg('--tag', '').trim()
 const repo = parseArg('--repo', 'chaochaoxia/maja').trim()
 const customBaseUrl = parseArg('--base-url', '').trim().replace(/\/+$/, '')
-const notes = parseArg('--notes', '').trim()
+const notesArg = parseArg('--notes', '').trim()
+const notesFileArg = parseArg('--notes-file', '').trim()
+
+function loadReleaseNotes() {
+  if (notesArg) return notesArg
+  const candidate = notesFileArg
+    ? path.resolve(notesFileArg)
+    : path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'RELEASE_NOTES.md')
+  if (!fs.existsSync(candidate)) return ''
+  return fs
+    .readFileSync(candidate, 'utf8')
+    .replace(/^#+\s*/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .trim()
+}
+
+const notes = loadReleaseNotes()
 
 if (!tag) {
   console.error(

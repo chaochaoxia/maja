@@ -10518,7 +10518,7 @@ body:has(.df-stage) {
 
 .df-splash-char-sai.is-in {
   opacity: 1;
-  animation: df-fx-smash-wall 0.56s cubic-bezier(0.18, 0.92, 0.32, 1.15) forwards;
+  animation: df-fx-smash-wall 0.34s cubic-bezier(0.18, 0.92, 0.32, 1.15) forwards;
 }
 
 .df-splash-crack {
@@ -10528,17 +10528,17 @@ body:has(.df-stage) {
 }
 
 .df-splash-char-sai.is-in .df-splash-crack {
-  animation: df-fx-crack-flash 0.65s ease-out 0.14s forwards;
+  animation: df-fx-crack-flash 0.38s ease-out 0.08s forwards;
 }
 
 .df-splash-char-gou.is-in {
   opacity: 1;
-  animation: df-fx-dog-bounce 0.68s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+  animation: df-fx-dog-bounce 0.38s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
 }
 
 .df-splash-char-hong.is-in {
   opacity: 1;
-  animation: df-fx-stamp-drop 0.52s cubic-bezier(0.2, 0.95, 0.35, 1.05) forwards;
+  animation: df-fx-stamp-drop 0.32s cubic-bezier(0.2, 0.95, 0.35, 1.05) forwards;
 }
 
 .df-splash-stamp-ring {
@@ -10551,12 +10551,12 @@ body:has(.df-stage) {
 }
 
 .df-splash-char-hong.is-in .df-splash-stamp-ring {
-  animation: df-fx-stamp-wave 0.65s ease-out 0.16s forwards;
+  animation: df-fx-stamp-wave 0.38s ease-out 0.09s forwards;
 }
 
 .df-splash-char-zhong.is-in {
   opacity: 1;
-  animation: df-fx-spin-slash 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: df-fx-spin-slash 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .df-splash-burst {
@@ -10566,7 +10566,7 @@ body:has(.df-stage) {
 }
 
 .df-splash-char-zhong.is-in .df-splash-burst {
-  animation: df-fx-burst-pop 0.65s ease-out 0.28s forwards;
+  animation: df-fx-burst-pop 0.38s ease-out 0.14s forwards;
 }
 
 .df-splash-bottom-zone {

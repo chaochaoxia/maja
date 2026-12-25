@@ -21,7 +21,7 @@ on:
       release_tag:
         description: 'Release 版本号标签（须与 tauri.conf.json 中 version 一致，如 v1.0.0）'
         required: false
-        default: 'v1.1.0'
+        default: 'v1.1.1'
         type: string
   push:
     tags:
@@ -323,8 +323,9 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.value }}
           name: "Maja · 塞狗红中 ${{ steps.tag.outputs.value }}"
+          body_path: RELEASE_NOTES.md
           draft: false
           prerelease: false
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             release-assets/*
