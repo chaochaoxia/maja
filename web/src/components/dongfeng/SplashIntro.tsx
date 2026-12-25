@@ -12,6 +12,16 @@ const SPRITE_LOAD_TIMEOUT_MS = 5000
 const AUTO_LOGIN_HOLD_MS = 1000
 const EXIT_FADE_MS = 480
 
+const SPLASH_BOOT_HINTS = [
+  '正在给塞狗塞红中…',
+  '塞狗正在叼红中赶来…',
+  '正在掰塞狗嘴塞牌…',
+  '塞狗把红中藏沙发底了…',
+  '正在哄塞狗把红中吐出来…',
+  '塞狗偷吃了两张红中…',
+  '正在给塞狗顺毛开局…',
+] as const
+
 type SplashStage = 'video' | 'reveal' | 'ready' | 'autologin' | 'exiting'
 
 function shouldShowSplash(): boolean {
@@ -50,6 +60,9 @@ export function SplashIntro() {
   const [autoLoginDone, setAutoLoginDone] = useState(false)
   const [autoLoginEnabled] = useState<boolean>(() => hasAutoLoginIdentity())
   const [spriteReady, setSpriteReady] = useState(false)
+  const [bootHint] = useState<string>(
+    () => SPLASH_BOOT_HINTS[Math.floor(Math.random() * SPLASH_BOOT_HINTS.length)],
+  )
 
   const spriteImgRef = useRef<HTMLImageElement | null>(null)
   const progressFillRef = useRef<HTMLSpanElement | null>(null)
@@ -291,6 +304,7 @@ export function SplashIntro() {
   }
 
   const showIcon = stage !== 'video'
+  const showBootHint = stage === 'video' && !spriteReady
   const showProgress = stage === 'video' || stage === 'reveal'
   const showTapPrompt = stage === 'ready'
   const showTopAutoLogin = stage === 'autologin' || (stage === 'exiting' && autoLoginEnabled)
@@ -333,6 +347,10 @@ export function SplashIntro() {
 
       <div className="df-splash-arena">
         <div className="df-splash-media-box">
+          <div className={`df-splash-boot-hint${showBootHint ? ' is-visible' : ''}`} role="status" aria-live="polite">
+            <span className="df-splash-spinner" aria-hidden="true" />
+            <span>{bootHint}</span>
+          </div>
           <div
             className={`df-splash-sprite-mask${spriteReady ? ' is-ready' : ''}${showIcon ? ' is-hidden' : ''}`}
             aria-hidden="true"

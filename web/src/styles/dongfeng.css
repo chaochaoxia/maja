@@ -9721,6 +9721,27 @@ body:has(.df-stage) {
   place-items: center;
 }
 
+.df-splash-boot-hint {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: rgba(246, 223, 155, 0.88);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.df-splash-boot-hint.is-visible {
+  opacity: 1;
+}
+
 .df-splash-sprite-mask {
   position: relative;
   width: 100%;
