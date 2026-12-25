@@ -4,11 +4,11 @@ import { bindAudioUnlock } from '../../lib/sound'
 
 const SPLASH_SESSION_KEY = 'maja.splashShown'
 const SPRITE_URL = '/splash-intro-sprite.jpg'
-const SPRITE_COLS = 6
-const SPRITE_ROWS = 6
+const SPRITE_COLS = 9
+const SPRITE_ROWS = 8
 const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS
-const SPRITE_DURATION_MS = 2900
-const SPRITE_LOAD_TIMEOUT_MS = 4500
+const SPRITE_DURATION_MS = 2960
+const SPRITE_LOAD_TIMEOUT_MS = 5000
 const AUTO_LOGIN_HOLD_MS = 1000
 const EXIT_FADE_MS = 480
 
@@ -51,8 +51,10 @@ export function SplashIntro() {
   const [autoLoginDone, setAutoLoginDone] = useState(false)
   const [autoLoginEnabled] = useState<boolean>(() => hasAutoLoginIdentity())
   const [spriteReady, setSpriteReady] = useState(false)
-  const [spriteFrame, setSpriteFrame] = useState(0)
 
+  const spriteImgRef = useRef<HTMLImageElement | null>(null)
+  const progressFillRef = useRef<HTMLSpanElement | null>(null)
+  const progressPctRef = useRef<HTMLElement | null>(null)
   const stageRef = useRef<SplashStage>('video')
   const timersRef = useRef<number[]>([])
   const rafRef = useRef<number | null>(null)
@@ -153,13 +155,25 @@ export function SplashIntro() {
     let cancelled = false
     let started = false
 
+    const applyFrame = (frame: number) => {
+      const el = spriteImgRef.current
+      if (!el) return
+      const col = frame % SPRITE_COLS
+      const row = Math.floor(frame / SPRITE_COLS)
+      const tx = -((col / SPRITE_COLS) * 100)
+      const ty = -((row / SPRITE_ROWS) * 100)
+      el.style.transform = `translate3d(${tx}%, ${ty}%, 0)`
+    }
+
     const startSpritePlayback = () => {
       if (cancelled || started || stageRef.current !== 'video') {
         return
       }
       started = true
+      applyFrame(0)
       setSpriteReady(true)
       const t0 = performance.now()
+      let lastFrame = 0
       let lastPct = -1
       const step = (now: number) => {
         if (cancelled || stageRef.current !== 'video') {
@@ -167,43 +181,76 @@ export function SplashIntro() {
         }
         const elapsed = now - t0
         if (elapsed >= SPRITE_DURATION_MS) {
-          setSpriteFrame(SPRITE_FRAMES - 1)
+          applyFrame(SPRITE_FRAMES - 1)
           setProgress(50)
           startCharacterReveal()
           return
         }
         const ratio = elapsed / SPRITE_DURATION_MS
         const nextFrame = Math.min(SPRITE_FRAMES - 1, Math.floor(ratio * SPRITE_FRAMES))
-        setSpriteFrame(nextFrame)
-        const nextPct = Math.min(50, Math.round(ratio * 50))
+        if (nextFrame !== lastFrame) {
+          lastFrame = nextFrame
+          applyFrame(nextFrame)
+        }
+        const pctFloat = Math.min(50, ratio * 50)
+        if (progressFillRef.current) {
+          progressFillRef.current.style.width = `${pctFloat.toFixed(2)}%`
+        }
+        const nextPct = Math.round(pctFloat)
         if (nextPct !== lastPct) {
           lastPct = nextPct
-          setProgress(nextPct)
+          if (progressPctRef.current) {
+            progressPctRef.current.textContent = `${nextPct}%`
+          }
         }
         rafRef.current = window.requestAnimationFrame(step)
       }
       rafRef.current = window.requestAnimationFrame(step)
     }
 
-    const img = new Image()
-    img.onload = () => startSpritePlayback()
-    img.onerror = () => {
-      if (!cancelled && !started) {
-        startCharacterReveal()
+    const img = spriteImgRef.current
+    const onDecoded = () => {
+      if (!cancelled) {
+        startSpritePlayback()
       }
     }
-    img.src = SPRITE_URL
-    if (img.complete && img.naturalWidth > 0) {
-      startSpritePlayback()
+    const triggerDecode = (el: HTMLImageElement) => {
+      if (typeof el.decode === 'function') {
+        el.decode().catch(() => undefined).finally(onDecoded)
+      } else {
+        onDecoded()
+      }
     }
 
-    // 极端弱网兜底：若 4.5s 仍未加载出精灵图，直接进入定格图标与四字阶段
-    schedule(() => {
-      if (!cancelled && !started && stageRef.current === 'video') {
-        startCharacterReveal()
+    if (img) {
+      const handleLoad = () => triggerDecode(img)
+      const handleError = () => {
+        if (!cancelled && !started) {
+          startCharacterReveal()
+        }
       }
-    }, SPRITE_LOAD_TIMEOUT_MS)
+      img.addEventListener('load', handleLoad)
+      img.addEventListener('error', handleError)
+      if (img.complete && img.naturalWidth > 0) {
+        triggerDecode(img)
+      }
 
+      // 极端弱网兜底：若 5s 仍未加载出精灵图，直接进入定格图标与四字阶段
+      schedule(() => {
+        if (!cancelled && !started && stageRef.current === 'video') {
+          startCharacterReveal()
+        }
+      }, SPRITE_LOAD_TIMEOUT_MS)
+
+      return () => {
+        cancelled = true
+        img.removeEventListener('load', handleLoad)
+        img.removeEventListener('error', handleError)
+        clearTimers()
+      }
+    }
+
+    startCharacterReveal()
     return () => {
       cancelled = true
       clearTimers()
@@ -238,10 +285,6 @@ export function SplashIntro() {
   const showProgress = stage === 'video' || stage === 'reveal'
   const showTapPrompt = stage === 'ready'
   const showTopAutoLogin = stage === 'autologin' || (stage === 'exiting' && autoLoginEnabled)
-  const spriteCol = spriteFrame % SPRITE_COLS
-  const spriteRow = Math.floor(spriteFrame / SPRITE_COLS)
-  const spritePosX = `${(spriteCol / (SPRITE_COLS - 1)) * 100}%`
-  const spritePosY = `${(spriteRow / (SPRITE_ROWS - 1)) * 100}%`
 
   return (
     <div
@@ -282,13 +325,18 @@ export function SplashIntro() {
       <div className="df-splash-arena">
         <div className="df-splash-media-box">
           <div
-            className={`df-splash-sprite${spriteReady ? ' is-ready' : ''}${showIcon ? ' is-hidden' : ''}`}
-            style={{
-              backgroundImage: `url(${SPRITE_URL})`,
-              backgroundPosition: `${spritePosX} ${spritePosY}`,
-            }}
+            className={`df-splash-sprite-mask${spriteReady ? ' is-ready' : ''}${showIcon ? ' is-hidden' : ''}`}
             aria-hidden="true"
-          />
+          >
+            <img
+              ref={spriteImgRef}
+              className="df-splash-sprite-img"
+              src={SPRITE_URL}
+              alt=""
+              draggable={false}
+              decoding="async"
+            />
+          </div>
           <img
             className={`df-splash-brand-static${showIcon ? ' is-shown' : ''}${stage === 'ready' ? ' is-idle' : ''}`}
             src="/brand-icon.png"
@@ -440,9 +488,15 @@ export function SplashIntro() {
       <div className="df-splash-bottom-zone">
         <div className={`df-splash-progress-wrap${showProgress ? ' is-visible' : ' is-hidden'}`} aria-label="加载进度">
           <div className="df-splash-progress-rail">
-            <span className="df-splash-progress-fill" style={{ width: `${progress}%` }} />
+            <span
+              ref={progressFillRef}
+              className={`df-splash-progress-fill${stage === 'video' ? ' is-live' : ''}`}
+              style={{ width: `${progress}%` }}
+            />
           </div>
-          <em className="df-splash-progress-pct">{progress}%</em>
+          <em ref={progressPctRef} className="df-splash-progress-pct">
+            {progress}%
+          </em>
         </div>
         <div className={`df-splash-tap-tip${showTapPrompt ? ' is-visible' : ''}`}>✦ 点击任意处进入游戏 ✦</div>
       </div>
