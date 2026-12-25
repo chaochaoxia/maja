@@ -1,6 +1,6 @@
 [package]
 name = "maja-desktop"
-version = "1.1.0"
+version = "1.1.1"
 description = "Maja · 塞狗红中 私人麻将在线对战桌面客户端"
 authors = ["Maja"]
 edition = "2021"
