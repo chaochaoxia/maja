@@ -45,7 +45,6 @@ function hasAutoLoginIdentity(): boolean {
 export function SplashIntro() {
   const [visible, setVisible] = useState<boolean>(() => shouldShowSplash())
   const [stage, setStage] = useState<SplashStage>('video')
-  const [progress, setProgress] = useState(0)
   const [shownCount, setShownCount] = useState(0) // 0..4: 塞 -> 狗 -> 红 -> 中
   const [shaking, setShaking] = useState(false)
   const [autoLoginDone, setAutoLoginDone] = useState(false)
@@ -58,6 +57,16 @@ export function SplashIntro() {
   const stageRef = useRef<SplashStage>('video')
   const timersRef = useRef<number[]>([])
   const rafRef = useRef<number | null>(null)
+
+  const setProgressVisual = useCallback((pct: number) => {
+    const clamped = Math.max(0, Math.min(100, pct))
+    if (progressFillRef.current) {
+      progressFillRef.current.style.width = `${clamped.toFixed(2)}%`
+    }
+    if (progressPctRef.current) {
+      progressPctRef.current.textContent = `${Math.round(clamped)}%`
+    }
+  }, [])
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -107,32 +116,32 @@ export function SplashIntro() {
     }
     stageRef.current = 'reveal'
     setStage('reveal')
-    setProgress((prev) => Math.max(prev, 50))
+    setProgressVisual(50)
 
     // 1. 左上「塞」：重锤砸墙 + 震屏
     schedule(() => {
       setShownCount(1)
-      setProgress(62)
+      setProgressVisual(62)
       triggerShake()
     }, 240)
 
     // 2. 右上「狗」：二哈 Q 弹跳歪头
     schedule(() => {
       setShownCount(2)
-      setProgress(75)
+      setProgressVisual(75)
     }, 840)
 
     // 3. 左下「红」：朱砂大印盖章 + 震屏
     schedule(() => {
       setShownCount(3)
-      setProgress(88)
+      setProgressVisual(88)
       triggerShake()
     }, 1440)
 
     // 4. 右下「中」：720° 飞牌暴击
     schedule(() => {
       setShownCount(4)
-      setProgress(100)
+      setProgressVisual(100)
     }, 2040)
 
     // 100% 停顿一下 → 切换为「点击任意处进入游戏」并持续等待用户点击
@@ -140,7 +149,7 @@ export function SplashIntro() {
       stageRef.current = 'ready'
       setStage('ready')
     }, 2800)
-  }, [schedule, triggerShake])
+  }, [schedule, setProgressVisual, triggerShake])
 
   useEffect(() => {
     if (!visible) {
@@ -182,7 +191,7 @@ export function SplashIntro() {
         const elapsed = now - t0
         if (elapsed >= SPRITE_DURATION_MS) {
           applyFrame(SPRITE_FRAMES - 1)
-          setProgress(50)
+          setProgressVisual(50)
           startCharacterReveal()
           return
         }
@@ -255,7 +264,7 @@ export function SplashIntro() {
       cancelled = true
       clearTimers()
     }
-  }, [clearTimers, schedule, startCharacterReveal, visible])
+  }, [clearTimers, schedule, setProgressVisual, startCharacterReveal, visible])
 
   const handleEnterClick = () => {
     if (stageRef.current !== 'ready') {
@@ -491,11 +500,10 @@ export function SplashIntro() {
             <span
               ref={progressFillRef}
               className={`df-splash-progress-fill${stage === 'video' ? ' is-live' : ''}`}
-              style={{ width: `${progress}%` }}
             />
           </div>
           <em ref={progressPctRef} className="df-splash-progress-pct">
-            {progress}%
+            0%
           </em>
         </div>
         <div className={`df-splash-tap-tip${showTapPrompt ? ' is-visible' : ''}`}>✦ 点击任意处进入游戏 ✦</div>

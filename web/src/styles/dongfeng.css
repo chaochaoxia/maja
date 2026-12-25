@@ -296,6 +296,8 @@ body:has(.df-stage) {
   font-weight: 650;
   white-space: nowrap;
   flex-shrink: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 }
 
@@ -303,10 +305,18 @@ body:has(.df-stage) {
   flex-shrink: 0;
 }
 
-.df-nav-btn:hover {
-  background: rgba(230, 198, 117, 0.15);
-  border-color: var(--df-gold);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .df-nav-btn:hover {
+    background: rgba(230, 198, 117, 0.15);
+    border-color: var(--df-gold);
+    transform: translateY(-1px);
+  }
+}
+
+.df-nav-btn:active {
+  background: rgba(230, 198, 117, 0.22);
+  border-color: var(--df-gold-bright);
+  transform: scale(0.97);
 }
 
 .df-glass-card {
@@ -4844,7 +4854,28 @@ body:has(.df-stage) {
 @media (orientation: landscape) and (max-height: 560px) {
   /* --- Shell Nav, Lobby & Waiting Room in Landscape --- */
   .df-shell-nav {
-    padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));
+    position: relative;
+    z-index: 12;
+    flex-shrink: 0;
+    padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 6px max(20px, env(safe-area-inset-left));
+    gap: 8px;
+  }
+
+  .df-nav-left {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .df-nav-right {
+    gap: 6px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .df-nav-right::-webkit-scrollbar {
+    display: none;
   }
 
   .df-brand-seal {
@@ -4863,9 +4894,11 @@ body:has(.df-stage) {
   }
 
   .df-nav-btn {
-    height: 30px;
-    padding: 0 11px;
-    font-size: 12px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    gap: 4px;
   }
 
   .df-lobby-layout {
