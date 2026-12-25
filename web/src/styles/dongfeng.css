@@ -9167,6 +9167,8 @@ body:has(.df-stage) {
   object-fit: contain;
   opacity: 0;
   transform: scale(0.96);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 72%, rgba(0, 0, 0, 0.85) 84%, transparent 99%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 72%, rgba(0, 0, 0, 0.85) 84%, transparent 99%);
   transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
