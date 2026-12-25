@@ -12,6 +12,8 @@ const (
 	EventPlayerTrustee  = "player.trustee"
 	EventPlayerChat     = "player.chat"
 	EventTableChat      = "table.chat"
+	EventPlayerProp     = "player.prop"
+	EventTableProp      = "table.prop"
 	EventTableEffect    = "table.effect"
 	EventRoomDismissed  = "room.dismissed"
 	EventContinueVote   = "room.continue_vote"
@@ -71,6 +73,10 @@ type TablePlayerSnapshot struct {
 	Level int `json:"level,omitempty"`
 	// Title 表示已登录玩家的等级称号（游客为空）。
 	Title string `json:"title,omitempty"`
+	// Badges 表示已登录玩家精选成就徽章（供牌桌资料卡展示）。
+	Badges []domain.SeatBadge `json:"badges,omitempty"`
+	// BadgeCount 表示已登录玩家已点亮徽章总数。
+	BadgeCount int `json:"badgeCount,omitempty"`
 	// Owner 表示该玩家是否为当前房间房主。
 	Owner bool `json:"owner,omitempty"`
 	// Score 表示该玩家当前整场累计总分。
@@ -257,6 +263,26 @@ type PlayerChat struct {
 type PlayerTrusteeRequest struct {
 	// Enabled 表示是否开启智能托管。
 	Enabled bool `json:"enabled"`
+}
+
+// PlayerPropRequest 表示客户端向指定对手扔出的互动道具请求。
+type PlayerPropRequest struct {
+	// TargetSeat 表示目标对手的物理座位索引。
+	TargetSeat int `json:"targetSeat"`
+	// Prop 表示道具标识（flower / cheers / clock / slipper）。
+	Prop string `json:"prop"`
+}
+
+// TablePropEvent 表示服务端广播给全桌的互动道具飞行事件。
+type TablePropEvent struct {
+	ID         string `json:"id"`
+	RoomCode   string `json:"roomCode"`
+	FromSeat   int    `json:"fromSeat"`
+	FromName   string `json:"fromName"`
+	TargetSeat int    `json:"targetSeat"`
+	TargetName string `json:"targetName"`
+	Prop       string `json:"prop"`
+	SentAt     string `json:"sentAt"`
 }
 
 // TableChatMessage 表示服务端广播给房间全员的聊天消息。

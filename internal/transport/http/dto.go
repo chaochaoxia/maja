@@ -30,6 +30,10 @@ type createRoomRequest struct {
 	RuleConfig *domain.RoomRuleConfig `json:"ruleConfig,omitempty"`
 	// Password 表示可选的房间加入密码（留空为公开房）。
 	Password string `json:"password,omitempty"`
+	// BotCount 表示单人模式填充的人机数量（0 / 1 / 3）。
+	BotCount int `json:"botCount,omitempty"`
+	// BotDifficulty 表示单人模式人机难度（easy / normal / hard）。
+	BotDifficulty string `json:"botDifficulty,omitempty"`
 }
 
 // joinRoomRequest 表示入房接口的请求体。

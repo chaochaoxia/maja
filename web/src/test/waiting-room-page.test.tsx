@@ -99,7 +99,7 @@ describe('WaitingRoomPage', () => {
       expect(mockedGetRoom).toHaveBeenCalledWith('824613')
     })
     expect(await screen.findByText('房号 824613')).toBeInTheDocument()
-    expect(screen.getByText('2-4 人可开局')).toBeInTheDocument()
+    expect(screen.getByText('2/4')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '开始对局' })).toBeDisabled()
     expect(mockedConnectRoomSocket).toHaveBeenCalledWith('824613', 'token-p2')
   })

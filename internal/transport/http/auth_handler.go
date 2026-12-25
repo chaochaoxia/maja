@@ -16,6 +16,7 @@ type authService interface {
 	Authenticate(token string) (domain.User, bool)
 	UpdateProfile(token string, nickname string, avatar string) (domain.User, error)
 	ChangePassword(token string, oldPassword string, newPassword string, confirmPassword string) error
+	GetLeaderboard(viewerUserID string, limit int) service.LeaderboardResponse
 }
 
 type registerRequest struct {

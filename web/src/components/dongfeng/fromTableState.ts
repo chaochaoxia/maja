@@ -75,11 +75,14 @@ export function toDongfengTable({ state, displayHand, separateDraw, countdown }:
     }
     const melds = normalizeMelds(player.melds)
     return {
+      seatIndex: player.seatIndex,
       name: player.nickname,
       score: String(player.score),
       avatar: player.avatar,
       level: player.level,
       title: player.title,
+      badges: player.badges,
+      badgeCount: player.badgeCount,
       wind: SEAT_WINDS[player.seatIndex % 4],
       online: player.online,
       trustee: Boolean(player.trustee),

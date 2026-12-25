@@ -98,9 +98,10 @@ type User struct {
 	Level           int    `json:"level"`
 	Title           string `json:"title"`
 	CurrentLevelExp int    `json:"currentLevelExp"`
-	NextLevelExp    int    `json:"nextLevelExp"`
-	MaxLevel        bool   `json:"maxLevel"`
-	CreatedAt       string `json:"createdAt,omitempty"`
+	NextLevelExp    int                `json:"nextLevelExp"`
+	MaxLevel        bool               `json:"maxLevel"`
+	Achievements    []AchievementBadge `json:"achievements,omitempty"`
+	CreatedAt       string             `json:"createdAt,omitempty"`
 }
 
 // ExpReward 记录单个登录玩家在一小局结算中获得的经验与升级变化。
@@ -113,8 +114,9 @@ type ExpReward struct {
 	TotalExp    int    `json:"totalExp"`
 	LevelBefore int    `json:"levelBefore"`
 	LevelAfter  int    `json:"levelAfter"`
-	TitleAfter  string `json:"titleAfter"`
-	LeveledUp   bool   `json:"leveledUp,omitempty"`
+	TitleAfter      string              `json:"titleAfter"`
+	LeveledUp       bool                `json:"leveledUp,omitempty"`
+	NewAchievements []AchievementUnlock `json:"newAchievements,omitempty"`
 }
 
 // IsCustomAvatarDataURL 判断字符串是否为允许的 Base64 图片 Data URL。

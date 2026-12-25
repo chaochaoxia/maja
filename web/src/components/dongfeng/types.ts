@@ -1,3 +1,5 @@
+import type { SeatBadge } from '../../types/protocol'
+
 export type HandCard = {
   id: string
   tile: string
@@ -7,11 +9,14 @@ export type HandCard = {
 export type SeatDirection = 'self' | 'right' | 'top' | 'left'
 
 export type SeatSide = {
+  seatIndex?: number
   name: string
   score: string
   avatar?: string
   level?: number
   title?: string
+  badges?: SeatBadge[]
+  badgeCount?: number
   badge?: string
   wind?: string
   online?: boolean

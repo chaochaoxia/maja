@@ -46,6 +46,7 @@ func NewRouter(deps *Dependencies) *gin.Engine {
 	}
 	registerAuthRoutes(router, deps)
 	registerRoomRoutes(router, deps)
+	registerLeaderboardRoutes(router, deps)
 	registerAdminRoutes(router, deps)
 	return router
 }

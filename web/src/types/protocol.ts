@@ -2,6 +2,8 @@ export type RoomStatus = 'waiting' | 'playing' | 'finished'
 
 export type RuleSet = 'classic' | 'hongzhong'
 
+export type BotDifficulty = 'easy' | 'normal' | 'hard'
+
 export type RoomRuleConfig = {
   actingTimeoutSeconds?: 15 | 30 | 60
   maxMultiplier?: 0 | 8 | 16
@@ -9,6 +11,32 @@ export type RoomRuleConfig = {
   classicBirdCount?: 0 | 4 | 6 | 8
   hongzhongBirdCount?: 4 | 6 | 8
   disableNoWildcardDouble?: boolean
+}
+
+export type AchievementBadge = {
+  id: string
+  name: string
+  description: string
+  category: 'tiered' | 'legend'
+  tier: number
+  maxTier: number
+  progress: number
+  nextTarget: number
+  unlocked: boolean
+  unlockedAt?: string
+}
+
+export type AchievementUnlock = {
+  id: string
+  name: string
+  tier: number
+  upgraded?: boolean
+}
+
+export type SeatBadge = {
+  id: string
+  name: string
+  tier: number
 }
 
 export type UserProfile = {
@@ -26,12 +54,40 @@ export type UserProfile = {
   currentLevelExp: number
   nextLevelExp: number
   maxLevel: boolean
+  achievements?: AchievementBadge[]
   createdAt?: string
 }
 
 export type GuestIdentity = {
   nickname: string
   avatar: string
+}
+
+export type LeaderboardEntry = {
+  rank: number
+  userId: string
+  nickname: string
+  avatar: string
+  level: number
+  title: string
+  value: number
+  valueLabel: string
+  secondary: string
+  roundsPlayed: number
+  isSelf?: boolean
+}
+
+export type LeaderboardBoard = {
+  key: 'god' | 'dianpao' | 'hongzhong' | 'draw' | string
+  title: string
+  subtitle: string
+  metricLabel: string
+  entries: LeaderboardEntry[]
+  selfEntry?: LeaderboardEntry | null
+}
+
+export type LeaderboardResponse = {
+  boards: LeaderboardBoard[]
 }
 
 export type ExpReward = {
@@ -45,6 +101,7 @@ export type ExpReward = {
   levelAfter: number
   titleAfter: string
   leveledUp?: boolean
+  newAchievements?: AchievementUnlock[]
 }
 
 export type Seat = {
@@ -56,7 +113,10 @@ export type Seat = {
   avatar?: string
   level?: number
   title?: string
+  badges?: SeatBadge[]
+  badgeCount?: number
   online: boolean
+  isBot?: boolean
   trustee?: boolean
   owner?: boolean
 }
@@ -65,6 +125,8 @@ export type Room = {
   id: string
   roomCode: string
   joinCode?: string
+  solo?: boolean
+  botDifficulty?: BotDifficulty
   ruleSet?: RuleSet
   ruleConfig?: RoomRuleConfig
   ownerPlayerId: string
@@ -109,6 +171,8 @@ export type PlayerSummary = {
   avatar?: string
   level?: number
   title?: string
+  badges?: SeatBadge[]
+  badgeCount?: number
   owner?: boolean
   score: number
   online: boolean
@@ -245,6 +309,24 @@ export type TableChatEvent = {
   data: TableChatMessage
 }
 
+export type TablePropKind = 'flower' | 'cheers' | 'clock' | 'slipper'
+
+export type TablePropMessage = {
+  id: string
+  roomCode: string
+  fromSeat: number
+  fromName: string
+  targetSeat: number
+  targetName: string
+  prop: TablePropKind
+  sentAt: string
+}
+
+export type TablePropEvent = {
+  type: 'table.prop'
+  data: TablePropMessage
+}
+
 export type TableEffectKind = 'peng' | 'gang' | 'dianpao' | 'zimo'
 
 export type TableEffect = {
@@ -278,6 +360,7 @@ export type TableEvent =
   | ActionRejectedEvent
   | RoomDismissedEvent
   | TableChatEvent
+  | TablePropEvent
   | TableEffectEvent
 
 export type TableStatePayload = {

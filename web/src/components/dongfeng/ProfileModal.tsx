@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Award, Check, KeyRound, LogOut, RotateCcw, Save, Sparkles, User, X } from 'lucide-react'
+import { Award, Check, KeyRound, LogOut, Medal, RotateCcw, Save, Sparkles, User, X } from 'lucide-react'
 import * as api from '../../lib/api'
 import { playCallSound } from '../../lib/sound'
 import type { TableEffect, TableEffectKind, UserProfile } from '../../types/protocol'
+import { AchievementIcon, achievementTierClass, achievementTierLabel } from './AchievementIcon'
 import { AvatarPicker } from './AvatarPicker'
 import { avatarImageSrc } from './avatars'
 import { CallEffectOverlay } from './CallEffectOverlay'
@@ -19,14 +20,14 @@ const PREVIEW_KINDS: Array<{ id: TableEffectKind; label: string; subLabel?: stri
 type Props = {
   open: boolean
   user: UserProfile
-  initialTab?: 'profile' | 'password' | 'levels'
+  initialTab?: 'profile' | 'password' | 'levels' | 'achievements'
   onClose: () => void
   onUpdated: (user: UserProfile) => void
   onLogout?: () => void | Promise<void>
 }
 
 export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUpdated, onLogout }: Props) {
-  const [tab, setTab] = useState<'profile' | 'password' | 'levels'>(initialTab)
+  const [tab, setTab] = useState<'profile' | 'password' | 'levels' | 'achievements'>(initialTab)
   const [nickname, setNickname] = useState(user.nickname)
   const [avatar, setAvatar] = useState(user.avatar)
   const [oldPassword, setOldPassword] = useState('')
@@ -64,7 +65,7 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
   const spanExp = Math.max(1, user.nextLevelExp - user.currentLevelExp)
   const pct = user.maxLevel ? 100 : Math.min(100, Math.max(0, Math.round(((user.exp - user.currentLevelExp) / spanExp) * 100)))
 
-  const switchTab = (next: 'profile' | 'password' | 'levels') => {
+  const switchTab = (next: 'profile' | 'password' | 'levels' | 'achievements') => {
     setTab(next)
     setError('')
     setSavedTip('')
@@ -127,8 +128,8 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
   }
 
   return (
-    <div className="df-modal-backdrop" role="dialog" aria-modal="true" aria-label="个人信息与等级" onClick={onClose}>
-      <div className="df-modal-panel df-profile-modal" onClick={(event) => event.stopPropagation()}>
+    <div className="df-modal-backdrop df-profile-backdrop" role="dialog" aria-modal="true" aria-label="个人信息与等级" onClick={onClose}>
+      <div className="df-modal-panel df-profile-modal" data-tab={tab} onClick={(event) => event.stopPropagation()}>
         <header className="df-modal-header">
           <div className="df-settings-tabs">
             <button type="button" className={tab === 'profile' ? 'is-active' : undefined} onClick={() => switchTab('profile')}>
@@ -142,6 +143,10 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
             <button type="button" className={tab === 'levels' ? 'is-active' : undefined} onClick={() => switchTab('levels')}>
               <Award size={14} />
               <span>等级图鉴</span>
+            </button>
+            <button type="button" className={tab === 'achievements' ? 'is-active' : undefined} onClick={() => switchTab('achievements')}>
+              <Medal size={14} />
+              <span>成就徽章</span>
             </button>
           </div>
           <button type="button" className="df-icon-close" aria-label="关闭资料弹窗" onClick={onClose}>
@@ -169,8 +174,8 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
         </div>
 
         {tab === 'profile' ? (
-          <div className="df-profile-body">
-            <label className="df-field-group">
+          <div className="df-profile-body df-profile-edit-layout">
+            <label className="df-field-group df-profile-nick-field">
               <span>自定义昵称</span>
               <div className="df-input-wrap">
                 <User size={16} className="df-input-icon" aria-hidden="true" />
@@ -209,52 +214,54 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
               </p>
             ) : null}
 
-            <div className="df-modal-actions">
-              <button type="button" className="df-btn df-btn-primary" disabled={saving} onClick={() => void handleSaveProfile()}>
-                <Save size={15} aria-hidden="true" />
-                {saving ? '保存中…' : '保存资料'}
-              </button>
-              <button type="button" className="df-btn df-btn-ghost" onClick={onClose}>
-                关闭
-              </button>
-            </div>
-            {onLogout ? (
-              <div className="df-profile-logout-bar">
-                {confirmingLogout ? (
-                  <>
-                    <span>确定要退出当前账号吗？</span>
-                    <div className="df-profile-logout-confirm">
-                      <button
-                        type="button"
-                        className="df-btn df-btn-danger df-profile-logout-btn"
-                        disabled={saving}
-                        onClick={() => void onLogout()}
-                      >
-                        <LogOut size={14} aria-hidden="true" />
-                        确认退出登录
-                      </button>
-                      <button
-                        type="button"
-                        className="df-btn df-btn-ghost df-profile-logout-btn"
-                        onClick={() => setConfirmingLogout(false)}
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="df-btn df-btn-danger df-profile-logout-btn"
-                    disabled={saving}
-                    onClick={() => setConfirmingLogout(true)}
-                  >
-                    <LogOut size={14} aria-hidden="true" />
-                    退出登录
-                  </button>
-                )}
+            <div className="df-profile-footer-row">
+              <div className="df-modal-actions">
+                <button type="button" className="df-btn df-btn-primary" disabled={saving} onClick={() => void handleSaveProfile()}>
+                  <Save size={15} aria-hidden="true" />
+                  {saving ? '保存中…' : '保存资料'}
+                </button>
+                <button type="button" className="df-btn df-btn-ghost" onClick={onClose}>
+                  关闭
+                </button>
               </div>
-            ) : null}
+              {onLogout ? (
+                <div className="df-profile-logout-bar">
+                  {confirmingLogout ? (
+                    <>
+                      <span>确定要退出当前账号吗？</span>
+                      <div className="df-profile-logout-confirm">
+                        <button
+                          type="button"
+                          className="df-btn df-btn-danger df-profile-logout-btn"
+                          disabled={saving}
+                          onClick={() => void onLogout()}
+                        >
+                          <LogOut size={14} aria-hidden="true" />
+                          确认退出登录
+                        </button>
+                        <button
+                          type="button"
+                          className="df-btn df-btn-ghost df-profile-logout-btn"
+                          onClick={() => setConfirmingLogout(false)}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="df-btn df-btn-danger df-profile-logout-btn"
+                      disabled={saving}
+                      onClick={() => setConfirmingLogout(true)}
+                    >
+                      <LogOut size={14} aria-hidden="true" />
+                      退出登录
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -447,6 +454,80 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
                 )
               })}
             </ol>
+          </div>
+        ) : null}
+
+        {tab === 'achievements' ? (
+          <div className="df-profile-body df-ach-wall" aria-label="成就徽章墙">
+            {(() => {
+              const all = user.achievements ?? []
+              const unlockedCount = all.filter((item) => item.unlocked).length
+              const tiered = all.filter((item) => item.category === 'tiered')
+              const legends = all.filter((item) => item.category === 'legend')
+              return (
+                <>
+                  <div className="df-ach-summary">
+                    <span>
+                      已点亮 <b>{unlockedCount}</b> / {all.length || 12}
+                    </span>
+                  </div>
+
+                  {tiered.length > 0 ? (
+                    <section className="df-ach-section">
+                      <h4>进阶徽章</h4>
+                      <div className="df-ach-grid">
+                        {tiered.map((badge) => {
+                          const target = Math.max(1, badge.nextTarget)
+                          const ratio = badge.tier >= badge.maxTier ? 100 : Math.min(100, Math.round((badge.progress / target) * 100))
+                          return (
+                            <article key={badge.id} className={`df-ach-card ${achievementTierClass(badge.tier)}`}>
+                              <AchievementIcon id={badge.id} tier={badge.tier} size={46} />
+                              <div className="df-ach-meta">
+                                <div className="df-ach-name-row">
+                                  <strong>{badge.name}</strong>
+                                  <em className={`df-ach-tier-pill ${achievementTierClass(badge.tier)}`}>
+                                    {achievementTierLabel(badge.tier, badge.category)}
+                                  </em>
+                                </div>
+                                <small>{badge.description}</small>
+                                <div className="df-ach-progress">
+                                  <div className="df-ach-progress-bar">
+                                    <span style={{ width: `${ratio}%` }} />
+                                  </div>
+                                  <b>{badge.tier >= badge.maxTier ? `满阶 · ${badge.progress}` : `${badge.progress}/${badge.nextTarget}`}</b>
+                                </div>
+                              </div>
+                            </article>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  ) : null}
+
+                  {legends.length > 0 ? (
+                    <section className="df-ach-section">
+                      <h4>名场面徽章</h4>
+                      <div className="df-ach-grid">
+                        {legends.map((badge) => (
+                          <article key={badge.id} className={`df-ach-card ${achievementTierClass(badge.tier)}`}>
+                            <AchievementIcon id={badge.id} tier={badge.tier} size={46} />
+                            <div className="df-ach-meta">
+                              <div className="df-ach-name-row">
+                                <strong>{badge.name}</strong>
+                                <em className={`df-ach-tier-pill ${achievementTierClass(badge.tier)}`}>
+                                  {achievementTierLabel(badge.tier, badge.category)}
+                                </em>
+                              </div>
+                              <small>{badge.description}</small>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                  ) : null}
+                </>
+              )
+            })()}
           </div>
         ) : null}
       </div>

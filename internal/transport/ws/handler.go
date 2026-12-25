@@ -182,6 +182,8 @@ func (h *Handler) handleIncoming(roomCode string, playerID string, client *Clien
 		switch event.Type {
 		case EventPlayerChat:
 			_ = h.handlePlayerChat(roomCode, playerID, event.Data)
+		case EventPlayerProp:
+			_ = h.handlePlayerProp(roomCode, playerID, event.Data)
 		case EventPlayerTrustee:
 			_ = h.handlePlayerTrustee(roomCode, playerID, event.Data)
 		case EventPlayerAction:
@@ -433,6 +435,61 @@ func (h *Handler) handlePlayerTrustee(roomCode string, playerID string, data any
 	}
 	_, _, err = h.roomService.SetSeatTrustee(roomCode, playerID, req.Enabled)
 	return err
+}
+
+func isValidTableProp(prop string) bool {
+	switch prop {
+	case "flower", "cheers", "clock", "slipper":
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *Handler) handlePlayerProp(roomCode string, playerID string, data any) error {
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	var req PlayerPropRequest
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return err
+	}
+	if !isValidTableProp(req.Prop) {
+		return nil
+	}
+	room, err := h.rooms.GetRoom(roomCode)
+	if err != nil {
+		return err
+	}
+	fromSeat := -1
+	fromName := ""
+	for _, seat := range room.Seats {
+		if seat.PlayerID == playerID {
+			fromSeat = seat.SeatIndex
+			fromName = seat.Nickname
+			break
+		}
+	}
+	if fromSeat == -1 || req.TargetSeat < 0 || req.TargetSeat >= len(room.Seats) || req.TargetSeat == fromSeat {
+		return nil
+	}
+	target := room.Seats[req.TargetSeat]
+	if target.PlayerID == "" {
+		return nil
+	}
+	now := time.Now().UTC()
+	h.hub.PublishTableProp(roomCode, TablePropEvent{
+		ID:         fmt.Sprintf("prop-%d-%d-%d", fromSeat, req.TargetSeat, now.UnixNano()),
+		RoomCode:   roomCode,
+		FromSeat:   fromSeat,
+		FromName:   fromName,
+		TargetSeat: req.TargetSeat,
+		TargetName: target.Nickname,
+		Prop:       req.Prop,
+		SentAt:     now.Format(time.RFC3339),
+	})
+	return nil
 }
 
 func formatTimeoutDeadline(deadline time.Time) string {

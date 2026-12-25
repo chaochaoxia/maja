@@ -9,6 +9,7 @@ import (
 	mysqldriver "github.com/go-sql-driver/mysql"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // MySQLRepository 表示基于 GORM 的 MySQL 仓储实现。
@@ -234,19 +235,12 @@ func (r *MySQLRepository) GetMatchSummary(roomCode string) (MatchSummaryModel, e
 	return model, nil
 }
 
-// SaveSession 保存玩家 token 与 playerID 的映射关系。
+// SaveSession 保存玩家 token 与 playerID 的映射关系（单条 UPSERT，减少往返）。
 func (r *MySQLRepository) SaveSession(model SessionModel) error {
-	var existing SessionModel
-	err := r.db.Where("token = ?", model.Token).First(&existing).Error
-	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return r.db.Create(&model).Error
-		}
-		return err
-	}
-	model.ID = existing.ID
-	model.CreatedAt = existing.CreatedAt
-	return r.db.Save(&model).Error
+	return r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "token"}},
+		DoUpdates: clause.AssignmentColumns([]string{"player_id", "updated_at"}),
+	}).Create(&model).Error
 }
 
 // ListSessions 读取当前已保存的全部会话映射。

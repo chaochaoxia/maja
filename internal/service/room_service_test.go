@@ -6,6 +6,7 @@ import (
 	"maja/internal/domain"
 	"maja/internal/runtime"
 	"maja/internal/store"
+	"reflect"
 	"testing"
 	"time"
 
@@ -197,7 +198,7 @@ func TestJoinRoomRejectsPlayingRoomWithoutSideEffects(t *testing.T) {
 	if len(repo.savedRooms) != beforeSavedRooms {
 		t.Fatalf("expected saved room count to stay %d, got %d", beforeSavedRooms, len(repo.savedRooms))
 	}
-	if room.Seats != beforeSeats {
+	if !reflect.DeepEqual(room.Seats, beforeSeats) {
 		t.Fatalf("expected seats unchanged, got before=%+v after=%+v", beforeSeats, room.Seats)
 	}
 }
@@ -246,7 +247,7 @@ func TestJoinRoomRejectsFinishedRoomWithoutSideEffects(t *testing.T) {
 	if len(repo.savedRooms) != beforeSavedRooms {
 		t.Fatalf("expected saved room count to stay %d, got %d", beforeSavedRooms, len(repo.savedRooms))
 	}
-	if room.Seats != beforeSeats {
+	if !reflect.DeepEqual(room.Seats, beforeSeats) {
 		t.Fatalf("expected seats unchanged, got before=%+v after=%+v", beforeSeats, room.Seats)
 	}
 }

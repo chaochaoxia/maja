@@ -1,9 +1,11 @@
 package ws
 
 import (
+	"fmt"
 	"maja/internal/domain"
 	"maja/internal/runtime"
 	"sync"
+	"time"
 )
 
 // tableSnapshotState 表示用于重放与广播牌桌快照的原始运行态缓存。
@@ -271,6 +273,22 @@ func (h *Hub) PublishChat(roomCode string, msg TableChatMessage) {
 	}
 }
 
+// PublishTableProp 向房间内所有在线玩家广播一次牌桌互动道具飞行事件。
+func (h *Hub) PublishTableProp(roomCode string, prop TablePropEvent) {
+	h.mu.Lock()
+	roomClients := h.clientsByRoom[roomCode]
+	clients := make([]*Client, 0, len(roomClients))
+	for client := range roomClients {
+		clients = append(clients, client)
+	}
+	h.mu.Unlock()
+
+	event := Event{Type: EventTableProp, Data: prop}
+	for _, client := range clients {
+		_ = client.Send(event)
+	}
+}
+
 // PublishTableEffect 向房间内所有在线玩家实时广播一次碰/杠/点炮/自摸特效（不写入重连快照缓存）。
 func (h *Hub) PublishTableEffect(roomCode string, effect domain.TableEffect) {
 	h.mu.Lock()
@@ -285,6 +303,33 @@ func (h *Hub) PublishTableEffect(roomCode string, effect domain.TableEffect) {
 	for _, client := range clients {
 		_ = client.Send(event)
 	}
+}
+
+// PublishBotChat 实现 service.botSocialBroadcaster，广播单人模式人机发送的方言快捷语。
+func (h *Hub) PublishBotChat(roomCode string, seatIndex int, nickname string, _ string, text string) {
+	h.PublishChat(roomCode, TableChatMessage{
+		ID:        fmt.Sprintf("botchat-%d-%d", seatIndex, time.Now().UnixNano()),
+		RoomCode:  roomCode,
+		SeatIndex: seatIndex,
+		Nickname:  nickname,
+		Text:      text,
+		Quick:     true,
+		SentAt:    time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+// PublishBotProp 实现 service.botSocialBroadcaster，广播单人模式人机扔出的互动道具。
+func (h *Hub) PublishBotProp(roomCode string, fromSeat int, fromName string, toSeat int, toName string, prop string) {
+	h.PublishTableProp(roomCode, TablePropEvent{
+		ID:         fmt.Sprintf("botprop-%d-%d", fromSeat, time.Now().UnixNano()),
+		RoomCode:   roomCode,
+		FromSeat:   fromSeat,
+		FromName:   fromName,
+		TargetSeat: toSeat,
+		TargetName: toName,
+		Prop:       prop,
+		SentAt:     time.Now().UTC().Format(time.RFC3339),
+	})
 }
 
 // SnapshotEvents 返回当前已缓存的事件快照。

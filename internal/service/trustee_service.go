@@ -2,12 +2,17 @@ package service
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"maja/internal/domain"
 	"maja/internal/engine"
 	"time"
 )
 
 const defaultTrusteeDelay = 900 * time.Millisecond
+
+func isAutomatedSeat(seat domain.Seat) bool {
+	return seat.PlayerID != "" && (seat.Trustee || seat.IsBot)
+}
 
 // SetTrusteeDelay 覆盖托管自动出牌的延迟时长（主要用于测试）。
 func (s *RoomService) SetTrusteeDelay(delay time.Duration) {
@@ -85,7 +90,7 @@ func (s *RoomService) SetSeatTrustee(roomCode string, playerID string, enabled b
 // ScheduleTrusteeIfNeeded 检查当前牌局是否轮到托管玩家出牌或响应，若需要则排队异步执行智能出牌。
 func (s *RoomService) ScheduleTrusteeIfNeeded(roomCode string) {
 	room, ok := s.rooms[roomCode]
-	if !ok || room.Status != domain.RoomStatusPlaying {
+	if !ok || room.Status != domain.RoomStatusPlaying || room.Paused {
 		s.stopTrusteeTimer(roomCode)
 		return
 	}
@@ -105,6 +110,10 @@ func (s *RoomService) ScheduleTrusteeIfNeeded(roomCode string) {
 	expectedRoundIndex := round.RoundIndex
 	expectedPhase := round.Phase
 	delay := s.getTrusteeDelay()
+	if targetSeat >= 0 && targetSeat < len(room.Seats) && room.Seats[targetSeat].IsBot && delay == defaultTrusteeDelay {
+		// 人机模式使用 620ms–1280ms 拟人随机思考延迟（测试覆写 trusteeDelay 时保持确定性）
+		delay = time.Duration(botDelayMinMs+rand.IntN(botDelayMaxMs-botDelayMinMs+1)) * time.Millisecond
+	}
 
 	s.trusteeMu.Lock()
 	if prev, exists := s.trusteeTimers[roomCode]; exists && prev != nil {
@@ -130,7 +139,7 @@ func findPendingTrusteeSeat(room *domain.Room, round *domain.RoundState) (int, s
 	switch round.Phase {
 	case domain.RoundPhaseActing:
 		seatIdx := round.CurrentTurnSeatIndex
-		if seatIdx >= 0 && seatIdx < len(room.Seats) && room.Seats[seatIdx].PlayerID != "" && room.Seats[seatIdx].Trustee {
+		if seatIdx >= 0 && seatIdx < len(room.Seats) && isAutomatedSeat(room.Seats[seatIdx]) {
 			return seatIdx, "", true
 		}
 	case domain.RoundPhaseResponding:
@@ -143,7 +152,7 @@ func findPendingTrusteeSeat(room *domain.Room, round *domain.RoundState) (int, s
 				continue
 			}
 			seat := room.Seats[seatIdx]
-			if seat.PlayerID == "" || !seat.Trustee {
+			if !isAutomatedSeat(seat) {
 				continue
 			}
 			candidates := rw.CandidateActionsBySeat[seatIdx]
@@ -174,7 +183,7 @@ func (s *RoomService) executeTrusteeStep(
 		return
 	}
 	seat := room.Seats[seatIndex]
-	if seat.PlayerID == "" || !seat.Trustee {
+	if !isAutomatedSeat(seat) {
 		return
 	}
 
@@ -189,7 +198,12 @@ func (s *RoomService) executeTrusteeStep(
 		if round.CurrentTurnSeatIndex != seatIndex {
 			return
 		}
-		decision := engine.ChooseTrusteeActingAction(round, seatIndex)
+		var decision engine.TrusteeDecision
+		if seat.IsBot {
+			decision = engine.ChooseBotActingAction(round, seatIndex, room.BotDifficulty)
+		} else {
+			decision = engine.ChooseTrusteeActingAction(round, seatIndex)
+		}
 		if decision.Action == "" {
 			return
 		}
@@ -209,7 +223,12 @@ func (s *RoomService) executeTrusteeStep(
 		if len(candidates) == 0 {
 			return
 		}
-		action := engine.ChooseTrusteeReaction(round, seatIndex, candidates)
+		var action domain.ActionType
+		if seat.IsBot {
+			action = engine.ChooseBotReaction(round, seatIndex, candidates, room.BotDifficulty)
+		} else {
+			action = engine.ChooseTrusteeReaction(round, seatIndex, candidates)
+		}
 		input = PlayerActionInput{
 			Action:           action,
 			ReactionWindowID: rw.WindowID,
@@ -218,5 +237,8 @@ func (s *RoomService) executeTrusteeStep(
 		return
 	}
 
-	_, _, _ = s.ApplyPlayerAction(roomCode, seat.PlayerID, input)
+	after, _, err := s.ApplyPlayerAction(roomCode, seat.PlayerID, input)
+	if err == nil && seat.IsBot {
+		s.maybeTriggerBotBanter(room, seatIndex, input.Action, after != nil && after.Phase == domain.RoundPhaseSettling)
+	}
 }

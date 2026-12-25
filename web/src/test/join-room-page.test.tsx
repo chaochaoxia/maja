@@ -16,6 +16,7 @@ const mockedLogoutAccount = vi.fn()
 const mockedFetchCurrentUser = vi.fn()
 const mockedFetchActiveRoom = vi.fn()
 const mockedListOnlineRooms = vi.fn()
+const mockedFetchLeaderboard = vi.fn()
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
@@ -36,6 +37,7 @@ vi.mock('../lib/api', () => ({
   fetchCurrentUser: (...args: unknown[]) => mockedFetchCurrentUser(...args),
   fetchActiveRoom: (...args: unknown[]) => mockedFetchActiveRoom(...args),
   listOnlineRooms: (...args: unknown[]) => mockedListOnlineRooms(...args),
+  fetchLeaderboard: (...args: unknown[]) => mockedFetchLeaderboard(...args),
 }))
 
 describe('WelcomePage', () => {
@@ -498,12 +500,12 @@ describe('JoinRoomPage (Lobby)', () => {
     )
 
     const banner = await screen.findByRole('region', { name: '未结束牌局重连提醒' })
-    expect(banner).toHaveTextContent('检测到未结束牌局')
+    expect(banner).toHaveTextContent('未结束牌局')
     expect(banner).toHaveTextContent('824613')
     expect(banner).toHaveTextContent('红中百变')
     expect(banner).toHaveTextContent('第 3/8 局')
 
-    fireEvent.click(screen.getByRole('button', { name: '一键重连' }))
+    fireEvent.click(screen.getByRole('button', { name: '重连' }))
     expect(localStorage.getItem('maja.roomCode')).toBe('824613')
     expect(localStorage.getItem('maja.playerId')).toBe('p_002')
     expect(localStorage.getItem('maja.playerToken')).toBe('token-p_002')
@@ -632,6 +634,86 @@ describe('JoinRoomPage (Lobby)', () => {
         },
       })
     })
+  })
+
+  it('opens funny leaderboard modal from lobby and switches between boards', async () => {
+    writeGuestIdentity({ nickname: '围观雀友', avatar: 'avatar-1' })
+    mockedFetchLeaderboard.mockResolvedValue({
+      boards: [
+        {
+          key: 'god',
+          title: '雀神榜',
+          subtitle: '胡牌最多、胜率最稳的牌桌真神',
+          metricLabel: '胡牌数',
+          entries: [
+            {
+              rank: 1,
+              userId: 'u_1',
+              nickname: '雀神阿明',
+              avatar: 'avatar-1',
+              level: 5,
+              title: '牌桌印钞机',
+              value: 18,
+              valueLabel: '18 胡',
+              secondary: '胜率 45% · 40局',
+              roundsPlayed: 40,
+            },
+          ],
+          selfEntry: null,
+        },
+        {
+          key: 'dianpao',
+          title: '点炮慈善家',
+          subtitle: '慷慨放炮，照亮全桌的活雷锋',
+          metricLabel: '点炮数',
+          entries: [
+            {
+              rank: 1,
+              userId: 'u_2',
+              nickname: '慈善老李',
+              avatar: 'avatar-2',
+              level: 2,
+              title: '麻将绝缘体',
+              value: 12,
+              valueLabel: '12 炮',
+              secondary: '慈善率 30% · 40局',
+              roundsPlayed: 40,
+              isSelf: true,
+            },
+          ],
+          selfEntry: {
+            rank: 1,
+            userId: 'u_2',
+            nickname: '慈善老李',
+            avatar: 'avatar-2',
+            level: 2,
+            title: '麻将绝缘体',
+            value: 12,
+            valueLabel: '12 炮',
+            secondary: '慈善率 30% · 40局',
+            roundsPlayed: 40,
+            isSelf: true,
+          },
+        },
+      ],
+    })
+
+    render(
+      <MemoryRouter>
+        <JoinRoomPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '趣味榜单' }))
+    const dialog = await screen.findByRole('dialog', { name: '熟人趣味排行榜' })
+    expect(dialog).toBeInTheDocument()
+    expect(await screen.findByText('雀神阿明')).toBeInTheDocument()
+    expect(screen.getByText('18 胡')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '点炮慈善家' }))
+    expect(screen.getByText('慈善老李')).toBeInTheDocument()
+    expect(screen.getByText('12 炮')).toBeInTheDocument()
+    expect(screen.getByLabelText('我的排名')).toHaveTextContent('第 1 名')
   })
 
   it('browses online rooms, prompts password for locked room, and joins after verifying password', async () => {

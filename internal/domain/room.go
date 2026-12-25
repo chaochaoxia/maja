@@ -101,6 +101,25 @@ func IsValidAvatarID(avatar string) bool {
 	return false
 }
 
+// BotDifficulty 表示单人模式人机对手的 AI 难度档位。
+type BotDifficulty string
+
+const (
+	BotDifficultyEasy   BotDifficulty = "easy"
+	BotDifficultyNormal BotDifficulty = "normal"
+	BotDifficultyHard   BotDifficulty = "hard"
+)
+
+// NormalizeBotDifficulty 将未指定或非法的人机难度规范化为默认普通档位。
+func NormalizeBotDifficulty(d BotDifficulty) BotDifficulty {
+	switch d {
+	case BotDifficultyEasy, BotDifficultyHard:
+		return d
+	default:
+		return BotDifficultyNormal
+	}
+}
+
 // Seat 表示房间中的一个座位状态。
 type Seat struct {
 	// SeatIndex 表示该座位在房间内的固定位置索引。
@@ -117,8 +136,14 @@ type Seat struct {
 	Level int `json:"level,omitempty"`
 	// Title 表示已登录玩家的等级称号（游客为空）。
 	Title string `json:"title,omitempty"`
+	// Badges 表示已登录玩家最高阶的精选成就徽章（供牌桌资料卡展示）。
+	Badges []SeatBadge `json:"badges,omitempty"`
+	// BadgeCount 表示已登录玩家已点亮的成就徽章总数。
+	BadgeCount int `json:"badgeCount,omitempty"`
 	// Online 表示当前座位玩家是否在线。
 	Online bool `json:"online"`
+	// IsBot 表示当前座位是否为单人模式填充的 AI 机器人。
+	IsBot bool `json:"isBot,omitempty"`
 	// Trustee 表示当前座位玩家是否开启了智能托管。
 	Trustee bool `json:"trustee,omitempty"`
 	// Owner 表示当前座位玩家是否为房主。
@@ -133,8 +158,12 @@ type Room struct {
 	RoomCode string `json:"roomCode"`
 	// JoinCode 表示玩家加入房间时使用的 6 位房号。
 	JoinCode string `json:"joinCode,omitempty"`
-	// Solo 表示这间房按单人满座计分。
+	// Solo 表示这间房按单人满座计分（纯内存运行，不落库不计榜）。
 	Solo bool `json:"solo,omitempty"`
+	// Paused 表示单人房当前处于暂停状态（暂停人机行动与出牌倒计时）。
+	Paused bool `json:"paused,omitempty"`
+	// BotDifficulty 表示单人模式人机对手的难度档位。
+	BotDifficulty BotDifficulty `json:"botDifficulty,omitempty"`
 	// RuleSet 表示这间房采用的玩法类型（classic 或 hongzhong）。
 	RuleSet RuleSet `json:"ruleSet,omitempty"`
 	// RuleConfig 表示房主建房时的自定义规则微调参数。
@@ -153,6 +182,10 @@ type Room struct {
 	PasswordHash string `json:"-"`
 	// CreatedAt 表示房间创建时间，用于超时解散。
 	CreatedAt time.Time `json:"-"`
+	// LastActiveAt 表示房间最近一次有玩家操作的时间，用于单人房空闲自动回收。
+	LastActiveAt time.Time `json:"-"`
+	// OwnerOfflineAt 表示单人房真人房主离线的时间，用于断线超时回收。
+	OwnerOfflineAt time.Time `json:"-"`
 	// Seats 表示房间内四个固定座位的占用情况。
 	Seats [4]Seat `json:"seats"`
 }

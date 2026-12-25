@@ -251,6 +251,9 @@ func (s *RoomService) nextActionSeq(roomCode string, roundIndex int) (int, error
 }
 
 func (s *RoomService) storeRoundOpening(model store.RoundOpeningModel) error {
+	if s.isSoloRoom(model.RoomCode) {
+		return nil
+	}
 	if s.repo != nil {
 		return s.repo.SaveRoundOpening(model)
 	}
@@ -268,6 +271,9 @@ func (s *RoomService) storeRoundOpening(model store.RoundOpeningModel) error {
 }
 
 func (s *RoomService) storeRoundAction(model store.RoundActionLogModel) error {
+	if s.isSoloRoom(model.RoomCode) {
+		return nil
+	}
 	if s.repo != nil {
 		return s.repo.AppendRoundAction(model)
 	}

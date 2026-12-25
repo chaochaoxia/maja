@@ -100,6 +100,8 @@ func buildTablePlayer(room *domain.Room, round *domain.RoundState, seatIndex int
 		Avatar:        seat.Avatar,
 		Level:         seat.Level,
 		Title:         seat.Title,
+		Badges:        seat.Badges,
+		BadgeCount:    seat.BadgeCount,
 		Owner:         seat.Owner,
 		Score:         scores[seatIndex],
 		Online:        seat.Online,

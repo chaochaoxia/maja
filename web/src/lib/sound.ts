@@ -1295,3 +1295,35 @@ export function playVoicePreview(pack: VoicePack = config.voicePack) {
     playVoiceClip(chosen, pack)
   }, 50)
 }
+
+export function playPropSound(prop: 'flower' | 'cheers' | 'clock' | 'slipper') {
+  const vol = effectiveVolume(0.75)
+  if (vol <= 0) {
+    return
+  }
+  runWithRunningContext((ctx) => {
+    const now = ctx.currentTime
+    if (prop === 'flower') {
+      const notes = [523.25, 659.25, 783.99, 1046.5]
+      notes.forEach((freq, i) => {
+        scheduleTone(ctx, { freq, type: 'sine', start: now + i * 0.06, duration: 0.22, gain: vol * 0.22 })
+      })
+      return
+    }
+    if (prop === 'cheers') {
+      scheduleTone(ctx, { freq: 2350, endFreq: 2150, type: 'sine', start: now, duration: 0.28, gain: vol * 0.26 })
+      scheduleTone(ctx, { freq: 3520, endFreq: 3320, type: 'triangle', start: now + 0.015, duration: 0.2, gain: vol * 0.16 })
+      return
+    }
+    if (prop === 'clock') {
+      for (let i = 0; i < 4; i += 1) {
+        const t = now + i * 0.085
+        scheduleTone(ctx, { freq: i % 2 === 0 ? 1180 : 1520, type: 'square', start: t, duration: 0.06, gain: vol * 0.12 })
+      }
+      return
+    }
+    // slipper: cartoon whoosh + comic slap
+    scheduleTone(ctx, { freq: 620, endFreq: 180, type: 'sawtooth', start: now, duration: 0.24, gain: vol * 0.14 })
+    scheduleNoiseBurst(ctx, { start: now + 0.22, duration: 0.11, gain: vol * 0.34, filterType: 'bandpass', freq: 1450, q: 1.4 })
+  })
+}

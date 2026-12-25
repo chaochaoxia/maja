@@ -23,6 +23,7 @@ type roomService interface {
 	CreateSoloMatchWithOptions(nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
 	CreateSoloMatchForUser(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet) (*domain.Room, string, string, error)
 	CreateSoloMatchForUserWithConfig(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, ruleConfig domain.RoomRuleConfig) (*domain.Room, string, string, error)
+	CreateSoloMatchForUserWithBotOptions(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, ruleConfig domain.RoomRuleConfig, botCount int, botDifficulty domain.BotDifficulty) (*domain.Room, string, string, error)
 	JoinRoom(roomCode string, nickname string) (*domain.Room, string, string, error)
 	JoinRoomWithAvatar(roomCode string, nickname string, avatar string) (*domain.Room, string, string, error)
 	JoinRoomForUser(user *domain.User, roomCode string, nickname string, avatar string) (*domain.Room, string, string, error)
@@ -40,6 +41,7 @@ type roomService interface {
 	DismissRoomByToken(roomCode string, token string) error
 	TransferOwnerByToken(roomCode string, token string, targetSeatIndex int) (*domain.Room, error)
 	FinishMatchEarlyByToken(roomCode string, token string) (domain.MatchSummary, error)
+	SetSoloRoomPausedByToken(roomCode string, token string, paused bool) error
 	ProposeContinueByToken(roomCode string, token string, addedRounds int) (*domain.ContinueVote, error)
 	RespondContinueByToken(roomCode string, token string, voteID string, decision string) (*domain.ContinueVote, error)
 	LeaveFinishedRoomByToken(roomCode string, token string) error
@@ -93,7 +95,16 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 		if req.RuleConfig != nil {
 			ruleCfg = *req.RuleConfig
 		}
-		room, playerID, token, err := deps.RoomService.CreateSoloMatchForUserWithConfig(authUser, req.Nickname, req.TotalRounds, req.Avatar, domain.RuleSet(req.RuleSet), ruleCfg)
+		room, playerID, token, err := deps.RoomService.CreateSoloMatchForUserWithBotOptions(
+			authUser,
+			req.Nickname,
+			req.TotalRounds,
+			req.Avatar,
+			domain.RuleSet(req.RuleSet),
+			ruleCfg,
+			req.BotCount,
+			domain.BotDifficulty(req.BotDifficulty),
+		)
 		if err != nil {
 			status := http.StatusInternalServerError
 			if err.Error() == "invalid avatar" || err.Error() == "avatar too large" || err.Error() == "invalid ruleSet" {
@@ -338,6 +349,26 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 		c.JSON(http.StatusOK, summary)
+	})
+
+	router.POST("/api/rooms/:roomCode/pause", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		var req struct {
+			Paused bool `json:"paused"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if err := deps.RoomService.SetSoloRoomPausedByToken(c.Param("roomCode"), token, req.Paused); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"paused": req.Paused})
 	})
 
 	router.POST("/api/rooms/:roomCode/continue/propose", func(c *gin.Context) {

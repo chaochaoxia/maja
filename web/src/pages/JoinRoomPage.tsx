@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Award, DoorOpen, Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Sparkles, UserCog, X } from 'lucide-react'
+import { Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Trophy, X } from 'lucide-react'
 import {
   clearAuthSession,
   clearGuestIdentity,
@@ -14,10 +14,12 @@ import { avatarImageSrc } from '../components/dongfeng/avatars'
 import { LevelBadge } from '../components/dongfeng/LevelBadge'
 import { levelClassName } from '../components/dongfeng/levels'
 import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/DownloadModal'
+import { LeaderboardModal } from '../components/dongfeng/LeaderboardModal'
+import { CreateRoomEmblem, JoinRoomEmblem, OnlineRoomsEmblem, SoloPlayEmblem } from '../components/dongfeng/LobbyCardIcons'
 import { ProfileModal } from '../components/dongfeng/ProfileModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
-import type { ActiveRoomInfo, GuestIdentity, OnlineRoomItem, RoomRuleConfig, RuleSet, UserProfile } from '../types/protocol'
+import type { ActiveRoomInfo, BotDifficulty, GuestIdentity, OnlineRoomItem, RoomRuleConfig, RuleSet, UserProfile } from '../types/protocol'
 import '../styles/dongfeng.css'
 
 const rounds = [4, 8, 16]
@@ -38,8 +40,18 @@ const hongzhongBirds: Array<{ value: 4 | 6 | 8; label: string }> = [
   { value: 8, label: '8码' },
 ]
 const ruleSets: Array<{ id: RuleSet; title: string; desc: string }> = [
-  { id: 'classic', title: '经典东风', desc: '136 张 · 碰杠点炮 · 翻码大番' },
-  { id: 'hongzhong', title: '红中百变', desc: '112 张 · 红中万能 · 仅自摸扎码' },
+  { id: 'classic', title: '经典东风', desc: '136 张 · 点炮翻码' },
+  { id: 'hongzhong', title: '红中百变', desc: '112 张 · 仅自摸扎码' },
+]
+const soloBotModes: Array<{ count: 3 | 1 | 0; title: string; desc: string }> = [
+  { count: 3, title: '4人满桌', desc: '3 位人机' },
+  { count: 1, title: '2人快局', desc: '1 位人机' },
+  { count: 0, title: '单人练牌', desc: '纯自摸' },
+]
+const soloDifficulties: Array<{ id: BotDifficulty; label: string }> = [
+  { id: 'easy', label: '摸鱼菜狗' },
+  { id: 'normal', label: '老油条' },
+  { id: 'hard', label: '雀神塞狗' },
 ]
 
 export function JoinRoomPage() {
@@ -57,6 +69,11 @@ export function JoinRoomPage() {
   const [hongzhongBirdCount, setHongzhongBirdCount] = useState<4 | 6 | 8>(8)
   const [disableNoWildcardDouble, setDisableNoWildcardDouble] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
+  const [soloOpen, setSoloOpen] = useState(false)
+  const [soloRuleSet, setSoloRuleSet] = useState<RuleSet>('hongzhong')
+  const [soloBotCount, setSoloBotCount] = useState<3 | 1 | 0>(3)
+  const [soloBotDifficulty, setSoloBotDifficulty] = useState<BotDifficulty>('normal')
+  const [soloTotalRounds, setSoloTotalRounds] = useState(8)
   const [joinOpen, setJoinOpen] = useState(false)
   const [browseOpen, setBrowseOpen] = useState(false)
   const [browseQuery, setBrowseQuery] = useState('')
@@ -67,6 +84,7 @@ export function JoinRoomPage() {
   const [passwordTargetRoom, setPasswordTargetRoom] = useState<string | null>(null)
   const [browseJoinPassword, setBrowseJoinPassword] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false)
   const [downloadOpen, setDownloadOpen] = useState(false)
   const showDownload = shouldShowDownloadEntry()
   const [profileOpen, setProfileOpen] = useState(false)
@@ -302,28 +320,28 @@ export function JoinRoomPage() {
     setError('')
     setSubmitting(true)
     try {
-      const ruleConfig = buildCustomRuleConfig()
       const payload: {
         nickname: string
         totalRounds: number
         avatar?: string
         ruleSet?: RuleSet
-        ruleConfig?: RoomRuleConfig
+        botCount?: number
+        botDifficulty?: BotDifficulty
       } = {
         nickname: activeNickname,
-        totalRounds,
+        totalRounds: soloTotalRounds,
+        botCount: soloBotCount,
+        botDifficulty: soloBotDifficulty,
       }
       if (activeAvatar) {
         payload.avatar = activeAvatar
       }
-      if (ruleSet !== 'classic') {
-        payload.ruleSet = ruleSet
-      }
-      if (ruleConfig) {
-        payload.ruleConfig = ruleConfig
+      if (soloRuleSet !== 'classic') {
+        payload.ruleSet = soloRuleSet
       }
       const result = await api.createSoloMatch(payload)
       writeSession({ playerId: result.playerId, playerToken: result.playerToken, roomCode: result.room.roomCode })
+      setSoloOpen(false)
       navigate(`/room/${result.room.roomCode}/table`)
     } catch (err) {
       setError(err instanceof Error ? err.message : '单人游玩失败')
@@ -393,72 +411,125 @@ export function JoinRoomPage() {
     <main className="df-stage df-stage-shell df-lobby-page-stage">
       <div className="df-shell-bg" aria-hidden="true" />
 
-      <header className="df-shell-nav">
-        <div className="df-nav-left">
-          <div className="df-brand-pill">
-            <span className="df-brand-seal">
-              <img src="/brand-icon.png" alt="塞狗红中" draggable={false} />
-            </span>
-            <div className="df-brand-copy">
-              <strong>MAJA · 塞狗红中</strong>
-              <small>私人麻将在线对战</small>
+      <header className="df-shell-nav df-lobby-hud-nav">
+        <div className="df-hud-left">
+          {authUser ? (
+            <button
+              type="button"
+              className={`df-hud-profile-plate ${levelClassName(authUser.level)}`}
+              aria-label="个人信息"
+              onClick={() => {
+                setProfileTab('profile')
+                setProfileOpen(true)
+              }}
+            >
+              <span className={`df-hud-avatar-ring ${levelClassName(authUser.level)}`}>
+                <span className="df-hud-avatar-inner">
+                  {activeAvatarSrc ? (
+                    <img src={activeAvatarSrc} alt={activeNickname} draggable={false} />
+                  ) : (
+                    <b>{activeNickname.slice(0, 1) || '雀'}</b>
+                  )}
+                </span>
+              </span>
+              <div className="df-hud-profile-meta">
+                <div className="df-hud-profile-top">
+                  <strong>{activeNickname}</strong>
+                  <LevelBadge level={authUser.level} title={authUser.title} showTitle size="xs" />
+                </div>
+                <div className="df-hud-exp-row">
+                  <div className="df-hud-exp-bar">
+                    <span style={{ width: `${expPct}%` }} />
+                  </div>
+                  <em>{authUser.maxLevel ? `MAX` : `${authUser.exp}/${authUser.nextLevelExp}`}</em>
+                </div>
+              </div>
+            </button>
+          ) : (
+            <div className="df-hud-profile-plate is-guest">
+              <span className="df-hud-avatar-ring">
+                <span className="df-hud-avatar-inner">
+                  {activeAvatarSrc ? (
+                    <img src={activeAvatarSrc} alt={activeNickname} draggable={false} />
+                  ) : (
+                    <b>{activeNickname.slice(0, 1) || '雀'}</b>
+                  )}
+                </span>
+              </span>
+              <div className="df-hud-profile-meta">
+                <div className="df-hud-profile-top">
+                  <strong>{activeNickname || '游客'}</strong>
+                  <span className="df-guest-chip">游客</span>
+                </div>
+                <button
+                  type="button"
+                  className="df-hud-guest-switch"
+                  aria-label="切换身份"
+                  onClick={() => void handleLogoutOrSwitch()}
+                >
+                  <LogOut size={11} aria-hidden="true" />
+                  <span>切换身份</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
+        </div>
+
+        <div className="df-hud-coins">
+          <button
+            type="button"
+            className="df-hud-coin-btn"
+            aria-label="趣味榜单"
+            onClick={() => setLeaderboardOpen(true)}
+          >
+            <span className="df-hud-coin-disc is-crimson">
+              <Trophy size={17} aria-hidden="true" />
+            </span>
+            <span>榜单</span>
+          </button>
+          <button
+            type="button"
+            className="df-hud-coin-btn"
+            aria-label="风格与规则"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <span className="df-hud-coin-disc">
+              <Palette size={17} aria-hidden="true" />
+            </span>
+            <span>风格</span>
+          </button>
+          {showDownload ? (
+            <button
+              type="button"
+              className="df-hud-coin-btn"
+              aria-label="下载客户端"
+              onClick={() => setDownloadOpen(true)}
+            >
+              <span className="df-hud-coin-disc">
+                <Download size={17} aria-hidden="true" />
+              </span>
+              <span>下载</span>
+            </button>
+          ) : null}
           {authUser?.role === 'admin' ? (
             <button
               type="button"
-              className="df-nav-btn df-nav-admin-btn"
+              className="df-hud-coin-btn is-admin"
+              aria-label="管理后台"
               onClick={() => navigate('/admin')}
             >
-              <Shield size={15} />
-              <span>管理后台</span>
+              <span className="df-hud-coin-disc is-emerald">
+                <Shield size={17} aria-hidden="true" />
+              </span>
+              <span>后台</span>
             </button>
           ) : null}
-        </div>
-        <div className="df-nav-right">
-          {authUser ? (
-            <>
-              <button
-                type="button"
-                className="df-nav-btn df-nav-profile-btn"
-                onClick={() => {
-                  setProfileTab('profile')
-                  setProfileOpen(true)
-                }}
-              >
-                <UserCog size={15} />
-                <span>个人信息</span>
-              </button>
-              <button
-                type="button"
-                className="df-nav-btn"
-                onClick={() => {
-                  setProfileTab('levels')
-                  setProfileOpen(true)
-                }}
-              >
-                <Award size={15} />
-                <span>等级图鉴</span>
-              </button>
-            </>
-          ) : null}
-          {showDownload ? (
-            <button type="button" className="df-nav-btn df-nav-download-btn" onClick={() => setDownloadOpen(true)}>
-              <Download size={15} />
-              <span>下载客户端</span>
-            </button>
-          ) : null}
-          <button type="button" className="df-nav-btn" onClick={() => setSettingsOpen(true)}>
-            <Palette size={15} />
-            <span>风格与规则</span>
-          </button>
         </div>
       </header>
 
       <section className="df-lobby-layout df-lobby-page-layout" aria-label="塞狗红中">
         <div className="df-lobby-hero">
           <div className="df-hero-copy">
-            <span className="df-eyebrow-tag">SGMAJA · SAIGOU HONGZHONG</span>
             <h1>塞狗红中</h1>
             <p className="df-hero-desc">经典东风 · 红中百变</p>
           </div>
@@ -470,9 +541,9 @@ export function JoinRoomPage() {
               <div className="df-reconnect-banner-copy">
                 <div className="df-reconnect-banner-title">
                   <span className="df-reconnect-dot" aria-hidden="true" />
-                  <strong>检测到未结束牌局</strong>
+                  <strong>未结束牌局</strong>
                   <span className="df-reconnect-tag">
-                    {activeRoom.status === 'playing' ? '对局进行中' : '候场等待中'}
+                    {activeRoom.status === 'playing' ? '对局中' : '候场中'}
                   </span>
                 </div>
                 <p className="df-reconnect-banner-meta">
@@ -482,7 +553,7 @@ export function JoinRoomPage() {
                   {' · '}
                   {activeRoom.status === 'playing'
                     ? `第 ${Math.max(1, activeRoom.currentRound)}/${activeRoom.totalRounds} 局`
-                    : `${activeRoom.seatCount}/4 人已入座`}
+                    : `${activeRoom.seatCount}/4 人`}
                 </p>
               </div>
               <div className="df-reconnect-banner-actions">
@@ -492,7 +563,7 @@ export function JoinRoomPage() {
                   onClick={handleReconnectActiveRoom}
                 >
                   <RotateCcw size={14} aria-hidden="true" />
-                  一键重连
+                  重连
                 </button>
                 <button
                   type="button"
@@ -506,70 +577,6 @@ export function JoinRoomPage() {
               </div>
             </div>
           ) : null}
-          <div
-            className={`df-identity-card ${authUser ? `${levelClassName(authUser.level)} is-clickable` : 'is-guest'}`}
-            onClick={() => {
-              if (authUser) {
-                setProfileTab('profile')
-                setProfileOpen(true)
-              }
-            }}
-          >
-            <span className={`df-identity-avatar ${authUser ? levelClassName(authUser.level) : ''}`}>
-              {activeAvatarSrc ? (
-                <img src={activeAvatarSrc} alt={activeNickname} draggable={false} />
-              ) : (
-                <b>{activeNickname.slice(0, 1) || '雀'}</b>
-              )}
-            </span>
-
-            <div className="df-identity-meta">
-              <div className="df-identity-title-row">
-                <strong>{activeNickname || '未登录'}</strong>
-                {authUser ? (
-                  <LevelBadge level={authUser.level} title={authUser.title} showTitle size="sm" />
-                ) : (
-                  <span className="df-guest-chip">游客</span>
-                )}
-              </div>
-              {authUser ? (
-                <div className="df-exp-bar-wrap">
-                  <div className="df-exp-bar">
-                    <span style={{ width: `${expPct}%` }} />
-                  </div>
-                  <em>{authUser.maxLevel ? `满级 · ${authUser.exp} EXP` : `${authUser.exp}/${authUser.nextLevelExp} EXP`}</em>
-                </div>
-              ) : (
-                <small className="df-guest-note">游客模式 · 不计经验</small>
-              )}
-            </div>
-
-            <div className="df-identity-actions" onClick={(event) => event.stopPropagation()}>
-              {authUser ? (
-                <button
-                  type="button"
-                  className="df-mini-icon-btn"
-                  aria-label="编辑资料"
-                  onClick={() => {
-                    setProfileTab('profile')
-                    setProfileOpen(true)
-                  }}
-                >
-                  <UserCog size={14} aria-hidden="true" />
-                  <span>资料</span>
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="df-mini-icon-btn df-mini-logout-btn"
-                aria-label={authUser ? '退出登录' : '切换身份'}
-                onClick={() => void handleLogoutOrSwitch()}
-              >
-                <LogOut size={14} aria-hidden="true" />
-                <span>{authUser ? '退出登录' : '切换身份'}</span>
-              </button>
-            </div>
-          </div>
 
           {!joinOpen && !createOpen && error ? (
             <p className="df-alert df-inline-alert" role="alert">
@@ -577,23 +584,29 @@ export function JoinRoomPage() {
             </p>
           ) : null}
 
-          <div className="df-lobby-actions">
+          <div className="df-lobby-actions df-lobby-game-cards">
             <button
               type="button"
-              className="df-btn df-btn-primary"
+              className="df-game-card df-game-card-crimson"
+              aria-label="创建房间"
               disabled={submitting}
               onClick={() => {
                 setError('')
                 setCreateOpen(true)
               }}
             >
-              <Plus size={17} aria-hidden="true" />
-              创建房间
+              <div className="df-game-card-copy">
+                <strong>创建房间</strong>
+                <small>自定义局数与规则</small>
+              </div>
+              <span className="df-game-card-emblem">
+                <CreateRoomEmblem size={44} />
+              </span>
             </button>
             <div className="df-lobby-actions-row df-lobby-actions-triple">
               <button
                 type="button"
-                className="df-btn df-btn-secondary"
+                className="df-game-card df-game-card-jade"
                 disabled={submitting}
                 onClick={() => {
                   setBrowseError('')
@@ -602,12 +615,14 @@ export function JoinRoomPage() {
                   setBrowseOpen(true)
                 }}
               >
-                <Search size={15} aria-hidden="true" />
-                在线房间
+                <span className="df-game-card-emblem">
+                  <OnlineRoomsEmblem size={32} />
+                </span>
+                <strong>在线房间</strong>
               </button>
               <button
                 type="button"
-                className="df-btn df-btn-secondary"
+                className="df-game-card df-game-card-amber"
                 disabled={submitting}
                 onClick={() => {
                   setError('')
@@ -615,17 +630,167 @@ export function JoinRoomPage() {
                   setJoinOpen(true)
                 }}
               >
-                <DoorOpen size={15} aria-hidden="true" />
-                加入房间
+                <span className="df-game-card-emblem">
+                  <JoinRoomEmblem size={32} />
+                </span>
+                <strong>加入房间</strong>
               </button>
-              <button type="button" className="df-btn df-btn-ghost" disabled={submitting} onClick={() => void handleSolo()}>
-                <Sparkles size={15} aria-hidden="true" />
-                单人游玩
+              <button
+                type="button"
+                className="df-game-card df-game-card-slate"
+                disabled={submitting}
+                onClick={() => {
+                  setError('')
+                  setSoloOpen(true)
+                }}
+              >
+                <span className="df-game-card-emblem">
+                  <SoloPlayEmblem size={32} />
+                </span>
+                <strong>单人游玩</strong>
               </button>
             </div>
           </div>
         </div>
       </section>
+
+      {soloOpen ? (
+        <div
+          className="df-modal-backdrop"
+          onClick={() => {
+            if (!submitting) {
+              setSoloOpen(false)
+              setError('')
+            }
+          }}
+        >
+          <form
+            className="df-modal-panel df-create-modal df-solo-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="单人游玩"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void handleSolo()
+            }}
+          >
+            <header className="df-modal-header">
+              <h2>单人游玩</h2>
+              <button
+                type="button"
+                className="df-icon-close"
+                aria-label="关闭"
+                onClick={() => {
+                  setSoloOpen(false)
+                  setError('')
+                }}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="df-create-modal-body">
+              <fieldset className="df-rule-selector">
+                <legend>玩法</legend>
+                <div className="df-rule-pills">
+                  {ruleSets.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={soloRuleSet === item.id ? 'is-selected' : undefined}
+                      aria-pressed={soloRuleSet === item.id}
+                      onClick={() => setSoloRuleSet(item.id)}
+                    >
+                      <strong>{item.title}</strong>
+                      <small>{item.desc}</small>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="df-round-selector">
+                <legend>对手（塞狗肥 / 油 / 头家 / 外省 随机入座）</legend>
+                <div className="df-round-pills">
+                  {soloBotModes.map((mode) => (
+                    <button
+                      key={mode.count}
+                      type="button"
+                      className={soloBotCount === mode.count ? 'is-selected' : undefined}
+                      aria-pressed={soloBotCount === mode.count}
+                      onClick={() => setSoloBotCount(mode.count)}
+                    >
+                      <strong>{mode.title}</strong>
+                      <small>{mode.desc}</small>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              {soloBotCount > 0 ? (
+                <div className="df-tweak-row">
+                  <span className="df-tweak-label">人机难度</span>
+                  <div className="df-tweak-pills" role="group" aria-label="人机难度">
+                    {soloDifficulties.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={soloBotDifficulty === opt.id ? 'is-selected' : undefined}
+                        aria-pressed={soloBotDifficulty === opt.id}
+                        onClick={() => setSoloBotDifficulty(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <fieldset className="df-round-selector">
+                <legend>总局数</legend>
+                <div className="df-round-pills">
+                  {rounds.map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      className={soloTotalRounds === count ? 'is-selected' : undefined}
+                      aria-pressed={soloTotalRounds === count}
+                      onClick={() => setSoloTotalRounds(count)}
+                    >
+                      <strong>{count} 局</strong>
+                      <small>{count === 4 ? '快局' : count === 8 ? '经典' : '畅玩'}</small>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              {error ? (
+                <p className="df-alert df-inline-alert" role="alert">
+                  {error}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="df-modal-actions">
+              <button type="submit" className="df-btn df-btn-primary" disabled={submitting}>
+                <Plus size={16} aria-hidden="true" />
+                {submitting ? '开局中…' : '立即开局'}
+              </button>
+              <button
+                type="button"
+                className="df-btn df-btn-ghost"
+                disabled={submitting}
+                onClick={() => {
+                  setSoloOpen(false)
+                  setError('')
+                }}
+              >
+                取消
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
       {createOpen ? (
         <div
@@ -1139,6 +1304,7 @@ export function JoinRoomPage() {
       ) : null}
 
       <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
+      <LeaderboardModal open={leaderboardOpen} onClose={() => setLeaderboardOpen(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </main>
   )

@@ -97,6 +97,10 @@ type RoomService struct {
 	savedRoundIndices map[string]map[int]bool
 	// lastRoundDealer 记录整场结束时下一局应轮转的庄家座位，供续局无缝衔接。
 	lastRoundDealer map[string]int
+	// dealerStreakSeat 记录当前房间连续坐庄的座位索引。
+	dealerStreakSeat map[string]int
+	// dealerStreakCount 记录当前房间连续坐庄局数（满 3 局触发「焊死庄家位」成就）。
+	dealerStreakCount map[string]int
 	// lastActiveSeats 记录整场结束时的有效参与座位列表，供续局无缝衔接。
 	lastActiveSeats map[string][]int
 	// voteMu 保护续局投票状态和定时器。
@@ -159,6 +163,8 @@ func NewRoomService(sessions *SessionService, repo store.Repository, broadcaster
 		summaries:           map[string]domain.MatchSummary{},
 		savedRoundIndices:   map[string]map[int]bool{},
 		lastRoundDealer:     map[string]int{},
+		dealerStreakSeat:    map[string]int{},
+		dealerStreakCount:   map[string]int{},
 		lastActiveSeats:     map[string][]int{},
 		continueVotes:       map[string]*domain.ContinueVote{},
 		continueVoteTimers:  map[string]*time.Timer{},
@@ -247,10 +253,34 @@ func (s *RoomService) CreateSoloMatchForUser(user *domain.User, nickname string,
 
 // CreateSoloMatchForUserWithConfig 为登录用户或游客创建支持自定义规则微调的单人房并立刻开局。
 func (s *RoomService) CreateSoloMatchForUserWithConfig(user *domain.User, nickname string, totalRounds int, avatar string, ruleSet domain.RuleSet, ruleConfig domain.RoomRuleConfig) (*domain.Room, string, string, error) {
+	return s.CreateSoloMatchForUserWithBotOptions(user, nickname, totalRounds, avatar, ruleSet, ruleConfig, 0, domain.BotDifficultyNormal)
+}
+
+// CreateSoloMatchForUserWithBotOptions 创建支持人机对手数量（0/1/3）与难度的单人房（纯内存运行，不落库不计榜）。
+func (s *RoomService) CreateSoloMatchForUserWithBotOptions(
+	user *domain.User,
+	nickname string,
+	totalRounds int,
+	avatar string,
+	ruleSet domain.RuleSet,
+	ruleConfig domain.RoomRuleConfig,
+	botCount int,
+	botDifficulty domain.BotDifficulty,
+) (*domain.Room, string, string, error) {
+	ownerUserID := ""
+	if user != nil {
+		ownerUserID = user.UserID
+	}
+	s.cleanupPreviousSoloRoomsForOwner(ownerUserID, strings.TrimSpace(nickname))
+
 	room, playerID, token, err := s.createRoom(user, nickname, totalRounds, true, avatar, ruleSet, ruleConfig, "")
 	if err != nil {
 		return nil, "", "", err
 	}
+	room.BotDifficulty = domain.NormalizeBotDifficulty(botDifficulty)
+	room.LastActiveAt = time.Now()
+	populateSoloBots(room, botCount)
+
 	if _, err := s.startMatch(room.RoomCode, playerID); err != nil {
 		return nil, "", "", err
 	}
@@ -292,12 +322,15 @@ func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds
 	userID := ""
 	level := 0
 	title := ""
+	var seatBadges []domain.SeatBadge
+	seatBadgeCount := 0
 	if user != nil {
 		seatNickname = user.Nickname
 		seatAvatar = user.Avatar
 		userID = user.UserID
 		level = user.Level
 		title = user.Title
+		seatBadges, seatBadgeCount = domain.TopSeatBadges(user.Achievements, 4)
 	}
 	resolvedAvatar, err := resolveRoomAvatar(seatAvatar)
 	if err != nil {
@@ -317,15 +350,17 @@ func (s *RoomService) createRoom(user *domain.User, nickname string, totalRounds
 	room.JoinCode = joinCode
 	room.OwnerPlayerID = playerID
 	room.Seats[0] = domain.Seat{
-		SeatIndex: 0,
-		PlayerID:  playerID,
-		UserID:    userID,
-		Nickname:  seatNickname,
-		Avatar:    resolvedAvatar,
-		Level:     level,
-		Title:     title,
-		Online:    true,
-		Owner:     true,
+		SeatIndex:  0,
+		PlayerID:   playerID,
+		UserID:     userID,
+		Nickname:   seatNickname,
+		Avatar:     resolvedAvatar,
+		Level:      level,
+		Title:      title,
+		Badges:     seatBadges,
+		BadgeCount: seatBadgeCount,
+		Online:     true,
+		Owner:      true,
 	}
 
 	s.rooms[roomCode] = room
@@ -429,15 +464,22 @@ func (s *RoomService) JoinRoomForUserWithPassword(user *domain.User, roomCode st
 
 	playerID := fmt.Sprintf("p_%03d", s.nextPlayer)
 	s.nextPlayer++
+	var joinBadges []domain.SeatBadge
+	joinBadgeCount := 0
+	if user != nil {
+		joinBadges, joinBadgeCount = domain.TopSeatBadges(user.Achievements, 4)
+	}
 	room.Seats[seatIndex] = domain.Seat{
-		SeatIndex: seatIndex,
-		PlayerID:  playerID,
-		UserID:    userID,
-		Nickname:  seatNickname,
-		Avatar:    resolvedAvatar,
-		Level:     level,
-		Title:     title,
-		Online:    true,
+		SeatIndex:  seatIndex,
+		PlayerID:   playerID,
+		UserID:     userID,
+		Nickname:   seatNickname,
+		Avatar:     resolvedAvatar,
+		Level:      level,
+		Title:      title,
+		Badges:     joinBadges,
+		BadgeCount: joinBadgeCount,
+		Online:     true,
 	}
 
 	token := s.sessions.Issue(playerID)
@@ -848,14 +890,19 @@ func (s *RoomService) FinishMatchEarlyByToken(roomCode string, token string) (do
 	if currentRound == nil {
 		return domain.MatchSummary{}, fmt.Errorf("round not found")
 	}
-	if currentRound.Phase != domain.RoundPhaseSettling {
-		return domain.MatchSummary{}, fmt.Errorf("round is not settled")
+	// 单人房允许玩家在牌局任意阶段随时结束牌局，不要求必须等到小局结算。
+	if !room.Solo {
+		if currentRound.Phase != domain.RoundPhaseSettling {
+			return domain.MatchSummary{}, fmt.Errorf("round is not settled")
+		}
+		if currentRound.Result == nil {
+			return domain.MatchSummary{}, fmt.Errorf("round result not found")
+		}
 	}
-	if currentRound.Result == nil {
-		return domain.MatchSummary{}, fmt.Errorf("round result not found")
-	}
-	if err := s.saveRoundResultOnce(room.RoomCode, currentRound); err != nil {
-		return domain.MatchSummary{}, err
+	if currentRound.Result != nil {
+		if err := s.saveRoundResultOnce(room.RoomCode, currentRound); err != nil {
+			return domain.MatchSummary{}, err
+		}
 	}
 
 	s.lastRoundDealer[room.RoomCode] = nextDealerSeat(currentRound)
@@ -869,6 +916,7 @@ func (s *RoomService) FinishMatchEarlyByToken(roomCode string, token string) (do
 		return domain.MatchSummary{}, err
 	}
 	room.Status = domain.RoomStatusFinished
+	s.stopTrusteeTimer(room.RoomCode)
 	if err := s.saveRoom(room); err != nil {
 		return domain.MatchSummary{}, err
 	}
@@ -1082,6 +1130,10 @@ func (s *RoomService) LeaveFinishedRoomByToken(roomCode string, token string) er
 	if seatIndex == -1 {
 		return nil
 	}
+	if room.Solo {
+		s.cleanupSoloRoomMemory(room.RoomCode)
+		return nil
+	}
 
 	s.voteMu.Lock()
 	vote := s.continueVotes[room.RoomCode]
@@ -1175,6 +1227,7 @@ func (s *RoomService) startContinuedMatch(room *domain.Room, addedRounds int) (*
 	}
 	s.broadcaster.PublishRoomSnapshot(room)
 	s.publishTableSnapshotWithTimeout(room, nextRound, timeout)
+	s.ScheduleTrusteeIfNeeded(room.RoomCode)
 	return nextRound, nil
 }
 
@@ -1251,6 +1304,14 @@ func (s *RoomService) setSeatOnline(roomCode string, playerID string, online boo
 			return room, false, nil
 		}
 		room.Seats[i].Online = online
+		if room.Solo && !room.Seats[i].IsBot {
+			if online {
+				room.OwnerOfflineAt = time.Time{}
+				room.LastActiveAt = time.Now()
+			} else {
+				room.OwnerOfflineAt = time.Now()
+			}
+		}
 		s.broadcaster.PublishRoomSnapshot(room)
 		return room, true, nil
 	}
@@ -1349,14 +1410,26 @@ func isRoomExpired(room *domain.Room, now time.Time) bool {
 	}
 }
 
-// DismissExpiredRooms 解散创建超过 24 小时且仍未关闭的房间（涵盖 waiting / playing / finished）。
+// DismissExpiredRooms 解散创建超过 24 小时且仍未关闭的房间（涵盖 waiting / playing / finished），
+// 并自动回收断线超 10 分钟或空闲超 30 分钟的单人内存房。
 func (s *RoomService) DismissExpiredRooms(now time.Time) {
 	expired := make([]string, 0)
+	expiredSolo := make([]string, 0)
 	for roomCode, room := range s.rooms {
+		if room != nil && room.Solo {
+			if isSoloRoomExpired(room, now) {
+				expiredSolo = append(expiredSolo, roomCode)
+			}
+			continue
+		}
 		if !isRoomExpired(room, now) {
 			continue
 		}
 		expired = append(expired, roomCode)
+	}
+	for _, roomCode := range expiredSolo {
+		s.cleanupSoloRoomMemory(roomCode)
+		s.broadcaster.PublishRoomDismissed(roomCode)
 	}
 	for _, roomCode := range expired {
 		_ = s.closeExpiredRoom(roomCode)
@@ -1437,6 +1510,9 @@ func (s *RoomService) ProcessRoundTimeout(roomCode string, versions ...int64) er
 	}
 	if room.Status != domain.RoomStatusPlaying {
 		return fmt.Errorf("room not playing")
+	}
+	if room.Paused {
+		return nil
 	}
 
 	runtimeState := s.runtimes.GetOrCreate(roomCode)
@@ -1538,7 +1614,7 @@ func (s *RoomService) ApplyPlayerAction(roomCode string, playerID string, input 
 
 // grantRoundExpIfSettled 在小局首次进入结算阶段时为登录玩家发放经验（游玩 +1，胡牌额外 +1）。
 func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.RoundState) {
-	if s.auth == nil || room == nil || round == nil || round.Phase != domain.RoundPhaseSettling || round.Result == nil || round.ExpGranted {
+	if s.auth == nil || room == nil || room.Solo || round == nil || round.Phase != domain.RoundPhaseSettling || round.Result == nil || round.ExpGranted {
 		return
 	}
 	round.ExpGranted = true
@@ -1546,6 +1622,18 @@ func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.Ro
 	winnerSet := map[int]bool{}
 	for _, seatIdx := range round.Result.WinnerSeats {
 		winnerSet[seatIdx] = true
+	}
+	isDrawRound := round.Result.WinType == "draw" || len(round.Result.WinnerSeats) == 0
+	isZimoRound := round.Result.WinType == "self_draw_hu" || round.Result.PaymentType == "zimo"
+	isDianpaoRound := round.Result.WinType == "discard_hu" && !isDrawRound
+
+	if room.RoomCode != "" {
+		if prevSeat, ok := s.dealerStreakSeat[room.RoomCode]; ok && prevSeat == round.DealerSeatIndex {
+			s.dealerStreakCount[room.RoomCode]++
+		} else {
+			s.dealerStreakSeat[room.RoomCode] = round.DealerSeatIndex
+			s.dealerStreakCount[room.RoomCode] = 1
+		}
 	}
 
 	rewards := make([]domain.ExpReward, 0)
@@ -1558,7 +1646,36 @@ func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.Ro
 		if seat.UserID == "" {
 			continue
 		}
-		reward, ok, err := s.auth.GrantRoundExp(seat.UserID, seatIdx, winnerSet[seatIdx])
+		won := winnerSet[seatIdx]
+		triggers := make([]string, 0, 3)
+		if won {
+			switch round.Result.AppliedMultiplierReason {
+			case "four_hongzhong":
+				triggers = append(triggers, "four_hongzhong")
+			case "no_hongzhong":
+				triggers = append(triggers, "pure_no_wild")
+			case "gang_shang_hua":
+				triggers = append(triggers, "gang_bloom")
+			}
+			if len(round.Result.WinnerSeats) >= 2 {
+				triggers = append(triggers, "multi_hu")
+			}
+			if len(round.Result.BonusHitTiles) >= 6 {
+				triggers = append(triggers, "bird_radar")
+			}
+		}
+		if seatIdx == round.DealerSeatIndex && s.dealerStreakCount[room.RoomCode] >= 3 {
+			triggers = append(triggers, "dealer_weld")
+		}
+		stats := RoundStatsInput{
+			WonHu:          won,
+			IsZimo:         won && isZimoRound,
+			IsDianpao:      isDianpaoRound && round.Result.SourceSeat == seatIdx && !won,
+			IsDrawRound:    isDrawRound,
+			HongzhongCount: countSeatHongzhong(round.Hands[seatIdx]),
+			LegendTriggers: triggers,
+		}
+		reward, ok, err := s.auth.GrantRoundExpWithStats(seat.UserID, seatIdx, stats)
 		if err != nil || !ok {
 			continue
 		}
@@ -1567,6 +1684,14 @@ func (s *RoomService) grantRoundExpIfSettled(room *domain.Room, round *domain.Ro
 			room.Seats[seatIdx].Level = reward.LevelAfter
 			room.Seats[seatIdx].Title = reward.TitleAfter
 			roomUpdated = true
+		}
+		if freshUser, ok := s.auth.GetUserByID(seat.UserID); ok {
+			topBadges, totalCount := domain.TopSeatBadges(freshUser.Achievements, 4)
+			if room.Seats[seatIdx].BadgeCount != totalCount || len(reward.NewAchievements) > 0 {
+				room.Seats[seatIdx].Badges = topBadges
+				room.Seats[seatIdx].BadgeCount = totalCount
+				roomUpdated = true
+			}
 		}
 	}
 	if len(rewards) > 0 {
@@ -1725,6 +1850,7 @@ func (s *RoomService) startMatch(roomCode string, ownerPlayerID string) (*domain
 	s.broadcaster.PublishRoomSnapshot(room)
 	s.broadcaster.PublishMatchStarted(room)
 	s.publishTableSnapshotWithTimeout(room, round, timeout)
+	s.ScheduleTrusteeIfNeeded(roomCode)
 	return round, nil
 }
 
@@ -1813,11 +1939,12 @@ func (s *RoomService) startNextRound(roomCode string, ownerPlayerID string) (*do
 	}
 	s.broadcaster.PublishRoomSnapshot(room)
 	s.publishTableSnapshotWithTimeout(room, nextRound, timeout)
+	s.ScheduleTrusteeIfNeeded(room.RoomCode)
 	return nextRound, nil
 }
 
 func (s *RoomService) saveRoom(room *domain.Room) error {
-	if s.repo == nil {
+	if s.repo == nil || room == nil || room.Solo {
 		return nil
 	}
 	payload, err := json.Marshal(room.Seats)
@@ -1850,7 +1977,7 @@ func (s *RoomService) saveRoom(room *domain.Room) error {
 
 // saveRoomRuntime 将当前进行中小局与超时快照持久化保存。
 func (s *RoomService) saveRoomRuntime(roomCode string, round *domain.RoundState, timeout runtime.TimeoutSnapshot) error {
-	if s.repo == nil || round == nil {
+	if s.repo == nil || round == nil || s.isSoloRoom(roomCode) {
 		return nil
 	}
 	payload, err := json.Marshal(round)
@@ -1873,7 +2000,7 @@ func (s *RoomService) saveRoomRuntime(roomCode string, round *domain.RoundState,
 
 // deleteRoomRuntime 删除指定房间已保存的运行态快照。
 func (s *RoomService) deleteRoomRuntime(roomCode string) error {
-	if s.repo == nil {
+	if s.repo == nil || s.isSoloRoom(roomCode) {
 		return nil
 	}
 	return s.repo.DeleteRoomRuntime(roomCode)
@@ -2027,7 +2154,7 @@ func (s *RoomService) saveRoundResult(roomCode string, round *domain.RoundState)
 		return nil
 	}
 	s.roundResults[roomCode] = append(s.roundResults[roomCode], *round.Result)
-	if s.repo == nil {
+	if s.repo == nil || s.isSoloRoom(roomCode) {
 		return nil
 	}
 	payload, err := json.Marshal(round.Result)
@@ -2044,7 +2171,7 @@ func (s *RoomService) saveRoundResult(roomCode string, round *domain.RoundState)
 // saveMatchSummary 将整场汇总结果持久化保存。
 func (s *RoomService) saveMatchSummary(roomCode string, summary domain.MatchSummary) error {
 	s.summaries[roomCode] = summary
-	if s.repo == nil {
+	if s.repo == nil || s.isSoloRoom(roomCode) {
 		return nil
 	}
 	payload, err := json.Marshal(summary)
