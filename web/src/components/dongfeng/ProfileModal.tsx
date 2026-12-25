@@ -466,14 +466,13 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
                 <>
                   <div className="df-ach-summary">
                     <span>
-                      已点亮 <b>{unlockedCount}</b> / {all.length || 12} 枚徽章
+                      已点亮 <b>{unlockedCount}</b> / {all.length || 12}
                     </span>
-                    <small>多阶徽章随战绩自动从铜 → 银 → 金 → 传说升级</small>
                   </div>
 
                   {tiered.length > 0 ? (
                     <section className="df-ach-section">
-                      <h4>进阶徽章（4 阶升级）</h4>
+                      <h4>进阶徽章</h4>
                       <div className="df-ach-grid">
                         {tiered.map((badge) => {
                           const target = Math.max(1, badge.nextTarget)
@@ -505,7 +504,7 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
 
                   {legends.length > 0 ? (
                     <section className="df-ach-section">
-                      <h4>名场面传说徽章</h4>
+                      <h4>名场面徽章</h4>
                       <div className="df-ach-grid">
                         {legends.map((badge) => (
                           <article key={badge.id} className={`df-ach-card ${achievementTierClass(badge.tier)}`}>

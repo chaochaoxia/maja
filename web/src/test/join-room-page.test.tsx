@@ -500,12 +500,12 @@ describe('JoinRoomPage (Lobby)', () => {
     )
 
     const banner = await screen.findByRole('region', { name: '未结束牌局重连提醒' })
-    expect(banner).toHaveTextContent('检测到未结束牌局')
+    expect(banner).toHaveTextContent('未结束牌局')
     expect(banner).toHaveTextContent('824613')
     expect(banner).toHaveTextContent('红中百变')
     expect(banner).toHaveTextContent('第 3/8 局')
 
-    fireEvent.click(screen.getByRole('button', { name: '一键重连' }))
+    fireEvent.click(screen.getByRole('button', { name: '重连' }))
     expect(localStorage.getItem('maja.roomCode')).toBe('824613')
     expect(localStorage.getItem('maja.playerId')).toBe('p_002')
     expect(localStorage.getItem('maja.playerToken')).toBe('token-p_002')

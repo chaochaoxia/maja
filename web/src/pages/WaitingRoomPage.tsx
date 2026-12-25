@@ -284,7 +284,7 @@ export function WaitingRoomPage() {
       : undefined
 
   return (
-    <main className="df-stage df-stage-shell">
+    <main className="df-stage df-stage-shell df-stage-wait">
       <div className="df-shell-bg" aria-hidden="true" />
 
       <header className="df-shell-nav">
@@ -318,20 +318,19 @@ export function WaitingRoomPage() {
 
             <div className="df-wait-meta-pills">
               <span className={room.ruleSet === 'hongzhong' ? 'is-rule-hongzhong' : undefined}>
-                {room.ruleSet === 'hongzhong' ? '红中百变 · 仅自摸扎8码' : '经典东风 · 136 张'}
+                {room.ruleSet === 'hongzhong' ? '红中百变' : '经典东风'}
               </span>
-              <span>总局数 {room.totalRounds} 局</span>
+              <span>{room.totalRounds} 局</span>
               {room.hasPassword ? (
                 <span className="is-room-locked">
                   <Lock size={12} aria-hidden="true" />
-                  密码房
+                  密码
                 </span>
               ) : null}
               <span>
                 <Users size={13} aria-hidden="true" />
-                已入座 {occupiedSeats}/4
+                {occupiedSeats}/4
               </span>
-              <span>2-4 人可开局</span>
             </div>
           </div>
 

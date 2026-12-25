@@ -39,8 +39,8 @@ const hongzhongBirds: Array<{ value: 4 | 6 | 8; label: string }> = [
   { value: 8, label: '8码' },
 ]
 const ruleSets: Array<{ id: RuleSet; title: string; desc: string }> = [
-  { id: 'classic', title: '经典东风', desc: '136 张 · 碰杠点炮 · 翻码大番' },
-  { id: 'hongzhong', title: '红中百变', desc: '112 张 · 红中万能 · 仅自摸扎码' },
+  { id: 'classic', title: '经典东风', desc: '136 张 · 点炮翻码' },
+  { id: 'hongzhong', title: '红中百变', desc: '112 张 · 仅自摸扎码' },
 ]
 
 export function JoinRoomPage() {
@@ -403,7 +403,6 @@ export function JoinRoomPage() {
             </span>
             <div className="df-brand-copy">
               <strong>MAJA · 塞狗红中</strong>
-              <small>私人麻将在线对战</small>
             </div>
           </div>
           {authUser?.role === 'admin' ? (
@@ -464,7 +463,6 @@ export function JoinRoomPage() {
       <section className="df-lobby-layout df-lobby-page-layout" aria-label="塞狗红中">
         <div className="df-lobby-hero">
           <div className="df-hero-copy">
-            <span className="df-eyebrow-tag">SGMAJA · SAIGOU HONGZHONG</span>
             <h1>塞狗红中</h1>
             <p className="df-hero-desc">经典东风 · 红中百变</p>
           </div>
@@ -476,9 +474,9 @@ export function JoinRoomPage() {
               <div className="df-reconnect-banner-copy">
                 <div className="df-reconnect-banner-title">
                   <span className="df-reconnect-dot" aria-hidden="true" />
-                  <strong>检测到未结束牌局</strong>
+                  <strong>未结束牌局</strong>
                   <span className="df-reconnect-tag">
-                    {activeRoom.status === 'playing' ? '对局进行中' : '候场等待中'}
+                    {activeRoom.status === 'playing' ? '对局中' : '候场中'}
                   </span>
                 </div>
                 <p className="df-reconnect-banner-meta">
@@ -488,7 +486,7 @@ export function JoinRoomPage() {
                   {' · '}
                   {activeRoom.status === 'playing'
                     ? `第 ${Math.max(1, activeRoom.currentRound)}/${activeRoom.totalRounds} 局`
-                    : `${activeRoom.seatCount}/4 人已入座`}
+                    : `${activeRoom.seatCount}/4 人`}
                 </p>
               </div>
               <div className="df-reconnect-banner-actions">
@@ -498,7 +496,7 @@ export function JoinRoomPage() {
                   onClick={handleReconnectActiveRoom}
                 >
                   <RotateCcw size={14} aria-hidden="true" />
-                  一键重连
+                  重连
                 </button>
                 <button
                   type="button"

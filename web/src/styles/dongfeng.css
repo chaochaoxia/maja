@@ -4622,11 +4622,215 @@ body:has(.df-stage) {
   }
 }
 
-@media (max-width: 420px) {
-  .df-seat-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 640px) and (orientation: portrait) {
+  .df-stage-wait {
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
   }
 
+  .df-stage-wait .df-shell-nav {
+    padding: max(8px, env(safe-area-inset-top)) clamp(10px, 3.5vw, 16px) clamp(4px, 0.8dvh, 8px);
+    flex-shrink: 0;
+  }
+
+  .df-stage-wait .df-wait-layout {
+    flex: 1;
+    min-height: 0;
+    padding: clamp(2px, 0.6dvh, 6px) clamp(10px, 3vw, 14px) max(10px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    justify-content: stretch;
+  }
+
+  .df-stage-wait .df-wait-panel {
+    flex: 1;
+    min-height: 0;
+    padding: clamp(10px, 1.8dvh, 16px) clamp(10px, 3.2vw, 16px) clamp(10px, 1.5dvh, 14px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(6px, 1.3dvh, 12px);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+
+  .df-stage-wait .df-wait-header {
+    flex-shrink: 0;
+    gap: clamp(6px, 1dvh, 10px);
+    padding-bottom: clamp(6px, 1.2dvh, 12px);
+  }
+
+  .df-stage-wait .df-wait-code-block {
+    width: 100%;
+  }
+
+  .df-stage-wait .df-wait-code-row {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .df-stage-wait .df-wait-code-row h1 {
+    font-size: clamp(19px, 5.4vw, 24px);
+  }
+
+  .df-stage-wait .df-copy-btn {
+    height: clamp(26px, 3.4dvh, 30px);
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .df-stage-wait .df-wait-meta-pills {
+    gap: clamp(4px, 1.2vw, 7px);
+  }
+
+  .df-stage-wait .df-wait-meta-pills span {
+    padding: clamp(3px, 0.5dvh, 5px) clamp(7px, 2.2vw, 10px);
+    font-size: clamp(10px, 2.8vw, 11.5px);
+  }
+
+  .df-stage-wait .df-wait-table-stage {
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .df-stage-wait .df-seat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: clamp(6px, 1.8vw, 10px);
+    height: 100%;
+    max-height: min(44dvh, 360px);
+  }
+
+  .df-stage-wait .df-wait-seat {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: clamp(7px, 1.2dvh, 11px) clamp(8px, 2.4vw, 11px);
+    gap: clamp(4px, 0.8dvh, 7px);
+    border-radius: 14px;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .df-stage-wait .df-wait-seat-top {
+    font-size: clamp(10px, 2.7vw, 11px);
+  }
+
+  .df-stage-wait .df-wait-wind {
+    width: clamp(18px, 4.8vw, 21px);
+    height: clamp(18px, 4.8vw, 21px);
+    font-size: 11px;
+  }
+
+  .df-stage-wait .df-wait-seat-body {
+    gap: clamp(6px, 2vw, 9px);
+    align-items: center;
+    min-width: 0;
+  }
+
+  .df-stage-wait .df-monogram {
+    width: clamp(30px, 8.6vw, 38px);
+    height: clamp(30px, 8.6vw, 38px);
+    border-radius: 10px;
+    font-size: clamp(13px, 3.6vw, 16px);
+  }
+
+  .df-stage-wait .df-wait-seat-info {
+    flex: 1;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .df-stage-wait .df-wait-seat-info strong {
+    font-size: clamp(12px, 3.3vw, 14px);
+  }
+
+  .df-stage-wait .df-wait-seat-info .df-lv-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 9.5px;
+    padding: 1px 5px;
+  }
+
+  .df-stage-wait .df-seat-status {
+    font-size: clamp(10px, 2.7vw, 11.5px);
+  }
+
+  .df-stage-wait .df-wait-seat-badges {
+    position: static;
+    margin-top: auto;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .df-stage-wait .df-sit-btn {
+    padding: 3px 8px;
+    font-size: 10.5px;
+  }
+
+  .df-stage-wait .df-wait-avatar-section {
+    flex-shrink: 0;
+    padding: 5px 7px;
+  }
+
+  .df-stage-wait .df-wait-avatar-section .df-avatar-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .df-stage-wait .df-wait-footer {
+    flex-shrink: 0;
+    gap: clamp(6px, 1dvh, 9px);
+    padding-top: clamp(6px, 1dvh, 10px);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .df-stage-wait .df-wait-owner {
+    font-size: clamp(11px, 3vw, 13px);
+  }
+
+  .df-stage-wait .df-wait-actions {
+    gap: clamp(6px, 1.8vw, 8px);
+  }
+
+  .df-stage-wait .df-wait-actions .df-btn-primary {
+    flex: 1 1 100%;
+    height: clamp(38px, 5.2dvh, 44px);
+    font-size: clamp(13px, 3.6vw, 15px);
+  }
+
+  .df-stage-wait .df-wait-actions .df-btn-secondary,
+  .df-stage-wait .df-wait-actions .df-btn-danger {
+    flex: 1 1 0;
+    height: clamp(34px, 4.6dvh, 40px);
+    font-size: clamp(12px, 3.2vw, 13.5px);
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) and (max-height: 680px) {
+  .df-stage-wait .df-brand-copy small {
+    display: none;
+  }
+
+  .df-stage-wait .df-wait-seat-info .df-lv-badge {
+    display: none;
+  }
+
+  .df-stage-wait .df-seat-grid {
+    max-height: min(40dvh, 248px);
+  }
+}
+
+@media (max-width: 420px) {
   .df-theme-grid,
   .df-back-grid {
     grid-template-columns: 1fr;
