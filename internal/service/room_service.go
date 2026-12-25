@@ -1511,6 +1511,9 @@ func (s *RoomService) ProcessRoundTimeout(roomCode string, versions ...int64) er
 	if room.Status != domain.RoomStatusPlaying {
 		return fmt.Errorf("room not playing")
 	}
+	if room.Paused {
+		return nil
+	}
 
 	runtimeState := s.runtimes.GetOrCreate(roomCode)
 	version := runtimeState.SnapshotTimeout().Version

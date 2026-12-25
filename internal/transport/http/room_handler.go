@@ -41,6 +41,7 @@ type roomService interface {
 	DismissRoomByToken(roomCode string, token string) error
 	TransferOwnerByToken(roomCode string, token string, targetSeatIndex int) (*domain.Room, error)
 	FinishMatchEarlyByToken(roomCode string, token string) (domain.MatchSummary, error)
+	SetSoloRoomPausedByToken(roomCode string, token string, paused bool) error
 	ProposeContinueByToken(roomCode string, token string, addedRounds int) (*domain.ContinueVote, error)
 	RespondContinueByToken(roomCode string, token string, voteID string, decision string) (*domain.ContinueVote, error)
 	LeaveFinishedRoomByToken(roomCode string, token string) error
@@ -348,6 +349,26 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 		c.JSON(http.StatusOK, summary)
+	})
+
+	router.POST("/api/rooms/:roomCode/pause", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		var req struct {
+			Paused bool `json:"paused"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if err := deps.RoomService.SetSoloRoomPausedByToken(c.Param("roomCode"), token, req.Paused); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"paused": req.Paused})
 	})
 
 	router.POST("/api/rooms/:roomCode/continue/propose", func(c *gin.Context) {

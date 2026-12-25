@@ -4147,6 +4147,10 @@ body:has(.df-stage) {
   pointer-events: auto;
 }
 
+.df-live-extra .df-modal-backdrop {
+  pointer-events: auto;
+}
+
 .df-alert {
   position: absolute;
   top: calc(var(--df-header) + 10px);
@@ -4519,6 +4523,149 @@ body:has(.df-stage) {
   background: linear-gradient(155deg, rgba(230, 198, 117, 0.2), rgba(230, 198, 117, 0.06));
   border-color: var(--df-gold);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .df-sheet:has(.match-summary) {
+    max-height: calc(100dvh - max(20px, env(safe-area-inset-top)) - max(18px, env(safe-area-inset-bottom)));
+    overflow: hidden;
+  }
+
+  .df-sheet .match-summary {
+    padding: clamp(10px, 1.6dvh, 14px) 14px;
+    gap: clamp(6px, 1.2dvh, 10px);
+    overflow: hidden;
+  }
+
+  .df-sheet .match-summary .df-summary-banner {
+    gap: 8px;
+  }
+
+  .df-sheet .match-summary .df-result-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .df-sheet .match-summary .df-result-titles h2 {
+    font-size: clamp(15px, 4.2vw, 18px);
+  }
+
+  .df-sheet .match-summary .df-result-titles .result-title {
+    font-size: 11px;
+  }
+
+  .df-sheet .match-summary ol {
+    gap: clamp(6px, 1dvh, 8px);
+  }
+
+  .df-sheet .match-summary li {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 8px;
+    padding: clamp(7px, 1.1dvh, 10px) 10px;
+    border-radius: 12px;
+  }
+
+  .df-sheet .match-summary .df-rank {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+
+  .df-sheet .match-summary .df-rank-main header strong {
+    font-size: 13.5px;
+  }
+
+  .df-sheet .match-summary .df-rank-main header b {
+    font-size: 15px;
+  }
+
+  .df-sheet .match-summary .df-rank-stats {
+    gap: 6px;
+  }
+
+  .df-sheet .match-summary .df-rank-stats > div {
+    padding: 3px 6px;
+  }
+
+  .df-sheet .match-summary .df-sheet-footer button {
+    height: 40px;
+    font-size: 14px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .df-sheet:has(.match-summary) {
+    width: min(760px, 100%);
+    max-height: calc(100dvh - 12px);
+    overflow: hidden;
+  }
+
+  .df-sheet .match-summary {
+    padding: 10px 14px;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .df-sheet .match-summary .df-summary-banner {
+    gap: 8px;
+  }
+
+  .df-sheet .match-summary .df-result-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .df-sheet .match-summary .df-result-titles h2 {
+    font-size: 16px;
+  }
+
+  .df-sheet .match-summary .df-result-titles .result-title {
+    font-size: 11px;
+  }
+
+  .df-sheet .match-summary ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px 10px;
+  }
+
+  .df-sheet .match-summary li {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 11px;
+  }
+
+  .df-sheet .match-summary .df-rank {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+  }
+
+  .df-sheet .match-summary .df-rank-main {
+    gap: 4px;
+  }
+
+  .df-sheet .match-summary .df-rank-main header strong {
+    font-size: 13px;
+  }
+
+  .df-sheet .match-summary .df-rank-main header b {
+    font-size: 14px;
+  }
+
+  .df-sheet .match-summary .df-rank-stats {
+    gap: 5px;
+  }
+
+  .df-sheet .match-summary .df-rank-stats > div {
+    padding: 2px 5px;
+    font-size: 11px;
+  }
+
+  .df-sheet .match-summary .df-sheet-footer button {
+    height: 36px;
+    font-size: 13.5px;
+  }
 }
 
 .df-rank {

@@ -60,6 +60,35 @@ var botDialectPhrases = []string{
 
 var botPropPool = []string{"flower", "cheers", "clock", "slipper"}
 
+// SetSoloRoomPausedByToken 暂停或恢复单人房的人机行动与倒计时（用于打开结束确认弹窗时冻结牌局）。
+func (s *RoomService) SetSoloRoomPausedByToken(roomCode string, token string, paused bool) error {
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return fmt.Errorf("invalid token")
+	}
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return fmt.Errorf("room not found")
+	}
+	if !room.Solo {
+		return fmt.Errorf("only solo room can be paused")
+	}
+	if room.OwnerPlayerID != playerID {
+		return fmt.Errorf("only owner can pause solo room")
+	}
+	if room.Paused == paused {
+		return nil
+	}
+	room.Paused = paused
+	room.LastActiveAt = time.Now()
+	if paused {
+		s.stopTrusteeTimer(room.RoomCode)
+	} else {
+		s.ScheduleTrusteeIfNeeded(room.RoomCode)
+	}
+	return nil
+}
+
 func (s *RoomService) isSoloRoom(roomCode string) bool {
 	if room, ok := s.rooms[roomCode]; ok && room != nil {
 		return room.Solo

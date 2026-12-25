@@ -301,6 +301,18 @@ export async function finishMatchEarly(roomCode: string, playerToken: string): P
   return readJSONOrThrow<MatchSummary>(response)
 }
 
+export async function setSoloRoomPaused(roomCode: string, playerToken: string, paused: boolean): Promise<{ paused: boolean }> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/pause`), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    },
+    body: JSON.stringify({ paused }),
+  })
+  return readJSONOrThrow<{ paused: boolean }>(response)
+}
+
 export async function proposeContinue(roomCode: string, playerToken: string, addedRounds: 4 | 8 | 16): Promise<ContinueVote> {
   const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/continue/propose`), {
     method: 'POST',

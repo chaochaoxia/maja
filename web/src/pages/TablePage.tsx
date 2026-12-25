@@ -580,8 +580,6 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           setSocketDisconnected(false)
           setActionError('')
           setStartingNextRound(false)
-          setFinishConfirmOpen(false)
-          setFinishingMatch(false)
           setContinueVote(null)
           if (!payload.data.roundResult) {
             setHoldingSettlement(false)
@@ -866,6 +864,24 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
     navigate(readAuthUser() || readGuestIdentity() ? '/lobby' : '/')
   }
 
+  const openFinishConfirm = () => {
+    setActionError('')
+    setFinishConfirmOpen(true)
+    if (roomRef.current?.solo && sessionPlayerToken && sessionRoomCode === roomCode && typeof api.setSoloRoomPaused === 'function') {
+      void api.setSoloRoomPaused(roomCode, sessionPlayerToken, true).catch(() => undefined)
+    }
+  }
+
+  const closeFinishConfirm = () => {
+    if (finishingMatch) {
+      return
+    }
+    setFinishConfirmOpen(false)
+    if (roomRef.current?.solo && sessionPlayerToken && sessionRoomCode === roomCode && typeof api.setSoloRoomPaused === 'function') {
+      void api.setSoloRoomPaused(roomCode, sessionPlayerToken, false).catch(() => undefined)
+    }
+  }
+
   const handleFinishMatchEarly = async () => {
     if (!sessionPlayerToken || sessionRoomCode !== roomCode || !isOwner || finishingMatch || typeof api.finishMatchEarly !== 'function') {
       return
@@ -878,7 +894,12 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       hasMatchSummaryRef.current = true
       setTableState((current) => (current ? { ...current, matchSummary: summary } : current))
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : '提前解散房间失败')
+      const msg = err instanceof Error ? err.message : '提前解散房间失败'
+      if (roomRef.current?.solo && /not found/i.test(msg)) {
+        handleBackHome()
+        return
+      }
+      setActionError(msg)
     } finally {
       setFinishingMatch(false)
     }
@@ -969,7 +990,9 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
     return names
   }, [currentState.opponents, currentState.selfPlayer.nickname, currentState.selfPlayer.seatIndex, roomSeats])
 
+  const isSoloRoom = Boolean(roomRef.current?.solo)
   const canTransferInTable =
+    !isSoloRoom &&
     Boolean(sessionPlayerToken && sessionRoomCode === roomCode) &&
     isOwner &&
     currentState.opponents.length > 0 &&
@@ -986,7 +1009,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
             type="button"
             className="df-btn df-btn-danger df-sheet-sub-btn"
             disabled={startingNextRound || finishingMatch}
-            onClick={() => setFinishConfirmOpen(true)}
+            onClick={openFinishConfirm}
           >
             <Trash2 size={14} aria-hidden="true" />
             解散房间
@@ -1016,10 +1039,11 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
     ? continueVote.requiredSeats.filter((seatIdx) => continueVote.decisions?.[String(seatIdx)] === 'agree').length
     : 0
   const showLiveContinue = Boolean(sessionPlayerToken && sessionRoomCode === roomCode && !example)
+  const showContinueControls = showLiveContinue && !isSoloRoom
 
   const summaryFooter = (
     <div className="df-summary-footer-stack">
-      {showLiveContinue && continueVote && continueVote.status === 'pending' ? (
+      {showContinueControls && continueVote && continueVote.status === 'pending' ? (
         <div className="df-continue-vote-box" role="region" aria-label="续局确认">
           <div className="df-continue-vote-head">
             <strong>
@@ -1073,19 +1097,19 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         </div>
       ) : null}
 
-      {showLiveContinue && continueVote && continueVote.status === 'rejected' ? (
+      {showContinueControls && continueVote && continueVote.status === 'rejected' ? (
         <p className="df-continue-status-note is-rejected" role="status">
           {continueVote.rejectedByName ? `「${continueVote.rejectedByName}」已拒绝或离开，本次续局已取消` : '有牌友拒绝或离开，本次续局已取消'}
         </p>
       ) : null}
 
-      {showLiveContinue && continueVote && continueVote.status === 'expired' ? (
+      {showContinueControls && continueVote && continueVote.status === 'expired' ? (
         <p className="df-continue-status-note is-rejected" role="status">
           续局确认已超时，房主可重新发起续局
         </p>
       ) : null}
 
-      {showLiveContinue && isOwner && continueVote?.status !== 'pending' ? (
+      {showContinueControls && isOwner && continueVote?.status !== 'pending' ? (
         <div className="df-continue-propose-box" aria-label="续局设置">
           <div className="df-continue-rounds-row" role="group" aria-label="选择续局局数">
             {CONTINUE_ROUND_OPTIONS.map((count) => (
@@ -1174,13 +1198,18 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
           role="alertdialog"
           aria-modal="true"
           aria-label="确认提前解散房间"
-          onClick={() => !finishingMatch && setFinishConfirmOpen(false)}
+          onClick={closeFinishConfirm}
         >
           <div className="df-modal-panel df-confirm-modal" onClick={(event) => event.stopPropagation()}>
             <div className="df-card-heading">
-              <h2>解散房间并结束牌局？</h2>
-              <p>立即结束本场并结算当前总分？</p>
+              <h2>{roomRef.current?.solo ? '结束当前单人牌局？' : '解散房间并结束牌局？'}</h2>
+              <p>{roomRef.current?.solo ? '牌局已暂停，确认后立即结束并结算当前战绩' : '立即结束本场并结算当前总分？'}</p>
             </div>
+            {actionError ? (
+              <p className="df-alert df-inline-alert" role="alert">
+                {actionError}
+              </p>
+            ) : null}
             <div className="df-modal-actions">
               <button
                 type="button"
@@ -1188,15 +1217,15 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
                 disabled={finishingMatch}
                 onClick={() => void handleFinishMatchEarly()}
               >
-                {finishingMatch ? '结算中…' : '确认解散并结算'}
+                {finishingMatch ? '结算中…' : roomRef.current?.solo ? '确认结束' : '确认解散并结算'}
               </button>
               <button
                 type="button"
                 className="df-btn df-btn-ghost"
                 disabled={finishingMatch}
-                onClick={() => setFinishConfirmOpen(false)}
+                onClick={closeFinishConfirm}
               >
-                取消
+                {roomRef.current?.solo ? '继续游玩' : '取消'}
               </button>
             </div>
           </div>
@@ -1304,7 +1333,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         onSkipEffect={handleSkipEffect}
         trusteeEnabled={Boolean(currentState.selfPlayer.trustee)}
         onToggleTrustee={showLiveContinue && !sheet ? handleToggleTrustee : undefined}
-        onFinishSoloMatch={Boolean(roomRef.current?.solo) && showLiveContinue && !sheet ? () => setFinishConfirmOpen(true) : undefined}
+        onFinishSoloMatch={Boolean(roomRef.current?.solo) && showLiveContinue && !sheet ? openFinishConfirm : undefined}
         activeProps={activeProps}
         onSendProp={!example ? handleSendProp : undefined}
         propCooldown={propCooldown}

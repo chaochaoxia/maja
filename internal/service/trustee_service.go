@@ -90,7 +90,7 @@ func (s *RoomService) SetSeatTrustee(roomCode string, playerID string, enabled b
 // ScheduleTrusteeIfNeeded 检查当前牌局是否轮到托管玩家出牌或响应，若需要则排队异步执行智能出牌。
 func (s *RoomService) ScheduleTrusteeIfNeeded(roomCode string) {
 	room, ok := s.rooms[roomCode]
-	if !ok || room.Status != domain.RoomStatusPlaying {
+	if !ok || room.Status != domain.RoomStatusPlaying || room.Paused {
 		s.stopTrusteeTimer(roomCode)
 		return
 	}

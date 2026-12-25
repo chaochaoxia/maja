@@ -160,6 +160,8 @@ type Room struct {
 	JoinCode string `json:"joinCode,omitempty"`
 	// Solo 表示这间房按单人满座计分（纯内存运行，不落库不计榜）。
 	Solo bool `json:"solo,omitempty"`
+	// Paused 表示单人房当前处于暂停状态（暂停人机行动与出牌倒计时）。
+	Paused bool `json:"paused,omitempty"`
 	// BotDifficulty 表示单人模式人机对手的难度档位。
 	BotDifficulty BotDifficulty `json:"botDifficulty,omitempty"`
 	// RuleSet 表示这间房采用的玩法类型（classic 或 hongzhong）。
