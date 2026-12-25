@@ -4,7 +4,7 @@ import { bindAudioUnlock } from '../../lib/sound'
 
 const SPLASH_SESSION_KEY = 'maja.splashShown'
 const SPRITE_URL = '/splash-intro-sprite.jpg'
-const SPRITE_COLS = 9
+const SPRITE_COLS = 8
 const SPRITE_ROWS = 8
 const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS
 const SPRITE_DURATION_MS = 2960

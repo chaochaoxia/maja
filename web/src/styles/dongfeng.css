@@ -9745,7 +9745,7 @@ body:has(.df-stage) {
 
 .df-splash-sprite-img {
   display: block;
-  width: 900%;
+  width: 800%;
   height: 800%;
   max-width: none;
   max-height: none;
