@@ -128,8 +128,8 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
   }
 
   return (
-    <div className="df-modal-backdrop" role="dialog" aria-modal="true" aria-label="个人信息与等级" onClick={onClose}>
-      <div className="df-modal-panel df-profile-modal" onClick={(event) => event.stopPropagation()}>
+    <div className="df-modal-backdrop df-profile-backdrop" role="dialog" aria-modal="true" aria-label="个人信息与等级" onClick={onClose}>
+      <div className="df-modal-panel df-profile-modal" data-tab={tab} onClick={(event) => event.stopPropagation()}>
         <header className="df-modal-header">
           <div className="df-settings-tabs">
             <button type="button" className={tab === 'profile' ? 'is-active' : undefined} onClick={() => switchTab('profile')}>
@@ -174,8 +174,8 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
         </div>
 
         {tab === 'profile' ? (
-          <div className="df-profile-body">
-            <label className="df-field-group">
+          <div className="df-profile-body df-profile-edit-layout">
+            <label className="df-field-group df-profile-nick-field">
               <span>自定义昵称</span>
               <div className="df-input-wrap">
                 <User size={16} className="df-input-icon" aria-hidden="true" />
@@ -214,52 +214,54 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
               </p>
             ) : null}
 
-            <div className="df-modal-actions">
-              <button type="button" className="df-btn df-btn-primary" disabled={saving} onClick={() => void handleSaveProfile()}>
-                <Save size={15} aria-hidden="true" />
-                {saving ? '保存中…' : '保存资料'}
-              </button>
-              <button type="button" className="df-btn df-btn-ghost" onClick={onClose}>
-                关闭
-              </button>
-            </div>
-            {onLogout ? (
-              <div className="df-profile-logout-bar">
-                {confirmingLogout ? (
-                  <>
-                    <span>确定要退出当前账号吗？</span>
-                    <div className="df-profile-logout-confirm">
-                      <button
-                        type="button"
-                        className="df-btn df-btn-danger df-profile-logout-btn"
-                        disabled={saving}
-                        onClick={() => void onLogout()}
-                      >
-                        <LogOut size={14} aria-hidden="true" />
-                        确认退出登录
-                      </button>
-                      <button
-                        type="button"
-                        className="df-btn df-btn-ghost df-profile-logout-btn"
-                        onClick={() => setConfirmingLogout(false)}
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="df-btn df-btn-danger df-profile-logout-btn"
-                    disabled={saving}
-                    onClick={() => setConfirmingLogout(true)}
-                  >
-                    <LogOut size={14} aria-hidden="true" />
-                    退出登录
-                  </button>
-                )}
+            <div className="df-profile-footer-row">
+              <div className="df-modal-actions">
+                <button type="button" className="df-btn df-btn-primary" disabled={saving} onClick={() => void handleSaveProfile()}>
+                  <Save size={15} aria-hidden="true" />
+                  {saving ? '保存中…' : '保存资料'}
+                </button>
+                <button type="button" className="df-btn df-btn-ghost" onClick={onClose}>
+                  关闭
+                </button>
               </div>
-            ) : null}
+              {onLogout ? (
+                <div className="df-profile-logout-bar">
+                  {confirmingLogout ? (
+                    <>
+                      <span>确定要退出当前账号吗？</span>
+                      <div className="df-profile-logout-confirm">
+                        <button
+                          type="button"
+                          className="df-btn df-btn-danger df-profile-logout-btn"
+                          disabled={saving}
+                          onClick={() => void onLogout()}
+                        >
+                          <LogOut size={14} aria-hidden="true" />
+                          确认退出登录
+                        </button>
+                        <button
+                          type="button"
+                          className="df-btn df-btn-ghost df-profile-logout-btn"
+                          onClick={() => setConfirmingLogout(false)}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="df-btn df-btn-danger df-profile-logout-btn"
+                      disabled={saving}
+                      onClick={() => setConfirmingLogout(true)}
+                    >
+                      <LogOut size={14} aria-hidden="true" />
+                      退出登录
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
 

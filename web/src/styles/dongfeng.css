@@ -6454,6 +6454,11 @@ body:has(.df-stage) {
   padding-right: 2px;
 }
 
+.df-profile-footer-row {
+  display: grid;
+  gap: 10px;
+}
+
 @media (max-width: 640px) and (orientation: portrait) {
   .df-profile-modal {
     width: calc(100vw - 20px);
@@ -7685,27 +7690,271 @@ body:has(.df-stage) {
     font-size: 13px;
   }
 
+  .df-profile-backdrop {
+    padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+
   .df-profile-modal {
-    max-width: 640px;
-    width: min(640px, calc(100vw - 24px));
-    padding: 12px 14px;
+    max-width: 740px;
+    width: min(740px, 100%);
+    height: auto;
+    max-height: 100%;
+    padding: 10px 14px;
+    gap: 8px;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .df-profile-modal[data-tab="levels"],
+  .df-profile-modal[data-tab="achievements"] {
+    max-width: 780px;
+    width: min(780px, 100%);
+    height: 100%;
+  }
+
+  .df-profile-modal .df-modal-header {
+    flex-shrink: 0;
     gap: 8px;
   }
 
-  .df-profile-banner {
-    padding: 8px 10px;
+  .df-profile-modal .df-settings-tabs button {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .df-profile-modal .df-icon-close {
+    width: 32px;
+    height: 32px;
+  }
+
+  .df-profile-modal .df-profile-banner {
+    flex-shrink: 0;
+    padding: 6px 10px;
+    gap: 10px;
+    border-radius: 12px;
+  }
+
+  .df-profile-modal[data-tab="levels"] .df-profile-banner,
+  .df-profile-modal[data-tab="achievements"] .df-profile-banner {
+    display: none;
+  }
+
+  .df-profile-modal .df-profile-avatar-ring {
+    width: 34px;
+    height: 34px;
+  }
+
+  .df-profile-modal .df-profile-banner-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+
+  .df-profile-modal .df-profile-name-line {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .df-profile-modal .df-profile-banner-info small {
+    flex-shrink: 0;
+  }
+
+  .df-profile-modal .df-profile-banner-info .df-exp-bar-wrap {
+    flex: 1;
+    min-width: 110px;
+  }
+
+  .df-profile-modal .df-profile-body,
+  .df-profile-modal .df-levels-body {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    gap: 8px;
+    padding-right: 0;
+  }
+
+  /* 个人信息 Tab：紧凑单流居中、零下拉无横拉 */
+  .df-profile-modal .df-profile-edit-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .df-profile-modal .df-profile-nick-field {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
     gap: 10px;
   }
 
-  .df-profile-avatar-ring {
-    width: 40px;
-    height: 40px;
+  .df-profile-modal .df-profile-nick-field > span {
+    flex-shrink: 0;
+    font-size: 12px;
   }
 
-  .df-profile-body,
-  .df-levels-body {
-    max-height: calc(100dvh - 140px);
+  .df-profile-modal .df-profile-nick-field .df-input-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .df-profile-modal .df-profile-nick-field .df-input-wrap input {
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .df-profile-modal .df-avatar-picker {
+    gap: 6px;
+  }
+
+  .df-profile-modal .df-avatar-preview-box {
+    padding: 5px 10px;
+    gap: 10px;
+    border-radius: 10px;
+  }
+
+  .df-profile-modal .df-avatar-preview-frame {
+    display: none;
+  }
+
+  .df-profile-modal .df-avatar-preview-copy {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .df-profile-modal .df-avatar-preview-copy strong {
+    font-size: 12px;
+  }
+
+  .df-profile-modal .df-avatar-preview-copy small {
+    margin-right: auto;
+    font-size: 11px;
+  }
+
+  .df-profile-modal .df-avatar-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .df-profile-modal .df-avatar-option {
+    padding: 4px 2px 3px;
+    gap: 2px;
+    border-radius: 10px;
+  }
+
+  .df-profile-modal .df-avatar-option-frame {
+    width: 34px;
+    height: 34px;
+  }
+
+  .df-profile-modal .df-avatar-option span {
+    font-size: 10px;
+  }
+
+  .df-profile-modal .df-profile-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .df-profile-modal .df-profile-footer-row .df-modal-actions {
+    display: flex;
+    align-items: center;
     gap: 8px;
+  }
+
+  .df-profile-modal .df-profile-footer-row .df-btn {
+    height: 34px;
+    padding: 0 16px;
+    font-size: 12.5px;
+  }
+
+  .df-profile-modal .df-profile-logout-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .df-profile-modal .df-profile-logout-bar > span {
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .df-profile-modal .df-profile-logout-confirm {
+    display: flex;
+    gap: 6px;
+  }
+
+  .df-profile-modal .df-profile-logout-btn {
+    height: 34px;
+    padding: 0 14px;
+    font-size: 12.5px;
+  }
+
+  /* 修改密码 Tab：三列并排输入、零下拉 */
+  .df-profile-modal .df-password-form {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+    gap: 10px 12px;
+    padding-top: 4px;
+    overflow: hidden;
+  }
+
+  .df-profile-modal .df-password-form .df-alert,
+  .df-profile-modal .df-password-form .df-success-tip,
+  .df-profile-modal .df-password-form .df-modal-actions {
+    grid-column: 1 / -1;
+  }
+
+  .df-profile-modal .df-password-form .df-input-wrap input {
+    height: 36px;
+    font-size: 12.5px;
+  }
+
+  .df-profile-modal .df-password-form .df-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .df-profile-modal .df-password-form .df-btn {
+    height: 34px;
+    padding: 0 18px;
+    font-size: 12.5px;
+  }
+
+  /* 等级图鉴 Tab：双列铺满大幅减少滚动 */
+  .df-profile-modal .df-levels-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 8px;
+  }
+
+  .df-profile-modal .df-level-row {
+    padding: 7px 9px;
+    gap: 8px;
+  }
+
+  /* 成就徽章墙 Tab：三列铺满大幅减少滚动 */
+  .df-profile-modal .df-ach-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .df-profile-modal .df-ach-card {
+    padding: 6px 8px;
+    gap: 7px;
   }
 }
 
