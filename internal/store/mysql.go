@@ -235,6 +235,18 @@ func (r *MySQLRepository) GetMatchSummary(roomCode string) (MatchSummaryModel, e
 	return model, nil
 }
 
+// ListMatchSummariesByRoomCodes 批量读取指定房间的整场总结（按主键倒序）。
+func (r *MySQLRepository) ListMatchSummariesByRoomCodes(roomCodes []string) ([]MatchSummaryModel, error) {
+	if len(roomCodes) == 0 {
+		return nil, nil
+	}
+	var models []MatchSummaryModel
+	if err := r.db.Where("room_code IN ?", roomCodes).Order("id desc").Find(&models).Error; err != nil {
+		return nil, err
+	}
+	return models, nil
+}
+
 // SaveSession 保存玩家 token 与 playerID 的映射关系（单条 UPSERT，减少往返）。
 func (r *MySQLRepository) SaveSession(model SessionModel) error {
 	return r.db.Clauses(clause.OnConflict{

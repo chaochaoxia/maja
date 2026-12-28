@@ -8739,6 +8739,309 @@ body:has(.df-stage) {
   border-color: rgba(235, 112, 92, 0.72);
 }
 
+/* ===== 个人历史战绩与国风战绩海报 ===== */
+.df-summary-poster-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 198, 118, 0.5);
+  background: rgba(232, 198, 118, 0.14);
+  color: var(--df-gold-bright);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.df-summary-poster-btn:hover {
+  background: rgba(232, 198, 118, 0.26);
+  border-color: var(--df-gold-bright);
+}
+
+.df-history-modal {
+  width: min(100%, 640px);
+  max-height: min(88dvh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.df-history-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-history-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.df-history-kpi {
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 198, 118, 0.18);
+  background: rgba(255, 255, 255, 0.035);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.df-history-kpi small {
+  font-size: 11px;
+  color: rgba(214, 232, 223, 0.68);
+}
+
+.df-history-kpi strong {
+  font-size: 17px;
+  font-weight: 800;
+  color: #f3faf6;
+}
+
+.df-history-kpi strong.is-gold,
+.df-history-kpi strong.is-up {
+  color: var(--df-gold-bright);
+}
+
+.df-history-kpi strong.is-down {
+  color: #ff9482;
+}
+
+.df-history-list-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.df-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.df-history-item {
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(232, 198, 118, 0.18);
+  background: rgba(255, 255, 255, 0.035);
+  display: grid;
+  gap: 8px;
+}
+
+.df-history-item.is-champion {
+  border-color: rgba(232, 198, 118, 0.42);
+  background: linear-gradient(135deg, rgba(232, 198, 118, 0.11), rgba(255, 255, 255, 0.02));
+}
+
+.df-history-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-history-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: rgba(214, 232, 223, 0.72);
+}
+
+.df-history-rule {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(94, 211, 168, 0.34);
+  background: rgba(45, 168, 128, 0.14);
+  color: #9bf2d1;
+  font-weight: 700;
+}
+
+.df-history-rule.is-hz {
+  border-color: rgba(235, 112, 92, 0.42);
+  background: rgba(214, 72, 54, 0.16);
+  color: #ffbeb3;
+}
+
+.df-history-poster-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 198, 118, 0.42);
+  background: rgba(232, 198, 118, 0.14);
+  color: var(--df-gold-bright);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.df-history-poster-btn:hover {
+  background: rgba(232, 198, 118, 0.26);
+  border-color: var(--df-gold-bright);
+}
+
+.df-history-item-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-history-my-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.df-history-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6f4ed;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.df-history-rank.is-first {
+  background: rgba(232, 198, 118, 0.22);
+  color: var(--df-gold-bright);
+}
+
+.df-history-my-stat b {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.df-history-my-stat b.is-up {
+  color: var(--df-gold-bright);
+}
+
+.df-history-my-stat b.is-down {
+  color: #ff8e7c;
+}
+
+.df-history-my-stat small {
+  font-size: 11px;
+  color: rgba(214, 232, 223, 0.68);
+}
+
+.df-history-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.df-history-player-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 11px;
+}
+
+.df-history-player-chip em {
+  font-style: normal;
+  color: rgba(226, 240, 233, 0.84);
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-history-player-chip b.is-up {
+  color: var(--df-gold-bright);
+}
+
+.df-history-player-chip b.is-down {
+  color: #ff9482;
+}
+
+.df-poster-modal {
+  width: min(100%, 440px);
+  max-height: min(92dvh, 820px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.df-poster-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0 12px;
+}
+
+.df-poster-preview-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.df-poster-preview-img {
+  width: auto;
+  max-width: 100%;
+  max-height: min(64dvh, 560px);
+  border-radius: 14px;
+  border: 1px solid rgba(232, 198, 118, 0.35);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+}
+
+.df-poster-actions {
+  flex-shrink: 0;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .df-history-modal {
+    width: min(100%, 760px);
+    max-height: 94dvh;
+  }
+
+  .df-history-kpis {
+    margin-bottom: 8px;
+  }
+
+  .df-history-kpi {
+    padding: 6px;
+  }
+
+  .df-history-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .df-poster-modal {
+    width: min(100%, 560px);
+    max-height: 94dvh;
+  }
+
+  .df-poster-preview-img {
+    max-height: 60dvh;
+  }
+}
+
 .df-confirm-modal {
   width: min(100%, 400px);
 }

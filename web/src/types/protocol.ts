@@ -241,6 +241,30 @@ export type MatchSummary = {
   totalRounds?: number
 }
 
+export type UserMatchHistoryItem = {
+  roomCode: string
+  joinCode?: string
+  ruleSet: RuleSet
+  totalRounds: number
+  completedRounds: number
+  endedEarly?: boolean
+  finishedAt: string
+  myRank: number
+  myScore: number
+  myHuCount: number
+  myDiscardLoss: number
+  myWinRounds: number
+  summary: MatchSummary
+}
+
+export type UserMatchHistoryResponse = {
+  totalMatches: number
+  totalWins: number
+  totalScore: number
+  bestScore: number
+  items: UserMatchHistoryItem[]
+}
+
 export type ContinueVoteStatus = 'pending' | 'approved' | 'rejected' | 'expired'
 
 export type ContinueVote = {

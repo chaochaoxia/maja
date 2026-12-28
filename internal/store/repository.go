@@ -49,6 +49,11 @@ type AdminRepository interface {
 	ListRoundResultsByRoomCodes(roomCodes []string) ([]RoundResultModel, error)
 }
 
+// HistoryRepository 定义批量查询整场总结的可选持久化能力。
+type HistoryRepository interface {
+	ListMatchSummariesByRoomCodes(roomCodes []string) ([]MatchSummaryModel, error)
+}
+
 // UserRepository 定义用户账号与登录会话的持久化能力。
 type UserRepository interface {
 	SaveUser(UserModel) error

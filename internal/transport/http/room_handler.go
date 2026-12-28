@@ -33,6 +33,7 @@ type roomService interface {
 	GetRoom(roomCode string) (*domain.Room, error)
 	ListOnlineRooms(query string, ruleSetFilter domain.RuleSet) []service.OnlineRoomItem
 	FindActiveRoom(userID string, fallbackRoomCode string, fallbackPlayerToken string) (*service.ActiveRoomInfo, bool)
+	ListUserMatchHistory(userID string, limit int) service.UserMatchHistoryResponse
 	GetMatchSummary(roomCode string) (domain.MatchSummary, error)
 	GetRoundLog(roomCode string, roundIndex int) (service.RoundLog, error)
 	StartMatchByToken(roomCode string, token string) (*domain.RoundState, error)
@@ -149,6 +150,21 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			"playerId":    playerID,
 			"playerToken": token,
 		})
+	})
+
+	router.GET("/api/account/history", func(c *gin.Context) {
+		authUser := resolveAuthenticatedUser(c, deps)
+		if authUser == nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录后查看历史战绩"})
+			return
+		}
+		limit := 30
+		if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+			if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+				limit = parsed
+			}
+		}
+		c.JSON(http.StatusOK, deps.RoomService.ListUserMatchHistory(authUser.UserID, limit))
 	})
 
 	router.GET("/api/rooms/online", func(c *gin.Context) {

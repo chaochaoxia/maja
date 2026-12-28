@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Trophy, X } from 'lucide-react'
+import { Download, Globe, History, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Trophy, X } from 'lucide-react'
 import {
   clearAuthSession,
   clearGuestIdentity,
@@ -15,6 +15,7 @@ import { LevelBadge } from '../components/dongfeng/LevelBadge'
 import { levelClassName } from '../components/dongfeng/levels'
 import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/DownloadModal'
 import { LeaderboardModal } from '../components/dongfeng/LeaderboardModal'
+import { MatchHistoryModal } from '../components/dongfeng/MatchHistoryModal'
 import { CreateRoomEmblem, JoinRoomEmblem, OnlineRoomsEmblem, SoloPlayEmblem } from '../components/dongfeng/LobbyCardIcons'
 import { ProfileModal } from '../components/dongfeng/ProfileModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
@@ -85,6 +86,7 @@ export function JoinRoomPage() {
   const [browseJoinPassword, setBrowseJoinPassword] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [leaderboardOpen, setLeaderboardOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [downloadOpen, setDownloadOpen] = useState(false)
   const showDownload = shouldShowDownloadEntry()
   const [profileOpen, setProfileOpen] = useState(false)
@@ -476,6 +478,19 @@ export function JoinRoomPage() {
         </div>
 
         <div className="df-hud-coins">
+          {authUser ? (
+            <button
+              type="button"
+              className="df-hud-coin-btn"
+              aria-label="历史战绩"
+              onClick={() => setHistoryOpen(true)}
+            >
+              <span className="df-hud-coin-disc">
+                <History size={17} aria-hidden="true" />
+              </span>
+              <span>战绩</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className="df-hud-coin-btn"
@@ -1305,6 +1320,7 @@ export function JoinRoomPage() {
 
       <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
       <LeaderboardModal open={leaderboardOpen} onClose={() => setLeaderboardOpen(false)} />
+      <MatchHistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </main>
   )

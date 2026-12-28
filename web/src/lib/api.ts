@@ -13,6 +13,7 @@ import type {
   Room,
   RoomRuleConfig,
   RuleSet,
+  UserMatchHistoryResponse,
   UserProfile,
 } from '../types/protocol'
 
@@ -111,6 +112,13 @@ export async function fetchCurrentUser(): Promise<UserProfile> {
   })
   const data = await readJSONOrThrow<{ user: UserProfile }>(response)
   return data.user
+}
+
+export async function fetchUserMatchHistory(limit = 30): Promise<UserMatchHistoryResponse> {
+  const response = await fetch(resolveApiUrl(`/api/account/history?limit=${encodeURIComponent(String(limit))}`), {
+    headers: authHeaders(),
+  })
+  return readJSONOrThrow<UserMatchHistoryResponse>(response)
 }
 
 export async function updateAccountProfile(payload: { nickname?: string; avatar?: string }): Promise<UserProfile> {

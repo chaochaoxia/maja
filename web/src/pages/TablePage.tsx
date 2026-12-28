@@ -1182,7 +1182,12 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
   const sheet = currentState.matchSummary ? (
     <div className="df-sheet">
       {exampleNav}
-      <MatchSummaryPage summary={currentState.matchSummary} footer={summaryFooter} />
+      <MatchSummaryPage
+        summary={currentState.matchSummary}
+        ruleSet={currentState.ruleSet}
+        roomCode={roomRef.current?.joinCode || currentState.roomCode}
+        footer={summaryFooter}
+      />
     </div>
   ) : currentState.roundResult && !holdingSettlement ? (
     <div className="df-sheet">
