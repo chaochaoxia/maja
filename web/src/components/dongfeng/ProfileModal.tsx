@@ -163,7 +163,10 @@ export function ProfileModal({ open, user, initialTab = 'profile', onClose, onUp
               <strong>{nickname.trim() || user.nickname}</strong>
               <LevelBadge level={user.level} title={user.title} showTitle size="md" />
             </div>
-            <small>账号：{user.username}</small>
+            <small>
+              账号：{user.username}
+              {user.friendCode ? ` · 好友号：${user.friendCode}` : ''}
+            </small>
             <div className="df-exp-bar-wrap" aria-label="升级经验条">
               <div className="df-exp-bar">
                 <span style={{ width: `${pct}%` }} />

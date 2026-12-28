@@ -9246,6 +9246,643 @@ body:has(.df-stage) {
 .df-voice-bubble-bars i:nth-child(3) { height: 7px; }
 .df-voice-bubble-bars i:nth-child(4) { height: 10px; }
 
+/* ===== 阶段4：好友系统、实时私聊、10s房间邀请弹窗与注册查重 ===== */
+.df-hud-coin-disc {
+  position: relative;
+}
+
+.df-hud-coin-badge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d94c3d;
+  color: #fff;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  border: 1.5px solid #04241c;
+}
+
+.df-username-check-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.df-username-check-hint.is-ok { color: #69e8b3; }
+.df-username-check-hint.is-taken { color: #ff8e7c; }
+.df-username-check-hint.is-checking { color: rgba(214, 236, 226, 0.68); }
+
+.df-player-social-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-player-social-actions .df-btn {
+  width: 100%;
+  min-height: 36px;
+}
+
+.df-player-social-notice {
+  font-size: 11px;
+  color: #9bf2d1;
+}
+
+/* 好友中心弹窗（竖屏单栏 / 横屏左右双栏） */
+.df-friends-modal {
+  width: min(100%, 780px);
+  height: min(88dvh, 660px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.df-friends-header {
+  padding: 14px 16px;
+  margin-bottom: 0;
+  border-bottom: 1px solid rgba(232, 198, 118, 0.16);
+  flex-shrink: 0;
+}
+
+.df-friend-code-pill {
+  margin-left: auto;
+  margin-right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 198, 118, 0.42);
+  background: rgba(232, 198, 118, 0.12);
+  color: var(--df-gold-bright);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.df-friends-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+
+.df-friends-sidebar {
+  border-right: 1px solid rgba(232, 198, 118, 0.16);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.df-friends-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid rgba(232, 198, 118, 0.12);
+  flex-shrink: 0;
+}
+
+.df-friends-tabs button {
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(214, 236, 226, 0.76);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.df-friends-tabs button.is-active {
+  background: linear-gradient(180deg, rgba(232, 198, 118, 0.24), rgba(188, 144, 54, 0.12));
+  border-color: rgba(232, 198, 118, 0.5);
+  color: var(--df-gold-bright);
+}
+
+.df-friends-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d94c3d;
+  color: #fff;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+}
+
+.df-friends-list,
+.df-friends-add-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.df-friends-empty {
+  margin: auto;
+  text-align: center;
+  color: rgba(214, 236, 226, 0.62);
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+}
+
+.df-friend-row,
+.df-friend-req-row,
+.df-friend-search-card {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 198, 118, 0.16);
+  background: rgba(255, 255, 255, 0.035);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: inherit;
+}
+
+.df-friend-row {
+  cursor: pointer;
+}
+
+.df-friend-row.is-selected {
+  border-color: rgba(232, 198, 118, 0.5);
+  background: linear-gradient(135deg, rgba(232, 198, 118, 0.16), rgba(255, 255, 255, 0.03));
+}
+
+.df-friend-ava {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #277961, #124032);
+  border: 1px solid rgba(232, 198, 118, 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--df-gold-bright);
+  position: relative;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.df-friend-ava img {
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+.df-online-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #667b74;
+  border: 2px solid #04211a;
+}
+
+.df-online-dot.is-on {
+  background: #3fe09b;
+}
+
+.df-friend-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.df-friend-info strong {
+  font-size: 13px;
+  color: #f2faf6;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-friend-info strong em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: #8ee5c2;
+  font-weight: 600;
+}
+
+.df-friend-info small {
+  font-size: 11px;
+  color: rgba(206, 229, 218, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-friend-req-actions {
+  display: inline-flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.df-friends-search-row {
+  display: flex;
+  gap: 6px;
+}
+
+.df-friends-search-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 198, 118, 0.28);
+  background: rgba(0, 0, 0, 0.28);
+  color: #f1faf5;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.df-friend-add-submit {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+/* 私聊区 */
+.df-friends-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.df-dm-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(232, 198, 118, 0.14);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.df-dm-back-btn {
+  display: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(232, 198, 118, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--df-gold-bright);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.df-dm-peer {
+  display: flex;
+  flex-direction: column;
+}
+
+.df-dm-peer strong { font-size: 14px; color: #f6df9d; }
+.df-dm-peer small { font-size: 11px; color: rgba(206, 229, 218, 0.72); }
+
+.df-dm-notice {
+  margin: 8px 12px 0;
+}
+
+.df-dm-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.df-dm-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.df-dm-row.is-me {
+  align-items: flex-end;
+}
+
+.df-dm-bubble {
+  max-width: min(80%, 340px);
+  padding: 8px 12px;
+  border-radius: 14px;
+  border-bottom-left-radius: 4px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(232, 198, 118, 0.18);
+  color: #edf7f2;
+  font-size: 13px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.df-dm-bubble.is-me {
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 4px;
+  background: linear-gradient(135deg, rgba(232, 198, 118, 0.94), rgba(196, 152, 62, 0.94));
+  color: #191205;
+  font-weight: 600;
+}
+
+.df-dm-bubble.is-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 82px;
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.df-dm-invite-card {
+  width: min(82%, 250px);
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(16, 68, 54, 0.95), rgba(7, 36, 29, 0.98));
+  border: 1.4px solid rgba(232, 198, 118, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-dm-invite-card strong { font-size: 13px; color: var(--df-gold-bright); }
+.df-dm-invite-card small { font-size: 11px; color: rgba(214, 236, 226, 0.78); }
+.df-dm-invite-card .df-btn { min-height: 30px; font-size: 12px; }
+
+.df-dm-time {
+  font-size: 10px;
+  color: rgba(206, 229, 218, 0.5);
+}
+
+.df-dm-composer {
+  padding: 9px 10px;
+  border-top: 1px solid rgba(232, 198, 118, 0.16);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  background: rgba(2, 16, 12, 0.58);
+}
+
+.df-dm-mode-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(232, 198, 118, 0.42);
+  background: rgba(232, 198, 118, 0.12);
+  color: var(--df-gold-bright);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.df-dm-composer input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 198, 118, 0.28);
+  background: rgba(0, 0, 0, 0.3);
+  color: #f1faf5;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.df-dm-voice-hold-wrap {
+  flex: 1 1 auto;
+  display: flex;
+}
+
+.df-dm-voice-hold-wrap .df-ptt-bar-btn {
+  width: 100%;
+}
+
+.df-dm-send-btn {
+  height: 36px;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+/* 竖屏单栏切换（列表 <-> 私聊） */
+@media (max-width: 680px) and (orientation: portrait) {
+  .df-friends-modal {
+    width: 100%;
+    height: min(92dvh, 760px);
+  }
+
+  .df-friends-split {
+    grid-template-columns: 1fr;
+  }
+
+  .df-friends-modal:not(.has-active-chat) .df-friends-chat {
+    display: none;
+  }
+
+  .df-friends-modal.has-active-chat .df-friends-sidebar {
+    display: none;
+  }
+
+  .df-dm-back-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .df-friends-modal {
+    width: min(100%, 820px);
+    height: 94dvh;
+  }
+
+  .df-friends-split {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+
+/* 候场室邀请好友弹窗 */
+.df-invite-picker-modal {
+  width: min(100%, 440px);
+  max-height: min(82dvh, 560px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.df-invite-picker-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 全局 10 秒实时房间邀请弹窗 */
+.df-invite-toast-wrap {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 120;
+  width: min(calc(100vw - 32px), 340px);
+  animation: df-invite-slide-in 0.24s ease-out;
+}
+
+@keyframes df-invite-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.df-invite-toast-card {
+  border-radius: 18px;
+  border: 1.5px solid rgba(232, 198, 118, 0.58);
+  background: linear-gradient(160deg, rgba(7, 46, 36, 0.97), rgba(3, 22, 17, 0.98));
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.62);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.df-invite-toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-invite-toast-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--df-gold-bright);
+  font-size: 13px;
+}
+
+.df-invite-countdown {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(232, 198, 118, 0.18);
+  border: 1px solid rgba(232, 198, 118, 0.45);
+  color: #fff0ba;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.df-invite-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.df-invite-sender {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.df-invite-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #175442;
+  border: 1px solid rgba(232, 198, 118, 0.5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--df-gold-bright);
+  font-weight: 800;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.df-invite-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.df-invite-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.df-invite-meta strong { font-size: 13.5px; color: #f4fbf7; }
+.df-invite-meta small { font-size: 11.5px; color: rgba(214, 236, 226, 0.78); }
+
+.df-invite-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.df-invite-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #f3d078, #4fe2a5);
+  transition: width 0.9s linear;
+}
+
+.df-invite-toast-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.df-invite-toast-actions .df-btn {
+  min-height: 34px;
+  font-size: 12.5px;
+}
+
 .df-confirm-modal {
   width: min(100%, 400px);
 }

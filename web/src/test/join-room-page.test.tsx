@@ -38,6 +38,8 @@ vi.mock('../lib/api', () => ({
   fetchActiveRoom: (...args: unknown[]) => mockedFetchActiveRoom(...args),
   listOnlineRooms: (...args: unknown[]) => mockedListOnlineRooms(...args),
   fetchLeaderboard: (...args: unknown[]) => mockedFetchLeaderboard(...args),
+  fetchFriends: vi.fn().mockResolvedValue({ friends: [], requests: [] }),
+  checkUsernameAvailability: vi.fn().mockResolvedValue({ available: true, message: '该账号可以使用' }),
 }))
 
 describe('WelcomePage', () => {

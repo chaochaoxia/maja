@@ -7,10 +7,15 @@ import type {
   AdminRoomItem,
   AdminRoundReplay,
   ContinueVote,
+  DirectMessage,
+  FriendProfile,
+  FriendRelation,
+  FriendRequestItem,
   LeaderboardResponse,
   MatchSummary,
   OnlineRoomItem,
   Room,
+  RoomInvitePayload,
   RoomRuleConfig,
   RuleSet,
   UserMatchHistoryResponse,
@@ -69,6 +74,98 @@ async function postRoomAction(roomCode: string, path: string, playerToken: strin
     },
   })
   return readJSONOrThrow<Room>(response)
+}
+
+export async function checkUsernameAvailability(
+  username: string,
+): Promise<{ available: boolean; message: string }> {
+  const response = await fetch(resolveApiUrl(`/api/auth/check-username?username=${encodeURIComponent(username)}`))
+  return readJSONOrThrow<{ available: boolean; message: string }>(response)
+}
+
+export async function fetchFriends(): Promise<{ friends: FriendProfile[]; requests: FriendRequestItem[] }> {
+  const response = await fetch(resolveApiUrl('/api/friends'), {
+    headers: authHeaders(),
+  })
+  return readJSONOrThrow<{ friends: FriendProfile[]; requests: FriendRequestItem[] }>(response)
+}
+
+export async function searchFriend(query: string): Promise<FriendProfile> {
+  const response = await fetch(resolveApiUrl(`/api/friends/search?q=${encodeURIComponent(query)}`), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ user: FriendProfile }>(response)
+  return data.user
+}
+
+export async function getFriendRelation(userId: string): Promise<FriendRelation> {
+  const response = await fetch(resolveApiUrl(`/api/friends/relation/${encodeURIComponent(userId)}`), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ relation: FriendRelation }>(response)
+  return data.relation
+}
+
+export async function sendFriendRequest(targetUserId: string): Promise<{ autoAccepted: boolean }> {
+  const response = await fetch(resolveApiUrl('/api/friends/requests'), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetUserId }),
+  })
+  return readJSONOrThrow<{ autoAccepted: boolean }>(response)
+}
+
+export async function respondFriendRequest(fromUserId: string, accept: boolean): Promise<void> {
+  const response = await fetch(resolveApiUrl('/api/friends/requests/respond'), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ fromUserId, accept }),
+  })
+  await readJSONOrThrow(response)
+}
+
+export async function removeFriend(userId: string): Promise<void> {
+  const response = await fetch(resolveApiUrl(`/api/friends/${encodeURIComponent(userId)}`), {
+    method: 'DELETE',
+    headers: authHeaders(),
+  })
+  if (!response.ok) {
+    await readJSONOrThrow(response)
+  }
+}
+
+export async function fetchDirectMessages(friendUserId: string, limit = 60): Promise<DirectMessage[]> {
+  const response = await fetch(
+    resolveApiUrl(`/api/dm/${encodeURIComponent(friendUserId)}?limit=${encodeURIComponent(String(limit))}`),
+    { headers: authHeaders() },
+  )
+  const data = await readJSONOrThrow<{ messages: DirectMessage[] }>(response)
+  return data.messages ?? []
+}
+
+export async function sendDirectMessage(
+  friendUserId: string,
+  payload: { msgType: 'text' | 'voice'; content?: string; audioUrl?: string; audioDurationMs?: number },
+): Promise<DirectMessage> {
+  const response = await fetch(resolveApiUrl(`/api/dm/${encodeURIComponent(friendUserId)}`), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  })
+  const data = await readJSONOrThrow<{ message: DirectMessage }>(response)
+  return data.message
+}
+
+export async function inviteFriendToRoom(
+  roomCode: string,
+  targetUserId: string,
+): Promise<{ message: DirectMessage; invite: RoomInvitePayload }> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${encodeURIComponent(roomCode)}/invite`), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetUserId }),
+  })
+  return readJSONOrThrow<{ message: DirectMessage; invite: RoomInvitePayload }>(response)
 }
 
 export async function registerAccount(payload: {

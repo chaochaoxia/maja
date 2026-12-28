@@ -65,3 +65,14 @@ type UserRepository interface {
 	DeleteAuthSession(token string) error
 	ListAuthSessions() ([]AuthSessionModel, error)
 }
+
+// SocialRepository 定义好友关系与私聊消息的可选持久化能力。
+type SocialRepository interface {
+	SaveFriendship(FriendshipModel) (FriendshipModel, error)
+	DeleteFriendship(requesterID string, addresseeID string) error
+	ListAllFriendships() ([]FriendshipModel, error)
+	SaveDirectMessage(DirectMessageModel) (DirectMessageModel, error)
+	ListDirectMessages(userA string, userB string, limit int) ([]DirectMessageModel, error)
+	MarkDirectMessagesRead(senderID string, receiverID string, readAt time.Time) error
+	ListRecentDirectMessagesForUser(userID string, limit int) ([]DirectMessageModel, error)
+}

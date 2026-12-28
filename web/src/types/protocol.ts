@@ -42,6 +42,7 @@ export type SeatBadge = {
 export type UserProfile = {
   userId: string
   username: string
+  friendCode?: string
   nickname: string
   avatar: string
   role?: 'player' | 'admin' | string
@@ -61,6 +62,68 @@ export type UserProfile = {
 export type GuestIdentity = {
   nickname: string
   avatar: string
+}
+
+export type FriendRelation = 'none' | 'friend' | 'outgoing_pending' | 'incoming_pending' | 'self'
+
+export type FriendProfile = {
+  userId: string
+  username: string
+  friendCode: string
+  nickname: string
+  avatar: string
+  level: number
+  title: string
+  online: boolean
+  inGame?: boolean
+  inRoomCode?: string
+  relation?: FriendRelation
+  unreadCount?: number
+  lastMessage?: string
+  lastMessageAt?: string
+}
+
+export type FriendRequestItem = {
+  requestId: number
+  fromUserId: string
+  friendCode: string
+  username: string
+  nickname: string
+  avatar: string
+  level: number
+  title: string
+  online: boolean
+  createdAt: string
+}
+
+export type DirectMessage = {
+  id: number
+  senderId: string
+  receiverId: string
+  msgType: 'text' | 'voice' | 'room_invite'
+  content: string
+  audioUrl?: string
+  audioDurationMs?: number
+  roomCode?: string
+  joinCode?: string
+  ruleSet?: RuleSet
+  totalRounds?: number
+  readAt?: string
+  createdAt: string
+}
+
+export type RoomInvitePayload = {
+  messageId: number
+  fromUserId: string
+  fromNickname: string
+  fromAvatar: string
+  fromCode: string
+  roomCode: string
+  joinCode: string
+  ruleSet: RuleSet
+  totalRounds: number
+  hasPassword?: boolean
+  sentAt: string
 }
 
 export type LeaderboardEntry = {

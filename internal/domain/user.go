@@ -88,6 +88,7 @@ func ComputeLevel(exp int) LevelProgress {
 type User struct {
 	UserID          string `json:"userId"`
 	Username        string `json:"username"`
+	FriendCode      string `json:"friendCode,omitempty"`
 	Nickname        string `json:"nickname"`
 	Avatar          string `json:"avatar"`
 	Role            string `json:"role,omitempty"`

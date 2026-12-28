@@ -44,9 +44,13 @@ func NewRouter(deps *Dependencies) *gin.Engine {
 	if deps.RoomSocketHandler != nil {
 		router.GET("/ws/rooms/:roomCode", deps.RoomSocketHandler)
 	}
+	if deps.UserSocketHandler != nil {
+		router.GET("/ws/user", deps.UserSocketHandler)
+	}
 	registerAuthRoutes(router, deps)
 	registerRoomRoutes(router, deps)
 	registerVoiceRoutes(router, deps)
+	registerSocialRoutes(router, deps)
 	registerLeaderboardRoutes(router, deps)
 	registerAdminRoutes(router, deps)
 	return router
@@ -69,10 +73,21 @@ func newTestDeps(repo store.Repository) *Dependencies {
 	roomService.SetRoomCodeGenerator(func() string { return "824613" })
 	_ = roomService.RestoreFromRepository()
 	roomSocketHandler := appws.NewHandler(roomService, sessions, roomHub)
+	userHub := appws.NewUserHub(authService)
+	var socialRepo store.SocialRepository
+	if repo != nil {
+		if typed, ok := repo.(store.SocialRepository); ok {
+			socialRepo = typed
+		}
+	}
+	socialService := service.NewSocialService(authService, roomService, socialRepo, userHub)
+	_ = socialService.RestoreFromRepository()
 	return &Dependencies{
 		RoomService:       roomService,
 		AuthService:       authService,
+		SocialService:     socialService,
 		RoomSocketHandler: roomSocketHandler.Handle,
+		UserSocketHandler: userHub.Handle,
 		WSStats:           roomHub,
 	}
 }

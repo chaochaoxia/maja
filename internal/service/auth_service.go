@@ -2,6 +2,7 @@ package service
 
 import (
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -24,6 +25,7 @@ const (
 type authUserRecord struct {
 	UserID       string
 	Username     string
+	FriendCode   string
 	PasswordHash string
 	Nickname     string
 	Avatar       string
@@ -48,12 +50,13 @@ type authSessionRecord struct {
 
 // AuthService 管理注册登录账号、自定义头像/昵称及等级经验体系。
 type AuthService struct {
-	mu           sync.RWMutex
-	repo         store.UserRepository
-	usersByID    map[string]*authUserRecord
-	userIDByName map[string]string
-	sessions     map[string]authSessionRecord
-	nextUserSeq  int
+	mu                 sync.RWMutex
+	repo               store.UserRepository
+	usersByID          map[string]*authUserRecord
+	userIDByName       map[string]string
+	userIDByFriendCode map[string]string
+	sessions           map[string]authSessionRecord
+	nextUserSeq        int
 }
 
 // NewAuthService 创建用户认证与成长服务实例（repo 为空时自动运行在内存模式）。
@@ -63,11 +66,12 @@ func NewAuthService(repos ...store.UserRepository) *AuthService {
 		repo = repos[0]
 	}
 	return &AuthService{
-		repo:         repo,
-		usersByID:    map[string]*authUserRecord{},
-		userIDByName: map[string]string{},
-		sessions:     map[string]authSessionRecord{},
-		nextUserSeq:  1,
+		repo:               repo,
+		usersByID:          map[string]*authUserRecord{},
+		userIDByName:       map[string]string{},
+		userIDByFriendCode: map[string]string{},
+		sessions:           map[string]authSessionRecord{},
+		nextUserSeq:        1,
 	}
 }
 
@@ -89,16 +93,18 @@ func (s *AuthService) RestoreFromRepository() error {
 	defer s.mu.Unlock()
 
 	now := time.Now()
+	needBackfill := make([]*authUserRecord, 0)
 	for _, model := range users {
 		rec := &authUserRecord{
-			UserID:       model.UserID,
-			Username:     model.Username,
-			PasswordHash: model.PasswordHash,
-			Nickname:     model.Nickname,
-			Avatar:       model.Avatar,
-			Role:         domain.NormalizeUserRole(model.Role),
-			Banned:       model.Banned,
-			Exp:          model.Exp,
+			UserID:             model.UserID,
+			Username:           model.Username,
+			FriendCode:         strings.TrimSpace(model.FriendCode),
+			PasswordHash:       model.PasswordHash,
+			Nickname:           model.Nickname,
+			Avatar:             model.Avatar,
+			Role:               domain.NormalizeUserRole(model.Role),
+			Banned:             model.Banned,
+			Exp:                model.Exp,
 			RoundsPlayed:       model.RoundsPlayed,
 			HuWins:             model.HuWins,
 			ZimoWins:           model.ZimoWins,
@@ -110,7 +116,18 @@ func (s *AuthService) RestoreFromRepository() error {
 		}
 		s.usersByID[rec.UserID] = rec
 		s.userIDByName[strings.ToLower(rec.Username)] = rec.UserID
+		if rec.FriendCode != "" {
+			s.userIDByFriendCode[rec.FriendCode] = rec.UserID
+		} else {
+			needBackfill = append(needBackfill, rec)
+		}
 		s.nextUserSeq++
+	}
+	// 为已有但尚未分配 6 位好友号的老账号自动补发并持久化
+	for _, rec := range needBackfill {
+		rec.FriendCode = s.generateUniqueFriendCodeLocked()
+		s.userIDByFriendCode[rec.FriendCode] = rec.UserID
+		_ = s.saveUserLocked(rec)
 	}
 	for _, model := range sessions {
 		if !model.ExpiresAt.IsZero() && model.ExpiresAt.Before(now) {
@@ -178,9 +195,11 @@ func (s *AuthService) Register(input RegisterInput) (domain.User, string, error)
 	}
 
 	userID := s.nextUserIDLocked()
+	friendCode := s.generateUniqueFriendCodeLocked()
 	rec := &authUserRecord{
 		UserID:       userID,
 		Username:     username,
+		FriendCode:   friendCode,
 		PasswordHash: string(hashBytes),
 		Nickname:     nickname,
 		Avatar:       avatar,
@@ -192,6 +211,7 @@ func (s *AuthService) Register(input RegisterInput) (domain.User, string, error)
 	}
 	s.usersByID[userID] = rec
 	s.userIDByName[lowerName] = userID
+	s.userIDByFriendCode[friendCode] = userID
 
 	token, err := s.issueSessionLocked(userID)
 	if err != nil {
@@ -490,9 +510,10 @@ func (s *AuthService) saveUserLocked(rec *authUserRecord) error {
 		return nil
 	}
 	return s.repo.SaveUser(store.UserModel{
-		UserID:       rec.UserID,
-		Username:     rec.Username,
-		PasswordHash: rec.PasswordHash,
+		UserID:             rec.UserID,
+		Username:           rec.Username,
+		FriendCode:         rec.FriendCode,
+		PasswordHash:       rec.PasswordHash,
 		Nickname:     rec.Nickname,
 		Avatar:       rec.Avatar,
 		Role:         domain.NormalizeUserRole(rec.Role),
@@ -747,6 +768,7 @@ func toDomainUser(rec *authUserRecord) domain.User {
 	return domain.User{
 		UserID:          rec.UserID,
 		Username:        rec.Username,
+		FriendCode:      rec.FriendCode,
 		Nickname:        rec.Nickname,
 		Avatar:          rec.Avatar,
 		Role:            domain.NormalizeUserRole(rec.Role),
@@ -802,4 +824,61 @@ func pickRandomAvatar() string {
 		return domain.ValidAvatarIDs[0]
 	}
 	return domain.ValidAvatarIDs[int(buf[0])%len(domain.ValidAvatarIDs)]
+}
+
+func (s *AuthService) generateUniqueFriendCodeLocked() string {
+	for attempt := 0; attempt < 64; attempt++ {
+		var buf [4]byte
+		if _, err := rand.Read(buf[:]); err == nil {
+			n := 100000 + int(binary.BigEndian.Uint32(buf[:])%900000)
+			code := fmt.Sprintf("%06d", n)
+			if _, exists := s.userIDByFriendCode[code]; !exists {
+				return code
+			}
+		}
+	}
+	// Deterministic fallback scan
+	for n := 100000; n <= 999999; n++ {
+		code := fmt.Sprintf("%06d", n)
+		if _, exists := s.userIDByFriendCode[code]; !exists {
+			return code
+		}
+	}
+	return fmt.Sprintf("%06d", time.Now().UnixNano()%900000+100000)
+}
+
+// CheckUsernameAvailability 检测注册账号格式是否合法且未被占用。
+func (s *AuthService) CheckUsernameAvailability(username string) (bool, string) {
+	trimmed := strings.TrimSpace(username)
+	if err := validateUsername(trimmed); err != nil {
+		return false, "账号需为 3–20 位字母、数字或下划线"
+	}
+	s.mu.RLock()
+	_, exists := s.userIDByName[strings.ToLower(trimmed)]
+	s.mu.RUnlock()
+	if exists {
+		return false, "该账号已被注册，请换一个"
+	}
+	return true, "该账号可以使用"
+}
+
+// FindUserByFriendCodeOrUsername 通过 6 位好友号或登录账号精确查找注册用户。
+func (s *AuthService) FindUserByFriendCodeOrUsername(query string) (domain.User, bool) {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return domain.User{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if uid, ok := s.userIDByFriendCode[q]; ok {
+		if rec := s.usersByID[uid]; rec != nil {
+			return toDomainUser(rec), true
+		}
+	}
+	if uid, ok := s.userIDByName[strings.ToLower(q)]; ok {
+		if rec := s.usersByID[uid]; rec != nil {
+			return toDomainUser(rec), true
+		}
+	}
+	return domain.User{}, false
 }

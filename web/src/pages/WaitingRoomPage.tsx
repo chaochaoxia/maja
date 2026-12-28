@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Check, Copy, Lock, LogOut, Palette, Play, Trash2, Users } from 'lucide-react'
+import { Check, Copy, Lock, LogOut, Palette, Play, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { readAuthUser, readGuestIdentity } from '../app/auth-context'
 import { clearSession, readSession } from '../app/session-context'
 import { ReconnectOverlay } from '../components/ReconnectOverlay'
 import { SeatCard } from '../components/SeatCard'
 import { AvatarPicker } from '../components/dongfeng/AvatarPicker'
+import { avatarImageSrc } from '../components/dongfeng/avatars'
+import { FriendsModal } from '../components/dongfeng/FriendsModal'
 import { PlayerCardModal, type PublicPlayerProfile } from '../components/dongfeng/PlayerCardModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
 import * as api from '../lib/api'
 import { createResilientRoomSocket, type ResilientSocketController } from '../lib/resilientSocket'
 import { connectRoomSocket } from '../lib/ws'
-import type { Room } from '../types/protocol'
+import type { FriendProfile, Room } from '../types/protocol'
 import '../styles/dongfeng.css'
 
 type WaitingRoomEvent = {
@@ -56,6 +58,11 @@ export function WaitingRoomPage() {
   const [copied, setCopied] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [inspectedPlayer, setInspectedPlayer] = useState<PublicPlayerProfile | null>(null)
+  const [dmTargetUserId, setDmTargetUserId] = useState<string | null>(null)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteFriends, setInviteFriends] = useState<FriendProfile[]>([])
+  const [inviteFeedback, setInviteFeedback] = useState<Record<string, { ok: boolean; text: string }>>({})
+  const [inviteLoading, setInviteLoading] = useState(false)
   const [pendingTransferSeat, setPendingTransferSeat] = useState<number | null>(null)
   const [roomExpired, setRoomExpired] = useState(false)
   const [sessionSuperseded, setSessionSuperseded] = useState(false)
@@ -165,7 +172,32 @@ export function WaitingRoomPage() {
   const canDismiss = Boolean(currentSeat?.owner) && !submitting
   const canLeave = Boolean(currentSeat?.playerId) && !submitting
   const canCustomize = Boolean(currentSeat?.playerId) && room.status === 'waiting' && !submitting
+  const canInviteFriends = Boolean(readAuthUser()) && Boolean(currentSeat?.playerId) && !room.solo && room.status === 'waiting'
   const displayCode = room.joinCode || room.roomCode
+
+  const handleOpenInviteFriends = async () => {
+    setInviteOpen(true)
+    setInviteFeedback({})
+    setInviteLoading(true)
+    try {
+      const resp = await api.fetchFriends()
+      setInviteFriends(resp.friends)
+    } catch {
+      setInviteFriends([])
+    } finally {
+      setInviteLoading(false)
+    }
+  }
+
+  const handleSendRoomInvite = async (friendUserId: string) => {
+    try {
+      await api.inviteFriendToRoom(room.roomCode, friendUserId)
+      setInviteFeedback((prev) => ({ ...prev, [friendUserId]: { ok: true, text: '已邀请' } }))
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '邀请失败'
+      setInviteFeedback((prev) => ({ ...prev, [friendUserId]: { ok: false, text: msg } }))
+    }
+  }
 
   const handleCopyCode = async () => {
     try {
@@ -346,6 +378,12 @@ export function WaitingRoomPage() {
                   {copied ? <Check size={14} /> : <Copy size={14} />}
                   <span>{copied ? '已复制' : '复制房号'}</span>
                 </button>
+                {canInviteFriends ? (
+                  <button type="button" className="df-copy-btn" onClick={() => void handleOpenInviteFriends()}>
+                    <UserPlus size={14} />
+                    <span>邀请好友</span>
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -390,6 +428,8 @@ export function WaitingRoomPage() {
                     onRemoveBot={(targetIdx) => void handleRemoveBot(targetIdx)}
                     onInspect={(targetSeat) =>
                       setInspectedPlayer({
+                        userId: targetSeat.userId,
+                        isBot: targetSeat.isBot,
                         nickname: targetSeat.nickname ?? '牌友',
                         avatar: targetSeat.avatar,
                         level: targetSeat.level,
@@ -442,7 +482,83 @@ export function WaitingRoomPage() {
         </div>
       </section>
 
-      <PlayerCardModal player={inspectedPlayer} onClose={() => setInspectedPlayer(null)} />
+      <PlayerCardModal
+        player={inspectedPlayer}
+        onClose={() => setInspectedPlayer(null)}
+        onOpenDirectMessage={(uid) => setDmTargetUserId(uid)}
+      />
+      <FriendsModal
+        open={Boolean(dmTargetUserId)}
+        initialFriendUserId={dmTargetUserId}
+        onClose={() => setDmTargetUserId(null)}
+      />
+      {inviteOpen ? (
+        <div
+          className="df-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="邀请好友入座"
+          onClick={() => setInviteOpen(false)}
+        >
+          <div className="df-modal-panel df-invite-picker-modal" onClick={(event) => event.stopPropagation()}>
+            <header className="df-modal-header">
+              <div className="df-download-title">
+                <UserPlus size={16} aria-hidden="true" />
+                <h3>邀请好友</h3>
+              </div>
+              <button type="button" className="df-icon-close" aria-label="关闭邀请列表" onClick={() => setInviteOpen(false)}>
+                <X size={18} />
+              </button>
+            </header>
+            <div className="df-invite-picker-list">
+              {inviteLoading ? (
+                <p className="df-friends-empty">加载好友列表…</p>
+              ) : inviteFriends.length === 0 ? (
+                <p className="df-friends-empty">暂无可邀请的好友，请先在大厅添加好友</p>
+              ) : (
+                inviteFriends.map((friend) => {
+                  const ava = avatarImageSrc(friend.avatar)
+                  const fb = inviteFeedback[friend.userId]
+                  const alreadyHere = room.seats.some((s) => s.userId && s.userId === friend.userId)
+                  return (
+                    <div key={friend.userId} className="df-friend-req-row">
+                      <span className="df-friend-ava">
+                        {ava ? <img src={ava} alt={friend.nickname} draggable={false} /> : friend.nickname.slice(0, 1)}
+                        <i className={friend.online ? 'df-online-dot is-on' : 'df-online-dot'} />
+                      </span>
+                      <div className="df-friend-info">
+                        <strong>
+                          {friend.nickname}
+                          <em>#{friend.friendCode}</em>
+                        </strong>
+                        <small>
+                          {fb
+                            ? fb.text
+                            : alreadyHere
+                              ? '已在当前房间'
+                              : friend.inGame
+                                ? '正在游戏中'
+                                : friend.online
+                                  ? '在线'
+                                  : '离线（仍可留言邀房）'}
+                        </small>
+                      </div>
+                      <button
+                        type="button"
+                        className={fb?.ok ? 'df-bot-seat-badge' : 'df-bot-add-btn'}
+                        disabled={alreadyHere || Boolean(fb?.ok)}
+                        onClick={() => void handleSendRoomInvite(friend.userId)}
+                      >
+                        {alreadyHere ? '在房内' : fb?.ok ? '已发送' : '邀请'}
+                      </button>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
       {pendingTransferTarget && pendingTransferSeat !== null ? (
         <div
           className="df-modal-backdrop"
