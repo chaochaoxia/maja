@@ -278,6 +278,39 @@ export function WaitingRoomPage() {
     }
   }
 
+  const handleAddBot = async (targetSeatIndex: number) => {
+    if (!session || session.roomCode !== roomCode || !currentSeat?.owner || typeof api.addRoomBot !== 'function') {
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const nextRoom = await api.addRoomBot(roomCode, session.playerToken, targetSeatIndex, 'normal')
+      setRoom(nextRoom)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '补充人机失败'
+      setError(message === 'seat already occupied' ? '该座位已被占用' : message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleRemoveBot = async (targetSeatIndex: number) => {
+    if (!session || session.roomCode !== roomCode || !currentSeat?.owner || typeof api.removeRoomBot !== 'function') {
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const nextRoom = await api.removeRoomBot(roomCode, session.playerToken, targetSeatIndex)
+      setRoom(nextRoom)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '移除人机失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const pendingTransferTarget =
     pendingTransferSeat !== null
       ? room.seats.find((seat, idx) => (seat.seatIndex ?? seat.index ?? idx) === pendingTransferSeat)
@@ -350,8 +383,11 @@ export function WaitingRoomPage() {
                     isSelf={Boolean(sessionPlayerId && seat.playerId === sessionPlayerId)}
                     selectable={canCustomize}
                     canTransferOwner={Boolean(currentSeat?.owner) && room.status === 'waiting' && !submitting}
+                    canManageBots={Boolean(currentSeat?.owner) && !room.solo && room.status === 'waiting' && !submitting}
                     onSelect={(targetIdx) => void handleSelectSeat(targetIdx)}
                     onTransferOwner={(targetIdx) => setPendingTransferSeat(targetIdx)}
+                    onAddBot={(targetIdx) => void handleAddBot(targetIdx)}
+                    onRemoveBot={(targetIdx) => void handleRemoveBot(targetIdx)}
                     onInspect={(targetSeat) =>
                       setInspectedPlayer({
                         nickname: targetSeat.nickname ?? '牌友',

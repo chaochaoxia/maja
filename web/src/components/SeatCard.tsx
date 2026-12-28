@@ -1,4 +1,4 @@
-import { Crown, UserPlus } from 'lucide-react'
+import { Bot, Crown, UserPlus, X } from 'lucide-react'
 import { avatarImageSrc, avatarName } from './dongfeng/avatars'
 import { LevelBadge } from './dongfeng/LevelBadge'
 import { levelClassName } from './dongfeng/levels'
@@ -10,8 +10,11 @@ type Props = {
   isSelf?: boolean
   selectable?: boolean
   canTransferOwner?: boolean
+  canManageBots?: boolean
   onSelect?: (seatIndex: number) => void
   onTransferOwner?: (seatIndex: number) => void
+  onAddBot?: (seatIndex: number) => void
+  onRemoveBot?: (seatIndex: number) => void
   onInspect?: (seat: Seat) => void
 }
 
@@ -23,8 +26,11 @@ export function SeatCard({
   isSelf = false,
   selectable = false,
   canTransferOwner = false,
+  canManageBots = false,
   onSelect,
   onTransferOwner,
+  onAddBot,
+  onRemoveBot,
   onInspect,
 }: Props) {
   const index = seatIndex ?? seat.seatIndex ?? seat.index ?? 0
@@ -32,7 +38,9 @@ export function SeatCard({
   const initial = seat.nickname ? seat.nickname.trim().charAt(0).toUpperCase() : ''
   const avatarSrc = avatarImageSrc(seat.avatar)
   const canPickSeat = selectable && !seat.playerId && Boolean(onSelect)
-  const showTransfer = canTransferOwner && Boolean(seat.playerId) && !isSelf && !seat.owner && Boolean(onTransferOwner)
+  const showAddBot = canManageBots && !seat.playerId && Boolean(onAddBot)
+  const showRemoveBot = canManageBots && Boolean(seat.isBot) && Boolean(onRemoveBot)
+  const showTransfer = canTransferOwner && Boolean(seat.playerId) && !seat.isBot && !isSelf && !seat.owner && Boolean(onTransferOwner)
   const canInspect = Boolean(seat.playerId && !isSelf && onInspect)
   const lvClass = levelClassName(seat.level)
 
@@ -102,11 +110,45 @@ export function SeatCard({
 
       <div className="df-wait-seat-badges">
         {isSelf ? <span className="df-self-seat-badge">我</span> : null}
+        {seat.isBot ? (
+          <span className="df-bot-seat-badge">
+            <Bot size={11} aria-hidden="true" />
+            人机
+          </span>
+        ) : null}
         {seat.owner ? (
           <em className="df-owner-badge">
             <Crown size={11} aria-hidden="true" />
             房主
           </em>
+        ) : null}
+        {showAddBot ? (
+          <button
+            type="button"
+            className="df-bot-add-btn"
+            aria-label={`在座位 ${index + 1} 补充人机`}
+            onClick={(event) => {
+              event.stopPropagation()
+              onAddBot?.(index)
+            }}
+          >
+            <Bot size={11} aria-hidden="true" />
+            补人机
+          </button>
+        ) : null}
+        {showRemoveBot ? (
+          <button
+            type="button"
+            className="df-bot-remove-btn"
+            aria-label={`移除人机 ${seat.nickname ?? `座位 ${index + 1}`}`}
+            onClick={(event) => {
+              event.stopPropagation()
+              onRemoveBot?.(index)
+            }}
+          >
+            <X size={11} aria-hidden="true" />
+            移除
+          </button>
         ) : null}
         {canPickSeat ? (
           <button

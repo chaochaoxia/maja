@@ -8696,6 +8696,49 @@ body:has(.df-stage) {
   border-color: var(--df-gold-bright);
 }
 
+.df-bot-seat-badge,
+.df-bot-add-btn,
+.df-bot-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.df-bot-seat-badge {
+  border: 1px solid rgba(94, 211, 168, 0.36);
+  background: rgba(45, 168, 128, 0.16);
+  color: #9bf2d1;
+}
+
+.df-bot-add-btn {
+  border: 1px solid rgba(94, 211, 168, 0.45);
+  background: rgba(45, 168, 128, 0.16);
+  color: #a8f6d8;
+  cursor: pointer;
+}
+
+.df-bot-add-btn:hover {
+  background: rgba(45, 168, 128, 0.3);
+  border-color: #7ee9c0;
+}
+
+.df-bot-remove-btn {
+  border: 1px solid rgba(235, 112, 92, 0.42);
+  background: rgba(214, 72, 54, 0.14);
+  color: #ffc2b6;
+  cursor: pointer;
+}
+
+.df-bot-remove-btn:hover {
+  background: rgba(214, 72, 54, 0.28);
+  border-color: rgba(235, 112, 92, 0.72);
+}
+
 .df-confirm-modal {
   width: min(100%, 400px);
 }

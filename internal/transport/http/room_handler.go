@@ -42,6 +42,8 @@ type roomService interface {
 	TransferOwnerByToken(roomCode string, token string, targetSeatIndex int) (*domain.Room, error)
 	FinishMatchEarlyByToken(roomCode string, token string) (domain.MatchSummary, error)
 	SetSoloRoomPausedByToken(roomCode string, token string, paused bool) error
+	AddBotToSeatByToken(roomCode string, token string, seatIndex int, difficulty domain.BotDifficulty) (*domain.Room, error)
+	RemoveBotFromSeatByToken(roomCode string, token string, seatIndex int) (*domain.Room, error)
 	ProposeContinueByToken(roomCode string, token string, addedRounds int) (*domain.ContinueVote, error)
 	RespondContinueByToken(roomCode string, token string, voteID string, decision string) (*domain.ContinueVote, error)
 	LeaveFinishedRoomByToken(roomCode string, token string) error
@@ -369,6 +371,52 @@ func registerRoomRoutes(router *gin.Engine, deps *Dependencies) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"paused": req.Paused})
+	})
+
+	router.POST("/api/rooms/:roomCode/bots", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		var req struct {
+			SeatIndex  int    `json:"seatIndex"`
+			Difficulty string `json:"difficulty"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		room, err := deps.RoomService.AddBotToSeatByToken(
+			c.Param("roomCode"),
+			token,
+			req.SeatIndex,
+			domain.BotDifficulty(req.Difficulty),
+		)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, room)
+	})
+
+	router.DELETE("/api/rooms/:roomCode/bots/:seatIndex", func(c *gin.Context) {
+		token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+			return
+		}
+		seatIndex, err := strconv.Atoi(c.Param("seatIndex"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid seatIndex"})
+			return
+		}
+		room, err := deps.RoomService.RemoveBotFromSeatByToken(c.Param("roomCode"), token, seatIndex)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, room)
 	})
 
 	router.POST("/api/rooms/:roomCode/continue/propose", func(c *gin.Context) {

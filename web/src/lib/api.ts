@@ -291,6 +291,33 @@ export async function transferOwner(roomCode: string, playerToken: string, targe
   return readJSONOrThrow<Room>(response)
 }
 
+export async function addRoomBot(
+  roomCode: string,
+  playerToken: string,
+  seatIndex: number,
+  difficulty?: 'easy' | 'normal' | 'hard',
+): Promise<Room> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/bots`), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    },
+    body: JSON.stringify({ seatIndex, ...(difficulty ? { difficulty } : {}) }),
+  })
+  return readJSONOrThrow<Room>(response)
+}
+
+export async function removeRoomBot(roomCode: string, playerToken: string, seatIndex: number): Promise<Room> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/bots/${seatIndex}`), {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${playerToken}`,
+    },
+  })
+  return readJSONOrThrow<Room>(response)
+}
+
 export async function finishMatchEarly(roomCode: string, playerToken: string): Promise<MatchSummary> {
   const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/finish`), {
     method: 'POST',
