@@ -1,3 +1,5 @@
+import { resolveApiUrl } from './server'
+
 export type VoicePack = 'mandarin' | 'cantonese' | 'teochew' | 'off'
 export type BgmTrack = 'feast' | 'war-drum' | 'night-market' | 'off'
 
@@ -1326,4 +1328,37 @@ export function playPropSound(prop: 'flower' | 'cheers' | 'clock' | 'slipper') {
     scheduleTone(ctx, { freq: 620, endFreq: 180, type: 'sawtooth', start: now, duration: 0.24, gain: vol * 0.14 })
     scheduleNoiseBurst(ctx, { start: now + 0.22, duration: 0.11, gain: vol * 0.34, filterType: 'bandpass', freq: 1450, q: 1.4 })
   })
+}
+
+let activeVoiceClipEl: HTMLAudioElement | null = null
+
+export function playRecordedVoice(audioUrl: string): void {
+  if (!audioUrl || typeof Audio === 'undefined') {
+    return
+  }
+  const vol = effectiveVolume(1)
+  if (vol <= 0) {
+    return
+  }
+  try {
+    if (activeVoiceClipEl) {
+      activeVoiceClipEl.pause()
+      activeVoiceClipEl.currentTime = 0
+      activeVoiceClipEl = null
+    }
+    const resolved = /^https?:\/\//i.test(audioUrl) ? audioUrl : resolveApiUrl(audioUrl)
+    const audio = new Audio(resolved)
+    audio.volume = Math.min(1, Math.max(0.15, vol))
+    activeVoiceClipEl = audio
+    const restore = () => {
+      if (activeVoiceClipEl === audio) {
+        activeVoiceClipEl = null
+      }
+    }
+    audio.addEventListener('ended', restore, { once: true })
+    audio.addEventListener('error', restore, { once: true })
+    void audio.play().catch(restore)
+  } catch {
+    // ignore playback failures
+  }
 }

@@ -325,6 +325,8 @@ export type TableChatMessage = {
   nickname: string
   text: string
   quick?: boolean
+  audioUrl?: string
+  audioDurationMs?: number
   sentAt: string
 }
 

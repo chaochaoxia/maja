@@ -24,6 +24,7 @@ import {
   playQuickChatVoice,
   playTenpaiChime,
   playTileDraw,
+  playRecordedVoice,
   preloadCoreVoices,
   quickPhraseToChatKey,
   setBgmActive,
@@ -353,20 +354,31 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
 
   const pushChatMessage = (msg: TableChatMessage) => {
     setChatMessages((prev) => [...prev.slice(-29), msg])
-    const hasVoice = Boolean(quickPhraseToChatKey(msg.text))
-    if (hasVoice) {
+    const hasRecordedVoice = Boolean(msg.audioUrl)
+    const hasQuickVoice = !hasRecordedVoice && Boolean(quickPhraseToChatKey(msg.text))
+    if (hasRecordedVoice && msg.seatIndex !== selfSeatRef.current) {
+      playRecordedVoice(msg.audioUrl!)
+    } else if (hasQuickVoice) {
       playQuickChatVoice(msg.text)
     }
     const distance = (msg.seatIndex - selfSeatRef.current + 4) % 4
     const direction: SeatDirection = distance === 0 ? 'self' : distance === 1 ? 'right' : distance === 2 ? 'top' : 'left'
     setChatBubbles((prev) => ({
       ...prev,
-      [direction]: { id: msg.id, text: msg.text, nickname: msg.nickname, hasVoice },
+      [direction]: {
+        id: msg.id,
+        text: msg.text,
+        nickname: msg.nickname,
+        hasVoice: hasQuickVoice || hasRecordedVoice,
+        audioUrl: msg.audioUrl,
+        audioDurationMs: msg.audioDurationMs,
+      },
     }))
     const existingTimer = bubbleTimersRef.current[direction]
     if (existingTimer !== undefined) {
       window.clearTimeout(existingTimer)
     }
+    const bubbleDurationMs = hasRecordedVoice ? Math.max(5500, (msg.audioDurationMs ?? 3000) + 2500) : 4500
     bubbleTimersRef.current[direction] = window.setTimeout(() => {
       if (!mountedRef.current) {
         return
@@ -379,7 +391,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         delete next[direction]
         return next
       })
-    }, 4500)
+    }, bubbleDurationMs)
   }
 
   useEffect(() => {
@@ -789,6 +801,23 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
       quick,
       sentAt: new Date().toISOString(),
     })
+  }
+
+  const canUseVoiceChat = Boolean(readAuthUser())
+  const handleSendVoice = (clip: { audioUrl: string; durationMs: number }) => {
+    if (!canUseVoiceChat || !clip.audioUrl) {
+      return
+    }
+    const sec = Math.max(1, Math.round(clip.durationMs / 1000))
+    const label = `[语音 ${sec}"]`
+    if (sessionPlayerToken && sessionRoomCode === roomCode && socketRef.current && !socketDisconnected) {
+      socketRef.current.send(
+        JSON.stringify({
+          type: 'player.chat',
+          data: { text: label, audioUrl: clip.audioUrl, audioDurationMs: clip.durationMs },
+        }),
+      )
+    }
   }
 
   const handleToggleTrustee = (enabled: boolean) => {
@@ -1332,6 +1361,7 @@ export function TablePage({ state, example }: { state?: TableState; example?: 's
         chatBubbles={chatBubbles}
         chatMessages={chatMessages}
         onSendChat={handleSendChat}
+        onSendVoice={canUseVoiceChat && !example && !sheet ? handleSendVoice : undefined}
         activeEffect={activeEffect}
         selfSeat={currentState.selfPlayer.seatIndex}
         effectSkippable={holdingSettlement && Boolean(currentState.roundResult)}

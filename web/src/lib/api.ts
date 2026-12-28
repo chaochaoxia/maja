@@ -121,6 +121,28 @@ export async function fetchUserMatchHistory(limit = 30): Promise<UserMatchHistor
   return readJSONOrThrow<UserMatchHistoryResponse>(response)
 }
 
+export async function uploadVoiceClip(
+  blob: Blob,
+  durationMs: number,
+  scope: 'table' | 'dm' = 'table',
+): Promise<{ audioUrl: string; durationMs: number }> {
+  const ext = blob.type.includes('mp4') || blob.type.includes('m4a') || blob.type.includes('aac')
+    ? 'm4a'
+    : blob.type.includes('ogg')
+      ? 'ogg'
+      : 'webm'
+  const form = new FormData()
+  form.append('scope', scope)
+  form.append('durationMs', String(Math.round(durationMs)))
+  form.append('file', blob, `voice.${ext}`)
+  const response = await fetch(resolveApiUrl('/api/voice/upload'), {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  })
+  return readJSONOrThrow<{ audioUrl: string; durationMs: number }>(response)
+}
+
 export async function updateAccountProfile(payload: { nickname?: string; avatar?: string }): Promise<UserProfile> {
   const response = await fetch(resolveApiUrl('/api/account/profile'), {
     method: 'PUT',

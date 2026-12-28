@@ -58,8 +58,19 @@ if (
   console.error('Failed to patch AndroidManifest.xml with cleartext network policy.')
   process.exit(1)
 }
+
+// 2b. Ensure microphone permissions for push-to-talk voice chat.
+for (const perm of ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS']) {
+  if (!manifest.includes(perm)) {
+    manifest = manifest.replace(
+      '<application',
+      `<uses-permission android:name="${perm}" />\n    <application`,
+    )
+  }
+}
+
 fs.writeFileSync(manifestPath, manifest, 'utf8')
-console.log('Patched AndroidManifest.xml with android:usesCleartextTraffic="true" and networkSecurityConfig')
+console.log('Patched AndroidManifest.xml with cleartext policy, networkSecurityConfig, and audio permissions')
 
 // 3. Also flip release manifestPlaceholders["usesCleartextTraffic"] in build.gradle.kts as a safeguard.
 if (fs.existsSync(buildGradlePath)) {

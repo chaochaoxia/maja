@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { Volume2 } from 'lucide-react'
+import { playRecordedVoice } from '../../lib/sound'
 import { Compass } from './Compass'
 import { DiscardArea } from './DiscardArea'
 import { MeldGroups } from './MeldGroups'
@@ -12,6 +13,13 @@ export type SeatChatBubble = {
   text: string
   nickname: string
   hasVoice?: boolean
+  audioUrl?: string
+  audioDurationMs?: number
+}
+
+function formatVoiceSec(durationMs?: number): string {
+  const sec = Math.max(1, Math.round((durationMs ?? 1000) / 1000))
+  return `${sec}"`
 }
 
 export type ChatBubbleMap = Partial<Record<SeatDirection, SeatChatBubble>>
@@ -121,10 +129,24 @@ export function TableCloth({
             }
           />
           {chatBubbles?.top ? (
-            <div key={chatBubbles.top.id} className={chatBubbles.top.hasVoice ? 'df-chat-bubble df-chat-bubble-top is-voice' : 'df-chat-bubble df-chat-bubble-top'} role="status">
-              {chatBubbles.top.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
-              <span>{chatBubbles.top.text}</span>
-            </div>
+            chatBubbles.top.audioUrl ? (
+              <button
+                key={chatBubbles.top.id}
+                type="button"
+                className="df-chat-bubble df-chat-bubble-top is-voice-clip"
+                aria-label={`播放 ${chatBubbles.top.nickname} 的语音`}
+                onClick={() => playRecordedVoice(chatBubbles.top!.audioUrl!)}
+              >
+                <Volume2 size={12} aria-hidden="true" />
+                <span className="df-voice-bubble-bars" aria-hidden="true"><i /><i /><i /><i /></span>
+                <span>{formatVoiceSec(chatBubbles.top.audioDurationMs)}</span>
+              </button>
+            ) : (
+              <div key={chatBubbles.top.id} className={chatBubbles.top.hasVoice ? 'df-chat-bubble df-chat-bubble-top is-voice' : 'df-chat-bubble df-chat-bubble-top'} role="status">
+                {chatBubbles.top.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
+                <span>{chatBubbles.top.text}</span>
+              </div>
+            )
           ) : null}
         </div>
       ) : null}
@@ -161,10 +183,24 @@ export function TableCloth({
             }
           />
           {chatBubbles?.left ? (
-            <div key={chatBubbles.left.id} className={chatBubbles.left.hasVoice ? 'df-chat-bubble df-chat-bubble-left is-voice' : 'df-chat-bubble df-chat-bubble-left'} role="status">
-              {chatBubbles.left.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
-              <span>{chatBubbles.left.text}</span>
-            </div>
+            chatBubbles.left.audioUrl ? (
+              <button
+                key={chatBubbles.left.id}
+                type="button"
+                className="df-chat-bubble df-chat-bubble-left is-voice-clip"
+                aria-label={`播放 ${chatBubbles.left.nickname} 的语音`}
+                onClick={() => playRecordedVoice(chatBubbles.left!.audioUrl!)}
+              >
+                <Volume2 size={12} aria-hidden="true" />
+                <span className="df-voice-bubble-bars" aria-hidden="true"><i /><i /><i /><i /></span>
+                <span>{formatVoiceSec(chatBubbles.left.audioDurationMs)}</span>
+              </button>
+            ) : (
+              <div key={chatBubbles.left.id} className={chatBubbles.left.hasVoice ? 'df-chat-bubble df-chat-bubble-left is-voice' : 'df-chat-bubble df-chat-bubble-left'} role="status">
+                {chatBubbles.left.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
+                <span>{chatBubbles.left.text}</span>
+              </div>
+            )
           ) : null}
         </div>
       ) : null}
@@ -200,10 +236,24 @@ export function TableCloth({
             }
           />
           {chatBubbles?.right ? (
-            <div key={chatBubbles.right.id} className={chatBubbles.right.hasVoice ? 'df-chat-bubble df-chat-bubble-right is-voice' : 'df-chat-bubble df-chat-bubble-right'} role="status">
-              {chatBubbles.right.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
-              <span>{chatBubbles.right.text}</span>
-            </div>
+            chatBubbles.right.audioUrl ? (
+              <button
+                key={chatBubbles.right.id}
+                type="button"
+                className="df-chat-bubble df-chat-bubble-right is-voice-clip"
+                aria-label={`播放 ${chatBubbles.right.nickname} 的语音`}
+                onClick={() => playRecordedVoice(chatBubbles.right!.audioUrl!)}
+              >
+                <Volume2 size={12} aria-hidden="true" />
+                <span className="df-voice-bubble-bars" aria-hidden="true"><i /><i /><i /><i /></span>
+                <span>{formatVoiceSec(chatBubbles.right.audioDurationMs)}</span>
+              </button>
+            ) : (
+              <div key={chatBubbles.right.id} className={chatBubbles.right.hasVoice ? 'df-chat-bubble df-chat-bubble-right is-voice' : 'df-chat-bubble df-chat-bubble-right'} role="status">
+                {chatBubbles.right.hasVoice ? <Volume2 size={12} className="df-chat-bubble-voice-icon" aria-hidden="true" /> : null}
+                <span>{chatBubbles.right.text}</span>
+              </div>
+            )
           ) : null}
         </div>
       ) : null}

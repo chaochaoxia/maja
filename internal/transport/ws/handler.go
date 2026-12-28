@@ -384,7 +384,8 @@ func (h *Handler) handlePlayerChat(roomCode string, playerID string, data any) e
 		return err
 	}
 	text := strings.TrimSpace(input.Text)
-	if text == "" {
+	audioURL := strings.TrimSpace(input.AudioURL)
+	if text == "" && audioURL == "" {
 		return nil
 	}
 	if utf8.RuneCountInString(text) > maxChatRunes {
@@ -398,25 +399,52 @@ func (h *Handler) handlePlayerChat(roomCode string, playerID string, data any) e
 	}
 	seatIndex := -1
 	nickname := ""
+	userID := ""
 	for _, seat := range room.Seats {
 		if seat.PlayerID == playerID {
 			seatIndex = seat.SeatIndex
 			nickname = seat.Nickname
+			userID = seat.UserID
 			break
 		}
 	}
 	if seatIndex == -1 {
 		return nil
 	}
+
+	audioDurationMs := 0
+	if audioURL != "" {
+		// 游客（无登录 UserID）严禁发送短语音，且仅接受站内安全路径
+		if userID == "" || !strings.HasPrefix(audioURL, "/api/voice/files/") {
+			return nil
+		}
+		audioDurationMs = input.AudioDurationMs
+		if audioDurationMs < 500 {
+			audioDurationMs = 1000
+		}
+		if audioDurationMs > 12000 {
+			audioDurationMs = 12000
+		}
+		if text == "" {
+			sec := (audioDurationMs + 500) / 1000
+			if sec < 1 {
+				sec = 1
+			}
+			text = fmt.Sprintf("[语音 %d\"]", sec)
+		}
+	}
+
 	now := time.Now().UTC()
 	h.hub.PublishChat(roomCode, TableChatMessage{
-		ID:        fmt.Sprintf("chat-%d-%d", seatIndex, now.UnixNano()),
-		RoomCode:  roomCode,
-		SeatIndex: seatIndex,
-		Nickname:  nickname,
-		Text:      text,
-		Quick:     input.Quick,
-		SentAt:    now.Format(time.RFC3339),
+		ID:              fmt.Sprintf("chat-%d-%d", seatIndex, now.UnixNano()),
+		RoomCode:        roomCode,
+		SeatIndex:       seatIndex,
+		Nickname:        nickname,
+		Text:            text,
+		Quick:           input.Quick,
+		AudioURL:        audioURL,
+		AudioDurationMs: audioDurationMs,
+		SentAt:          now.Format(time.RFC3339),
 	})
 	return nil
 }

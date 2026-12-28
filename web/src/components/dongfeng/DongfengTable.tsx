@@ -6,6 +6,7 @@ import { AchievementIcon, achievementTierClass, achievementTierLabel } from './A
 import { avatarImageSrc } from './avatars'
 import { CallEffectOverlay } from './CallEffectOverlay'
 import { ChatPanel } from './ChatPanel'
+import { HoldToTalkButton } from './HoldToTalkButton'
 import { LevelBadge } from './LevelBadge'
 import { levelClassName } from './levels'
 import { PlayerCardModal, type PublicPlayerProfile } from './PlayerCardModal'
@@ -69,6 +70,7 @@ type Props = {
   chatBubbles?: ChatBubbleMap
   chatMessages?: TableChatMessage[]
   onSendChat?: (text: string, quick?: boolean) => void
+  onSendVoice?: (clip: { audioUrl: string; durationMs: number }) => void
   activeEffect?: TableEffect | null
   selfSeat?: number
   effectSkippable?: boolean
@@ -131,6 +133,7 @@ export function DongfengTable({
   chatBubbles,
   chatMessages = [],
   onSendChat,
+  onSendVoice,
   activeEffect = null,
   selfSeat = 0,
   effectSkippable = false,
@@ -547,6 +550,11 @@ export function DongfengTable({
         ) : null}
 
         {extras ? <div className="df-live-extra">{extras}</div> : null}
+        {onSendVoice ? (
+          <div className="df-ptt-anchor">
+            <HoldToTalkButton scope="table" onSent={onSendVoice} />
+          </div>
+        ) : null}
         {overlay}
         <TablePropOverlay propsList={activeProps} selfSeat={selfSeat} phoneRef={phoneRef} />
         {achievementToasts.length > 0 ? (

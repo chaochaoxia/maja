@@ -257,6 +257,10 @@ type PlayerChat struct {
 	Text string `json:"text"`
 	// Quick 表示该消息是否来自快捷语录。
 	Quick bool `json:"quick,omitempty"`
+	// AudioURL 表示玩家发送的短语音相对路径（仅登录账号可用）。
+	AudioURL string `json:"audioUrl,omitempty"`
+	// AudioDurationMs 表示短语音时长（毫秒）。
+	AudioDurationMs int `json:"audioDurationMs,omitempty"`
 }
 
 // PlayerTrusteeRequest 表示客户端切换智能托管状态的请求。
@@ -299,6 +303,10 @@ type TableChatMessage struct {
 	Text string `json:"text"`
 	// Quick 表示是否来自快捷语录。
 	Quick bool `json:"quick,omitempty"`
+	// AudioURL 表示短语音播放路径（非空时客户端展示声波气泡并可播放）。
+	AudioURL string `json:"audioUrl,omitempty"`
+	// AudioDurationMs 表示短语音时长（毫秒）。
+	AudioDurationMs int `json:"audioDurationMs,omitempty"`
 	// SentAt 表示消息发送时间（RFC3339）。
 	SentAt string `json:"sentAt"`
 }
