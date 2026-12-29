@@ -258,13 +258,61 @@ export async function generateMatchPosterDataUrl(options: MatchPosterOptions): P
   return canvas.toDataURL('image/png')
 }
 
-export function downloadPosterDataUrl(dataUrl: string, filename: string) {
+export function isIOSDevice(): boolean {
+  if (typeof navigator === 'undefined') {
+    return false
+  }
+  const ua = navigator.userAgent || ''
+  return /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
+
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, base64] = dataUrl.split(',')
+  const mimeMatch = /data:([^;]+);/i.exec(header || '')
+  const mime = mimeMatch?.[1] || 'image/png'
+  const binary = atob(base64 || '')
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return new Blob([bytes], { type: mime })
+}
+
+export async function savePosterDataUrl(dataUrl: string, filename: string): Promise<'shared' | 'downloaded' | 'longpress'> {
+  const blob = dataUrlToBlob(dataUrl)
+
+  // iOS Safari / PWA blocks <a download> on PNG data URLs; use native Share Sheet ("Save Image") or long-press fallback.
+  if (isIOSDevice()) {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+      try {
+        const file = new File([blob], filename, { type: 'image/png' })
+        if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: '塞狗红中 · 战绩单', files: [file] })
+          return 'shared'
+        }
+      } catch (err) {
+        // User canceled share sheet -> treat as handled; otherwise fall through to long-press hint
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return 'shared'
+        }
+      }
+    }
+    return 'longpress'
+  }
+
+  const blobUrl = URL.createObjectURL(blob)
   const link = document.createElement('a')
-  link.href = dataUrl
+  link.href = blobUrl
   link.download = filename
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5000)
+  return 'downloaded'
+}
+
+export function downloadPosterDataUrl(dataUrl: string, filename: string) {
+  void savePosterDataUrl(dataUrl, filename)
 }
 
 export async function canSharePosterFile(): Promise<boolean> {
@@ -280,8 +328,7 @@ export async function canSharePosterFile(): Promise<boolean> {
 }
 
 export async function sharePosterDataUrl(dataUrl: string, filename: string): Promise<void> {
-  const res = await fetch(dataUrl)
-  const blob = await res.blob()
+  const blob = dataUrlToBlob(dataUrl)
   const file = new File([blob], filename, { type: 'image/png' })
   await navigator.share({
     title: '塞狗红中 · 战绩单',

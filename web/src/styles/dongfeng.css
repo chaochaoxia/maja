@@ -1493,11 +1493,12 @@ body:has(.df-stage) {
 }
 
 .df-wait-seat-badges {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
+  position: static;
+  margin-top: auto;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 5px;
 }
 
@@ -5765,6 +5766,22 @@ body:has(.df-stage) {
     font-size: 13px;
   }
 
+  .df-stage-wait .df-wait-seat-badges {
+    position: static;
+    margin-top: 2px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .df-stage-wait .df-sit-btn,
+  .df-stage-wait .df-bot-add-btn,
+  .df-stage-wait .df-bot-remove-btn,
+  .df-stage-wait .df-transfer-btn {
+    padding: 2px 7px;
+    font-size: 10.5px;
+  }
+
   .df-wait-footer {
     grid-area: foot;
     gap: 8px;
@@ -8998,16 +9015,30 @@ body:has(.df-stage) {
 .df-poster-preview-wrap {
   width: 100%;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .df-poster-preview-img {
   width: auto;
   max-width: 100%;
-  max-height: min(64dvh, 560px);
+  max-height: min(62dvh, 540px);
   border-radius: 14px;
   border: 1px solid rgba(232, 198, 118, 0.35);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+  -webkit-touch-callout: default;
+  -webkit-user-select: auto;
+  user-select: auto;
+  pointer-events: auto;
+}
+
+.df-poster-ios-tip {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--df-gold-bright);
+  text-align: center;
 }
 
 .df-poster-actions {

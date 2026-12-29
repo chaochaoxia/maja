@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Download, RefreshCw, Share2, Sparkles, X } from 'lucide-react'
 import {
   canSharePosterFile,
-  downloadPosterDataUrl,
   generateMatchPosterDataUrl,
+  isIOSDevice,
+  savePosterDataUrl,
   sharePosterDataUrl,
   type MatchPosterOptions,
 } from '../../lib/posterGenerator'
@@ -18,7 +19,9 @@ export function MatchPosterModal({ open, options, onClose }: Props) {
   const [dataUrl, setDataUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [saveTip, setSaveTip] = useState('')
   const [shareable, setShareable] = useState(false)
+  const isIOS = isIOSDevice()
 
   useEffect(() => {
     if (!open || !options) {
@@ -27,6 +30,7 @@ export function MatchPosterModal({ open, options, onClose }: Props) {
     let cancelled = false
     setLoading(true)
     setError('')
+    setSaveTip('')
     setDataUrl('')
 
     void canSharePosterFile().then((ok) => {
@@ -61,6 +65,16 @@ export function MatchPosterModal({ open, options, onClose }: Props) {
 
   const filename = `塞狗红中-战绩-${options.roomCode || 'match'}.png`
 
+  const handleSave = async () => {
+    if (!dataUrl) return
+    const result = await savePosterDataUrl(dataUrl, filename)
+    if (result === 'longpress') {
+      setSaveTip('iOS 网页端请长按上方海报 → 选择「存储到“照片”」')
+    } else if (result === 'downloaded') {
+      setSaveTip('已开始下载战绩海报')
+    }
+  }
+
   return (
     <div
       className="df-modal-backdrop"
@@ -93,6 +107,11 @@ export function MatchPosterModal({ open, options, onClose }: Props) {
           ) : dataUrl ? (
             <div className="df-poster-preview-wrap">
               <img src={dataUrl} alt="塞狗红中战绩海报" className="df-poster-preview-img" />
+              {saveTip || isIOS ? (
+                <p className="df-poster-ios-tip" role="status">
+                  {saveTip || '长按海报可直接「存储到“照片”」'}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -102,19 +121,19 @@ export function MatchPosterModal({ open, options, onClose }: Props) {
             type="button"
             className="df-btn df-btn-primary"
             disabled={!dataUrl}
-            onClick={() => downloadPosterDataUrl(dataUrl, filename)}
+            onClick={() => void handleSave()}
           >
             <Download size={15} aria-hidden="true" />
             <span>保存图片</span>
           </button>
-          {shareable ? (
+          {shareable && !isIOS ? (
             <button
               type="button"
               className="df-btn df-btn-secondary"
               disabled={!dataUrl}
               onClick={() => {
                 void sharePosterDataUrl(dataUrl, filename).catch(() => {
-                  downloadPosterDataUrl(dataUrl, filename)
+                  void handleSave()
                 })
               }}
             >
