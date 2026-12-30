@@ -43,6 +43,8 @@ func OpenMySQL(dsn string) (Repository, error) {
 		&RoundActionLogModel{},
 		&UserModel{},
 		&AuthSessionModel{},
+		&FriendshipModel{},
+		&DirectMessageModel{},
 	); err != nil {
 		return nil, err
 	}
@@ -66,6 +68,8 @@ func applyChineseComments(db *gorm.DB) error {
 		{"round_action_log_models", "小局操作日志"},
 		{"user_models", "注册用户"},
 		{"auth_session_models", "用户认证会话"},
+		{"friendship_models", "好友关系与申请"},
+		{"direct_message_models", "好友私聊消息"},
 	}
 	for _, table := range tables {
 		comment := strings.ReplaceAll(table.comment, "'", "''")
@@ -235,6 +239,18 @@ func (r *MySQLRepository) GetMatchSummary(roomCode string) (MatchSummaryModel, e
 	return model, nil
 }
 
+// ListMatchSummariesByRoomCodes 批量读取指定房间的整场总结（按主键倒序）。
+func (r *MySQLRepository) ListMatchSummariesByRoomCodes(roomCodes []string) ([]MatchSummaryModel, error) {
+	if len(roomCodes) == 0 {
+		return nil, nil
+	}
+	var models []MatchSummaryModel
+	if err := r.db.Where("room_code IN ?", roomCodes).Order("id desc").Find(&models).Error; err != nil {
+		return nil, err
+	}
+	return models, nil
+}
+
 // SaveSession 保存玩家 token 与 playerID 的映射关系（单条 UPSERT，减少往返）。
 func (r *MySQLRepository) SaveSession(model SessionModel) error {
 	return r.db.Clauses(clause.OnConflict{
@@ -386,4 +402,93 @@ func (r *MySQLRepository) ListAuthSessions() ([]AuthSessionModel, error) {
 	var models []AuthSessionModel
 	err := r.db.Order("id asc").Find(&models).Error
 	return models, err
+}
+
+// SaveFriendship 新增或更新一条好友关系记录。
+func (r *MySQLRepository) SaveFriendship(model FriendshipModel) (FriendshipModel, error) {
+	if model.ID > 0 {
+		if err := r.db.Save(&model).Error; err != nil {
+			return FriendshipModel{}, err
+		}
+		return model, nil
+	}
+	var existing FriendshipModel
+	err := r.db.Where("requester_id = ? AND addressee_id = ?", model.RequesterID, model.AddresseeID).First(&existing).Error
+	if err == nil {
+		existing.Status = model.Status
+		if err := r.db.Save(&existing).Error; err != nil {
+			return FriendshipModel{}, err
+		}
+		return existing, nil
+	}
+	if err := r.db.Create(&model).Error; err != nil {
+		return FriendshipModel{}, err
+	}
+	return model, nil
+}
+
+// DeleteFriendship 删除指定方向的好友关系记录。
+func (r *MySQLRepository) DeleteFriendship(requesterID string, addresseeID string) error {
+	return r.db.Where("requester_id = ? AND addressee_id = ?", requesterID, addresseeID).Delete(&FriendshipModel{}).Error
+}
+
+// ListAllFriendships 读取全部好友关系记录。
+func (r *MySQLRepository) ListAllFriendships() ([]FriendshipModel, error) {
+	var models []FriendshipModel
+	if err := r.db.Order("id asc").Find(&models).Error; err != nil {
+		return nil, err
+	}
+	return models, nil
+}
+
+// SaveDirectMessage 持久化一条好友私聊消息。
+func (r *MySQLRepository) SaveDirectMessage(model DirectMessageModel) (DirectMessageModel, error) {
+	if err := r.db.Create(&model).Error; err != nil {
+		return DirectMessageModel{}, err
+	}
+	return model, nil
+}
+
+// ListDirectMessages 查询两名用户之间最近的私聊消息（按时间正序返回）。
+func (r *MySQLRepository) ListDirectMessages(userA string, userB string, limit int) ([]DirectMessageModel, error) {
+	if limit <= 0 {
+		limit = 60
+	}
+	var models []DirectMessageModel
+	err := r.db.
+		Where("(sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)", userA, userB, userB, userA).
+		Order("id desc").
+		Limit(limit).
+		Find(&models).Error
+	if err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(models)-1; i < j; i, j = i+1, j-1 {
+		models[i], models[j] = models[j], models[i]
+	}
+	return models, nil
+}
+
+// MarkDirectMessagesRead 将某发送者发给当前用户的未读私聊标记为已读。
+func (r *MySQLRepository) MarkDirectMessagesRead(senderID string, receiverID string, readAt time.Time) error {
+	return r.db.Model(&DirectMessageModel{}).
+		Where("sender_id = ? AND receiver_id = ? AND read_at IS NULL", senderID, receiverID).
+		Update("read_at", readAt).Error
+}
+
+// ListRecentDirectMessagesForUser 读取与当前用户相关的最近私聊记录（用于汇总未读数与最近一条消息）。
+func (r *MySQLRepository) ListRecentDirectMessagesForUser(userID string, limit int) ([]DirectMessageModel, error) {
+	if limit <= 0 {
+		limit = 300
+	}
+	var models []DirectMessageModel
+	err := r.db.
+		Where("sender_id = ? OR receiver_id = ?", userID, userID).
+		Order("id desc").
+		Limit(limit).
+		Find(&models).Error
+	if err != nil {
+		return nil, err
+	}
+	return models, nil
 }

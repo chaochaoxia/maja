@@ -9,7 +9,7 @@ import {
   useTheme,
 } from '../../app/theme-context'
 import { playVoicePreview, setBgmConfig, setBgmPreviewActive, setSoundConfig } from '../../lib/sound'
-import { isTauriDesktop, triggerDesktopUpdateCheck } from './DesktopUpdater'
+import { isTauriApp, triggerDesktopUpdateCheck } from './DesktopUpdater'
 
 type Props = {
   open: boolean
@@ -38,7 +38,7 @@ export function SettingsModal({ open, onClose }: Props) {
     setBgmVolume,
   } = useTheme()
   const [tab, setTab] = useState<'theme' | 'rules'>('theme')
-  const desktopApp = isTauriDesktop()
+  const nativeApp = isTauriApp()
 
   useEffect(() => {
     if (!open) {
@@ -286,7 +286,7 @@ export function SettingsModal({ open, onClose }: Props) {
               </div>
             </div>
 
-            {desktopApp ? (
+            {nativeApp ? (
               <div className="df-settings-group df-settings-update-row">
                 <div>
                   <h3>客户端版本</h3>

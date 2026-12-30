@@ -75,11 +75,20 @@ if (Object.keys(platforms).length === 0) {
   process.exit(0)
 }
 
+const androidApkPath = path.join(dir, 'Maja-Android-arm64.apk')
+const androidInfo = fs.existsSync(androidApkPath)
+  ? {
+      version,
+      url: `${baseDownloadUrl}/Maja-Android-arm64.apk`,
+    }
+  : undefined
+
 const manifest = {
   version,
   notes: notes || `Maja · 塞狗红中 ${tag} 更新包`,
   pub_date: new Date().toISOString(),
   platforms,
+  ...(androidInfo ? { android: androidInfo } : {}),
 }
 
 const outPath = path.join(dir, 'latest.json')

@@ -841,6 +841,9 @@ func (s *RoomService) TransferOwnerByToken(roomCode string, token string, target
 	if target.PlayerID == "" {
 		return nil, fmt.Errorf("target seat is empty")
 	}
+	if target.IsBot {
+		return nil, fmt.Errorf("cannot transfer ownership to bot")
+	}
 	if target.PlayerID == playerID {
 		return nil, fmt.Errorf("cannot transfer ownership to self")
 	}
@@ -973,7 +976,12 @@ func (s *RoomService) ProposeContinueByToken(roomCode string, token string, adde
 		return nil, fmt.Errorf("player not in room")
 	}
 
-	requiredSeats := occupiedSeatIndices(room)
+	requiredSeats := make([]int, 0, len(room.Seats))
+	for _, seat := range room.Seats {
+		if seat.PlayerID != "" && !seat.IsBot {
+			requiredSeats = append(requiredSeats, seat.SeatIndex)
+		}
+	}
 	if len(requiredSeats) == 0 {
 		return nil, fmt.Errorf("no players in room")
 	}

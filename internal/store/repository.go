@@ -49,6 +49,11 @@ type AdminRepository interface {
 	ListRoundResultsByRoomCodes(roomCodes []string) ([]RoundResultModel, error)
 }
 
+// HistoryRepository 定义批量查询整场总结的可选持久化能力。
+type HistoryRepository interface {
+	ListMatchSummariesByRoomCodes(roomCodes []string) ([]MatchSummaryModel, error)
+}
+
 // UserRepository 定义用户账号与登录会话的持久化能力。
 type UserRepository interface {
 	SaveUser(UserModel) error
@@ -59,4 +64,15 @@ type UserRepository interface {
 	GetAuthSession(token string) (AuthSessionModel, error)
 	DeleteAuthSession(token string) error
 	ListAuthSessions() ([]AuthSessionModel, error)
+}
+
+// SocialRepository 定义好友关系与私聊消息的可选持久化能力。
+type SocialRepository interface {
+	SaveFriendship(FriendshipModel) (FriendshipModel, error)
+	DeleteFriendship(requesterID string, addresseeID string) error
+	ListAllFriendships() ([]FriendshipModel, error)
+	SaveDirectMessage(DirectMessageModel) (DirectMessageModel, error)
+	ListDirectMessages(userA string, userB string, limit int) ([]DirectMessageModel, error)
+	MarkDirectMessagesRead(senderID string, receiverID string, readAt time.Time) error
+	ListRecentDirectMessagesForUser(userID string, limit int) ([]DirectMessageModel, error)
 }

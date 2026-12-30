@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Download, Globe, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Trophy, X } from 'lucide-react'
+import { Download, Globe, History, Lock, LogOut, Palette, Plus, RefreshCw, RotateCcw, Search, Shield, Trophy, Users, X } from 'lucide-react'
 import {
   clearAuthSession,
   clearGuestIdentity,
@@ -14,7 +14,10 @@ import { avatarImageSrc } from '../components/dongfeng/avatars'
 import { LevelBadge } from '../components/dongfeng/LevelBadge'
 import { levelClassName } from '../components/dongfeng/levels'
 import { DownloadModal, shouldShowDownloadEntry } from '../components/dongfeng/DownloadModal'
+import { FriendsModal } from '../components/dongfeng/FriendsModal'
 import { LeaderboardModal } from '../components/dongfeng/LeaderboardModal'
+import { MatchHistoryModal } from '../components/dongfeng/MatchHistoryModal'
+import { SOCIAL_EVENTS } from '../lib/userSocket'
 import { CreateRoomEmblem, JoinRoomEmblem, OnlineRoomsEmblem, SoloPlayEmblem } from '../components/dongfeng/LobbyCardIcons'
 import { ProfileModal } from '../components/dongfeng/ProfileModal'
 import { SettingsModal } from '../components/dongfeng/SettingsModal'
@@ -85,6 +88,38 @@ export function JoinRoomPage() {
   const [browseJoinPassword, setBrowseJoinPassword] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [leaderboardOpen, setLeaderboardOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [friendsOpen, setFriendsOpen] = useState(false)
+  const [socialBadgeCount, setSocialBadgeCount] = useState(0)
+
+  useEffect(() => {
+    if (!authUser || typeof api.fetchFriends !== 'function') {
+      setSocialBadgeCount(0)
+      return
+    }
+    let cancelled = false
+    const syncBadge = () => {
+      void api
+        .fetchFriends()
+        .then((resp) => {
+          if (cancelled) return
+          const total =
+            resp.requests.length + resp.friends.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0)
+          setSocialBadgeCount(total)
+        })
+        .catch(() => {})
+    }
+    syncBadge()
+    window.addEventListener(SOCIAL_EVENTS.FRIEND_REQUEST, syncBadge)
+    window.addEventListener(SOCIAL_EVENTS.FRIEND_ACCEPTED, syncBadge)
+    window.addEventListener(SOCIAL_EVENTS.DM_MESSAGE, syncBadge)
+    return () => {
+      cancelled = true
+      window.removeEventListener(SOCIAL_EVENTS.FRIEND_REQUEST, syncBadge)
+      window.removeEventListener(SOCIAL_EVENTS.FRIEND_ACCEPTED, syncBadge)
+      window.removeEventListener(SOCIAL_EVENTS.DM_MESSAGE, syncBadge)
+    }
+  }, [authUser])
   const [downloadOpen, setDownloadOpen] = useState(false)
   const showDownload = shouldShowDownloadEntry()
   const [profileOpen, setProfileOpen] = useState(false)
@@ -476,6 +511,33 @@ export function JoinRoomPage() {
         </div>
 
         <div className="df-hud-coins">
+          {authUser ? (
+            <button
+              type="button"
+              className="df-hud-coin-btn"
+              aria-label="好友中心"
+              onClick={() => setFriendsOpen(true)}
+            >
+              <span className="df-hud-coin-disc is-emerald">
+                <Users size={17} aria-hidden="true" />
+                {socialBadgeCount > 0 ? <em className="df-hud-coin-badge">{socialBadgeCount > 9 ? '9+' : socialBadgeCount}</em> : null}
+              </span>
+              <span>好友</span>
+            </button>
+          ) : null}
+          {authUser ? (
+            <button
+              type="button"
+              className="df-hud-coin-btn"
+              aria-label="历史战绩"
+              onClick={() => setHistoryOpen(true)}
+            >
+              <span className="df-hud-coin-disc">
+                <History size={17} aria-hidden="true" />
+              </span>
+              <span>战绩</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className="df-hud-coin-btn"
@@ -1305,6 +1367,8 @@ export function JoinRoomPage() {
 
       <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
       <LeaderboardModal open={leaderboardOpen} onClose={() => setLeaderboardOpen(false)} />
+      <MatchHistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <FriendsModal open={friendsOpen} onClose={() => setFriendsOpen(false)} onBadgeChange={setSocialBadgeCount} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </main>
   )

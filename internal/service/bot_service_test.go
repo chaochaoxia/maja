@@ -95,3 +95,55 @@ func TestSoloRoomIdleAndOfflineMemorySweep(t *testing.T) {
 		t.Fatalf("expected offline solo room to be swept from memory")
 	}
 }
+
+func TestFriendRoomAddAndRemoveBot(t *testing.T) {
+	svc := NewRoomService(NewSessionService(), nil, nil)
+	room, _, ownerToken, err := svc.CreateRoom("房主小王", 8)
+	if err != nil {
+		t.Fatalf("create room failed: %v", err)
+	}
+	_, _, guestToken, err := svc.JoinRoom(room.RoomCode, "牌友阿明")
+	if err != nil {
+		t.Fatalf("join room failed: %v", err)
+	}
+
+	// Non-owner cannot add bot
+	if _, err := svc.AddBotToSeatByToken(room.RoomCode, guestToken, 2, domain.BotDifficultyNormal); err == nil {
+		t.Fatalf("expected non-owner add bot to fail")
+	}
+
+	// Owner adds two distinct bots to seats 2 and 3
+	updated, err := svc.AddBotToSeatByToken(room.RoomCode, ownerToken, 2, domain.BotDifficultyHard)
+	if err != nil {
+		t.Fatalf("owner add bot seat 2 failed: %v", err)
+	}
+	if !updated.Seats[2].IsBot || !updated.Seats[2].Online {
+		t.Fatalf("expected seat 2 to be online bot, got %+v", updated.Seats[2])
+	}
+	updated, err = svc.AddBotToSeatByToken(room.RoomCode, ownerToken, 3, "")
+	if err != nil {
+		t.Fatalf("owner add bot seat 3 failed: %v", err)
+	}
+	if !updated.Seats[3].IsBot || updated.Seats[3].Nickname == updated.Seats[2].Nickname {
+		t.Fatalf("expected distinct bot in seat 3, got seat2=%s seat3=%s", updated.Seats[2].Nickname, updated.Seats[3].Nickname)
+	}
+
+	// Cannot transfer ownership to a bot
+	if _, err := svc.TransferOwnerByToken(room.RoomCode, ownerToken, 2); err == nil {
+		t.Fatalf("expected transfer ownership to bot to fail")
+	}
+
+	// Owner removes bot from seat 3
+	updated, err = svc.RemoveBotFromSeatByToken(room.RoomCode, ownerToken, 3)
+	if err != nil {
+		t.Fatalf("owner remove bot failed: %v", err)
+	}
+	if updated.Seats[3].PlayerID != "" || updated.Seats[3].IsBot {
+		t.Fatalf("expected seat 3 to be empty after bot removal, got %+v", updated.Seats[3])
+	}
+
+	// Cannot remove human seat via RemoveBot
+	if _, err := svc.RemoveBotFromSeatByToken(room.RoomCode, ownerToken, 1); err == nil {
+		t.Fatalf("expected removing non-bot seat to fail")
+	}
+}

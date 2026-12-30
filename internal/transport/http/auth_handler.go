@@ -17,6 +17,7 @@ type authService interface {
 	UpdateProfile(token string, nickname string, avatar string) (domain.User, error)
 	ChangePassword(token string, oldPassword string, newPassword string, confirmPassword string) error
 	GetLeaderboard(viewerUserID string, limit int) service.LeaderboardResponse
+	CheckUsernameAvailability(username string) (bool, string)
 }
 
 type registerRequest struct {
@@ -109,6 +110,14 @@ func registerAuthRoutes(router *gin.Engine, deps *Dependencies) {
 	if deps == nil || deps.AuthService == nil {
 		return
 	}
+
+	router.GET("/api/auth/check-username", func(c *gin.Context) {
+		available, message := deps.AuthService.CheckUsernameAvailability(c.Query("username"))
+		c.JSON(http.StatusOK, gin.H{
+			"available": available,
+			"message":   message,
+		})
+	})
 
 	router.POST("/api/auth/register", func(c *gin.Context) {
 		var req registerRequest

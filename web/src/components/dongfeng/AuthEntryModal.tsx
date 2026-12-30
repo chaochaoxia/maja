@@ -35,10 +35,56 @@ export function AuthEntryModal({ mode, onChangeMode, onClose }: Props) {
 
   // Register form state
   const [regUsername, setRegUsername] = useState('')
+  const [regUsernameCheck, setRegUsernameCheck] = useState<{
+    status: 'idle' | 'checking' | 'ok' | 'taken'
+    message: string
+  }>({ status: 'idle', message: '' })
   const [regNickname, setRegNickname] = useState('')
   const [regPassword, setRegPassword] = useState('')
   const [regConfirmPassword, setRegConfirmPassword] = useState('')
   const [regAvatar, setRegAvatar] = useState('')
+
+  useEffect(() => {
+    if (mode !== 'register') {
+      setRegUsernameCheck({ status: 'idle', message: '' })
+      return
+    }
+    const trimmed = regUsername.trim()
+    if (!trimmed) {
+      setRegUsernameCheck({ status: 'idle', message: '' })
+      return
+    }
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(trimmed)) {
+      setRegUsernameCheck({ status: 'taken', message: '需 3–20 位字母、数字或下划线' })
+      return
+    }
+    if (typeof api.checkUsernameAvailability !== 'function') {
+      return
+    }
+    let cancelled = false
+    setRegUsernameCheck({ status: 'checking', message: '检测中…' })
+    const timer = window.setTimeout(() => {
+      void api
+        .checkUsernameAvailability(trimmed)
+        .then((res) => {
+          if (!cancelled) {
+            setRegUsernameCheck({
+              status: res.available ? 'ok' : 'taken',
+              message: res.message,
+            })
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setRegUsernameCheck({ status: 'idle', message: '' })
+          }
+        })
+    }, 360)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [mode, regUsername])
 
   useEffect(() => {
     setError('')
@@ -357,6 +403,18 @@ export function AuthEntryModal({ mode, onChangeMode, onClose }: Props) {
                         onChange={(event) => setRegUsername(event.target.value)}
                       />
                     </div>
+                    {regUsernameCheck.status !== 'idle' ? (
+                      <small
+                        className={`df-username-check-hint is-${regUsernameCheck.status}`}
+                        role="status"
+                      >
+                        {regUsernameCheck.status === 'ok'
+                          ? `✓ ${regUsernameCheck.message}`
+                          : regUsernameCheck.status === 'taken'
+                            ? `✕ ${regUsernameCheck.message}`
+                            : regUsernameCheck.message}
+                      </small>
+                    ) : null}
                   </label>
                 </div>
 

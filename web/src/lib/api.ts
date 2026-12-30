@@ -7,12 +7,18 @@ import type {
   AdminRoomItem,
   AdminRoundReplay,
   ContinueVote,
+  DirectMessage,
+  FriendProfile,
+  FriendRelation,
+  FriendRequestItem,
   LeaderboardResponse,
   MatchSummary,
   OnlineRoomItem,
   Room,
+  RoomInvitePayload,
   RoomRuleConfig,
   RuleSet,
+  UserMatchHistoryResponse,
   UserProfile,
 } from '../types/protocol'
 
@@ -70,6 +76,98 @@ async function postRoomAction(roomCode: string, path: string, playerToken: strin
   return readJSONOrThrow<Room>(response)
 }
 
+export async function checkUsernameAvailability(
+  username: string,
+): Promise<{ available: boolean; message: string }> {
+  const response = await fetch(resolveApiUrl(`/api/auth/check-username?username=${encodeURIComponent(username)}`))
+  return readJSONOrThrow<{ available: boolean; message: string }>(response)
+}
+
+export async function fetchFriends(): Promise<{ friends: FriendProfile[]; requests: FriendRequestItem[] }> {
+  const response = await fetch(resolveApiUrl('/api/friends'), {
+    headers: authHeaders(),
+  })
+  return readJSONOrThrow<{ friends: FriendProfile[]; requests: FriendRequestItem[] }>(response)
+}
+
+export async function searchFriend(query: string): Promise<FriendProfile> {
+  const response = await fetch(resolveApiUrl(`/api/friends/search?q=${encodeURIComponent(query)}`), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ user: FriendProfile }>(response)
+  return data.user
+}
+
+export async function getFriendRelation(userId: string): Promise<FriendRelation> {
+  const response = await fetch(resolveApiUrl(`/api/friends/relation/${encodeURIComponent(userId)}`), {
+    headers: authHeaders(),
+  })
+  const data = await readJSONOrThrow<{ relation: FriendRelation }>(response)
+  return data.relation
+}
+
+export async function sendFriendRequest(targetUserId: string): Promise<{ autoAccepted: boolean }> {
+  const response = await fetch(resolveApiUrl('/api/friends/requests'), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetUserId }),
+  })
+  return readJSONOrThrow<{ autoAccepted: boolean }>(response)
+}
+
+export async function respondFriendRequest(fromUserId: string, accept: boolean): Promise<void> {
+  const response = await fetch(resolveApiUrl('/api/friends/requests/respond'), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ fromUserId, accept }),
+  })
+  await readJSONOrThrow(response)
+}
+
+export async function removeFriend(userId: string): Promise<void> {
+  const response = await fetch(resolveApiUrl(`/api/friends/${encodeURIComponent(userId)}`), {
+    method: 'DELETE',
+    headers: authHeaders(),
+  })
+  if (!response.ok) {
+    await readJSONOrThrow(response)
+  }
+}
+
+export async function fetchDirectMessages(friendUserId: string, limit = 60): Promise<DirectMessage[]> {
+  const response = await fetch(
+    resolveApiUrl(`/api/dm/${encodeURIComponent(friendUserId)}?limit=${encodeURIComponent(String(limit))}`),
+    { headers: authHeaders() },
+  )
+  const data = await readJSONOrThrow<{ messages: DirectMessage[] }>(response)
+  return data.messages ?? []
+}
+
+export async function sendDirectMessage(
+  friendUserId: string,
+  payload: { msgType: 'text' | 'voice'; content?: string; audioUrl?: string; audioDurationMs?: number },
+): Promise<DirectMessage> {
+  const response = await fetch(resolveApiUrl(`/api/dm/${encodeURIComponent(friendUserId)}`), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  })
+  const data = await readJSONOrThrow<{ message: DirectMessage }>(response)
+  return data.message
+}
+
+export async function inviteFriendToRoom(
+  roomCode: string,
+  targetUserId: string,
+): Promise<{ message: DirectMessage; invite: RoomInvitePayload }> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${encodeURIComponent(roomCode)}/invite`), {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetUserId }),
+  })
+  return readJSONOrThrow<{ message: DirectMessage; invite: RoomInvitePayload }>(response)
+}
+
 export async function registerAccount(payload: {
   username: string
   password: string
@@ -111,6 +209,35 @@ export async function fetchCurrentUser(): Promise<UserProfile> {
   })
   const data = await readJSONOrThrow<{ user: UserProfile }>(response)
   return data.user
+}
+
+export async function fetchUserMatchHistory(limit = 30): Promise<UserMatchHistoryResponse> {
+  const response = await fetch(resolveApiUrl(`/api/account/history?limit=${encodeURIComponent(String(limit))}`), {
+    headers: authHeaders(),
+  })
+  return readJSONOrThrow<UserMatchHistoryResponse>(response)
+}
+
+export async function uploadVoiceClip(
+  blob: Blob,
+  durationMs: number,
+  scope: 'table' | 'dm' = 'table',
+): Promise<{ audioUrl: string; durationMs: number }> {
+  const ext = blob.type.includes('mp4') || blob.type.includes('m4a') || blob.type.includes('aac')
+    ? 'm4a'
+    : blob.type.includes('ogg')
+      ? 'ogg'
+      : 'webm'
+  const form = new FormData()
+  form.append('scope', scope)
+  form.append('durationMs', String(Math.round(durationMs)))
+  form.append('file', blob, `voice.${ext}`)
+  const response = await fetch(resolveApiUrl('/api/voice/upload'), {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  })
+  return readJSONOrThrow<{ audioUrl: string; durationMs: number }>(response)
 }
 
 export async function updateAccountProfile(payload: { nickname?: string; avatar?: string }): Promise<UserProfile> {
@@ -287,6 +414,33 @@ export async function transferOwner(roomCode: string, playerToken: string, targe
       Authorization: `Bearer ${playerToken}`,
     },
     body: JSON.stringify({ targetSeatIndex }),
+  })
+  return readJSONOrThrow<Room>(response)
+}
+
+export async function addRoomBot(
+  roomCode: string,
+  playerToken: string,
+  seatIndex: number,
+  difficulty?: 'easy' | 'normal' | 'hard',
+): Promise<Room> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/bots`), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    },
+    body: JSON.stringify({ seatIndex, ...(difficulty ? { difficulty } : {}) }),
+  })
+  return readJSONOrThrow<Room>(response)
+}
+
+export async function removeRoomBot(roomCode: string, playerToken: string, seatIndex: number): Promise<Room> {
+  const response = await fetch(resolveApiUrl(`/api/rooms/${roomCode}/bots/${seatIndex}`), {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${playerToken}`,
+    },
   })
   return readJSONOrThrow<Room>(response)
 }

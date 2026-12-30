@@ -162,6 +162,8 @@ type UserModel struct {
 	UserID string `gorm:"type:varchar(64);uniqueIndex;comment:用户唯一标识"`
 	// Username 表示登录账号（唯一）。
 	Username string `gorm:"type:varchar(32);uniqueIndex;comment:登录账号"`
+	// FriendCode 表示 6 位唯一好友号（用于搜索与添加好友）。
+	FriendCode string `gorm:"type:varchar(12);index;comment:6位唯一好友号"`
 	// PasswordHash 表示 bcrypt 加密后的密码哈希。
 	PasswordHash string `gorm:"type:varchar(128);comment:密码哈希"`
 	// Nickname 表示玩家自定义昵称。
@@ -208,4 +210,31 @@ type AuthSessionModel struct {
 	CreatedAt time.Time `gorm:"comment:创建时间"`
 	// UpdatedAt 表示更新时间。
 	UpdatedAt time.Time `gorm:"comment:更新时间"`
+}
+
+// FriendshipModel 表示好友关系与申请记录（以 requester -> addressee 存储）。
+type FriendshipModel struct {
+	ID          uint      `gorm:"primaryKey;comment:主键"`
+	RequesterID string    `gorm:"type:varchar(64);uniqueIndex:idx_friendship_pair,priority:1;index;comment:申请人用户ID"`
+	AddresseeID string    `gorm:"type:varchar(64);uniqueIndex:idx_friendship_pair,priority:2;index;comment:接收人用户ID"`
+	Status      string    `gorm:"type:varchar(16);index;comment:状态：pending待确认、accepted已是好友"`
+	CreatedAt   time.Time `gorm:"comment:创建时间"`
+	UpdatedAt   time.Time `gorm:"comment:更新时间"`
+}
+
+// DirectMessageModel 表示好友私聊消息记录（文字、短语音、房间邀请卡片）。
+type DirectMessageModel struct {
+	ID              uint       `gorm:"primaryKey;comment:主键"`
+	SenderID        string     `gorm:"type:varchar(64);index:idx_dm_pair,priority:1;index;comment:发送者用户ID"`
+	ReceiverID      string     `gorm:"type:varchar(64);index:idx_dm_pair,priority:2;index;comment:接收者用户ID"`
+	MsgType         string     `gorm:"type:varchar(16);comment:类型：text、voice、room_invite"`
+	Content         string     `gorm:"type:varchar(500);comment:文本内容"`
+	AudioURL        string     `gorm:"type:varchar(255);comment:短语音路径"`
+	AudioDurationMs int        `gorm:"comment:短语音时长毫秒"`
+	RoomCode        string     `gorm:"type:varchar(32);comment:邀请房间编码"`
+	JoinCode        string     `gorm:"type:varchar(12);comment:邀请房间6位房号"`
+	RuleSet         string     `gorm:"type:varchar(32);comment:邀请房间玩法"`
+	TotalRounds     int        `gorm:"comment:邀请房间总局数"`
+	ReadAt          *time.Time `gorm:"comment:已读时间"`
+	CreatedAt       time.Time  `gorm:"index;comment:创建时间"`
 }

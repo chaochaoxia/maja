@@ -60,6 +60,108 @@ var botDialectPhrases = []string{
 
 var botPropPool = []string{"flower", "cheers", "clock", "slipper"}
 
+// AddBotToSeatByToken 允许好友房房主在候场阶段往空座位补充一位人机（塞狗肥/油/头家/外省）。
+func (s *RoomService) AddBotToSeatByToken(roomCode string, token string, seatIndex int, difficulty domain.BotDifficulty) (*domain.Room, error) {
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return nil, fmt.Errorf("invalid token")
+	}
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return nil, fmt.Errorf("room not found")
+	}
+	if room.Solo {
+		return nil, fmt.Errorf("solo room manages bots automatically")
+	}
+	if room.Status != domain.RoomStatusWaiting {
+		return nil, fmt.Errorf("room not waiting")
+	}
+	if room.OwnerPlayerID != playerID {
+		return nil, fmt.Errorf("only owner can manage bots")
+	}
+	if seatIndex < 0 || seatIndex >= len(room.Seats) {
+		return nil, fmt.Errorf("invalid seat index")
+	}
+	if room.Seats[seatIndex].PlayerID != "" {
+		return nil, fmt.Errorf("seat already occupied")
+	}
+
+	if difficulty != "" {
+		room.BotDifficulty = domain.NormalizeBotDifficulty(difficulty)
+	} else if room.BotDifficulty == "" {
+		room.BotDifficulty = domain.BotDifficultyNormal
+	}
+
+	usedNames := make(map[string]struct{}, len(room.Seats))
+	for _, seat := range room.Seats {
+		if seat.Nickname != "" {
+			usedNames[seat.Nickname] = struct{}{}
+		}
+	}
+	candidates := make([]botPersona, 0, len(soloBotPersonas))
+	for _, p := range soloBotPersonas {
+		if _, exists := usedNames[p.Nickname]; !exists {
+			candidates = append(candidates, p)
+		}
+	}
+	if len(candidates) == 0 {
+		candidates = soloBotPersonas
+	}
+	persona := candidates[rand.IntN(len(candidates))]
+
+	room.Seats[seatIndex] = domain.Seat{
+		SeatIndex: seatIndex,
+		PlayerID:  fmt.Sprintf("bot_%s_%d", room.RoomCode, seatIndex),
+		Nickname:  persona.Nickname,
+		Avatar:    persona.Avatar,
+		Level:     persona.Level,
+		Title:     persona.Title,
+		Online:    true,
+		IsBot:     true,
+	}
+	room.LastActiveAt = time.Now()
+	if err := s.saveRoom(room); err != nil {
+		return nil, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	return room, nil
+}
+
+// RemoveBotFromSeatByToken 允许好友房房主在候场阶段移除指定座位的人机（方便真人牌友加入）。
+func (s *RoomService) RemoveBotFromSeatByToken(roomCode string, token string, seatIndex int) (*domain.Room, error) {
+	playerID, ok := s.sessions.RestorePlayerID(token)
+	if !ok {
+		return nil, fmt.Errorf("invalid token")
+	}
+	room, ok := s.resolveRoom(roomCode)
+	if !ok {
+		return nil, fmt.Errorf("room not found")
+	}
+	if room.Solo {
+		return nil, fmt.Errorf("solo room manages bots automatically")
+	}
+	if room.Status != domain.RoomStatusWaiting {
+		return nil, fmt.Errorf("room not waiting")
+	}
+	if room.OwnerPlayerID != playerID {
+		return nil, fmt.Errorf("only owner can manage bots")
+	}
+	if seatIndex < 0 || seatIndex >= len(room.Seats) {
+		return nil, fmt.Errorf("invalid seat index")
+	}
+	if !room.Seats[seatIndex].IsBot {
+		return nil, fmt.Errorf("target seat is not a bot")
+	}
+
+	room.Seats[seatIndex] = domain.Seat{SeatIndex: seatIndex}
+	room.LastActiveAt = time.Now()
+	if err := s.saveRoom(room); err != nil {
+		return nil, err
+	}
+	s.broadcaster.PublishRoomSnapshot(room)
+	return room, nil
+}
+
 // SetSoloRoomPausedByToken 暂停或恢复单人房的人机行动与倒计时（用于打开结束确认弹窗时冻结牌局）。
 func (s *RoomService) SetSoloRoomPausedByToken(roomCode string, token string, paused bool) error {
 	playerID, ok := s.sessions.RestorePlayerID(token)
@@ -188,9 +290,9 @@ func isSoloRoomExpired(room *domain.Room, now time.Time) bool {
 	return !ref.IsZero() && now.Sub(ref) >= soloIdleExpiryDuration
 }
 
-// maybeTriggerBotBanter 在单人局人机行动或结算时低概率触发方言快捷语或扔互动道具彩蛋。
+// maybeTriggerBotBanter 在人机行动或结算时低概率触发方言快捷语或扔互动道具彩蛋（单人房与好友房补人机均生效）。
 func (s *RoomService) maybeTriggerBotBanter(room *domain.Room, actorSeat int, action domain.ActionType, settled bool) {
-	if room == nil || !room.Solo || actorSeat < 0 || actorSeat >= len(room.Seats) {
+	if room == nil || actorSeat < 0 || actorSeat >= len(room.Seats) {
 		return
 	}
 	social, ok := s.broadcaster.(botSocialBroadcaster)
@@ -221,9 +323,14 @@ func (s *RoomService) maybeTriggerBotBanter(room *domain.Room, actorSeat int, ac
 		social.PublishBotChat(room.RoomCode, actorSeat, seat.Nickname, seat.Avatar, phrase)
 	}
 	if propChance > 0 && rand.IntN(100) < propChance {
-		// 找真人玩家座位（默认 0）作为互动目标
-		targetSeat := 0
-		if targetSeat != actorSeat && room.Seats[targetSeat].PlayerID != "" {
+		humanTargets := make([]int, 0, len(room.Seats))
+		for idx, candidate := range room.Seats {
+			if idx != actorSeat && candidate.PlayerID != "" && !candidate.IsBot {
+				humanTargets = append(humanTargets, idx)
+			}
+		}
+		if len(humanTargets) > 0 {
+			targetSeat := humanTargets[rand.IntN(len(humanTargets))]
 			prop := botPropPool[rand.IntN(len(botPropPool))]
 			social.PublishBotProp(room.RoomCode, actorSeat, seat.Nickname, targetSeat, room.Seats[targetSeat].Nickname, prop)
 		}

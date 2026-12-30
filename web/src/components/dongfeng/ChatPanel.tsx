@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { MessageSquareText, Send, Sparkles, Volume2, X } from 'lucide-react'
-import { playQuickChatVoice, quickPhraseToChatKey } from '../../lib/sound'
+import { playQuickChatVoice, playRecordedVoice, quickPhraseToChatKey } from '../../lib/sound'
 import type { TableChatMessage } from '../../types/protocol'
 
 export const QUICK_CHAT_PHRASES: string[] = [
@@ -119,13 +119,27 @@ export function ChatPanel({ open, messages, onClose, onSend }: Props) {
               <li className="df-chat-empty">暂无消息</li>
             ) : (
               messages.map((item) => {
-                const hasVoice = Boolean(quickPhraseToChatKey(item.text))
+                const hasQuickVoice = Boolean(quickPhraseToChatKey(item.text))
+                const hasRecordedVoice = Boolean(item.audioUrl)
+                const secLabel = hasRecordedVoice
+                  ? `${Math.max(1, Math.round((item.audioDurationMs ?? 1000) / 1000))}"`
+                  : ''
                 return (
                   <li key={item.id} className="df-chat-msg">
                     <div className="df-chat-msg-head">
                       <strong>{item.nickname}</strong>
                       <div className="df-chat-msg-meta">
-                        {hasVoice ? (
+                        {hasRecordedVoice ? (
+                          <button
+                            type="button"
+                            className="df-chat-replay-btn"
+                            aria-label={`播放语音 ${secLabel}`}
+                            onClick={() => playRecordedVoice(item.audioUrl!)}
+                          >
+                            <Volume2 size={12} aria-hidden="true" />
+                            <span>播放 {secLabel}</span>
+                          </button>
+                        ) : hasQuickVoice ? (
                           <button
                             type="button"
                             className="df-chat-replay-btn"

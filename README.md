@@ -4,32 +4,53 @@
 
 # 🀄 Maja · 塞狗红中
 
-**基于 Go + React + WebSocket + Tauri 2.0 构建的多端实时在线私人麻将对战平台**
+**面向熟人局的多端实时在线私人麻将对战平台（Web / iOS PWA / Windows / macOS / Android）**
 
 **简体中文** | [English](./README_EN.md)
 
-[![Release](https://img.shields.io/badge/Version-v1.1.0-D97706?style=flat)](https://github.com/chaochaoxia/maja/releases)
+[![Release](https://img.shields.io/badge/Version-v1.2.0-D97706?style=flat)](https://github.com/chaochaoxia/maja/releases)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Gin](https://img.shields.io/badge/Gin-1.12-008ECF?logo=go&logoColor=white)](https://gin-gonic.com/)
 [![GORM](https://img.shields.io/badge/GORM-1.31-38BDF8)](https://gorm.io/)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Tauri](https://img.shields.io/badge/Tauri-2.0-FFC131?logo=tauri&logoColor=black)](https://v2.tauri.app/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 
-[项目介绍](#-项目介绍) · [核心功能全景](#-核心功能全景) · [双玩法与建房微调](#-双玩法与建房自定义微调) · [社交趣味体系](#-熟人社交趣味体系) · [管理后台与上帝视角回放](#-管理后台与上帝视角录像回放) · [架构设计](#-架构总览) · [多端打包与更新](#-多端客户端与打包指南) · [快速开始与部署](#-快速开始与生产部署)
+[版本迭代历程](#-版本迭代历程) · [界面预览](#-界面预览) · [双玩法规则速查](#-双玩法规则速查) · [多端打包与更新](#-多端打包与更新) · [快速开始与部署](#-快速开始与生产部署)
 
 </div>
 
 ---
 
-## 📖 项目介绍
+## 📋 版本迭代历程
 
-**Maja · 塞狗红中（SGMAJA）** 是一款面向熟人约局的实时联机私人麻将对战平台，支持 **Web / iOS（主屏全屏 PWA）/ macOS / Windows / Android** 全平台互通，采用 **Go 服务端权威状态机 + WebSocket 按视角快照投影** 架构。
+### `v1.2.0` — 好友系统、实时私聊、短语音与战绩海报
+- **好友系统 & 6 位好友号**：新老注册账号自动分配唯一 6 位数字好友号；注册表单新增账号实时可用性检测；支持按好友号或登录账号搜索添加与申请审批，大厅顶栏实时红点提醒。
+- **好友实时私聊 & 10 秒邀房弹窗**：竖屏单栏切换 / 横屏左右双栏好友中心，支持文字私聊、按住说话短语音条与房间邀请卡片；候场室可一键邀请好友，对方全局弹出 **10 秒倒计时邀房弹窗**（支持跨候场室自动切房，并针对房间已满、游戏中、已开局、重复进房等场景提供友好提示）；候场室点已登录玩家头像按关系互斥显示「发私聊」或「添加好友」，游客全面隔离。
+- **牌桌按住说话短语音**：服务端新增短语音上传与自动清理存储（牌桌 24h / 私聊 30 天）；38px 鎏金圆麦（竖屏左下 / 横屏右侧零遮挡），支持松开发送、上滑取消、动态声波 HUD、同桌声波气泡自动播放与历史回放，自动注入 Android 录音权限，游客禁止发语音。
+- **好友房补人机（混合对战）**：候场室空位支持房主一键补位 `塞狗肥 / 油 / 头家 / 外省` 人机并随时移除腾位，续局投票自动跳过人机且禁止转让房主给人机。
+- **个人历史战绩 & 国风战绩海报**：大厅新增「战绩」弹窗汇总完赛场次、大赢家次数、累计净分与单场最高；整场结算与历史战绩均支持纯 Canvas 2D 一键生成墨玉鎏金国风战绩海报（含大赢家 / 点炮慈善家 / 胡牌王荣誉栏），支持保存图片与移动端分享。
+- **Android 端版本更新提示**：`latest.json` 扩展 `android` 字段，APK 启动静默检测或设置页手动检查新版并一键下载安装。
 
-项目围绕「**塞狗红中**」抽象搞笑风格打造了完整的牌桌生态：从冷启动 4.5 秒哈士奇红中开场动画、**经典东风 + 红中百变**双玩法自定义建房，到**服务端智能托管**、**上滑拖牌出牌**、**熟人趣味排行榜**、**牌桌扔道具互动**、**12 枚多阶原创矢量成就徽章**，再到自带**四方位牌桌上帝视角录像回放**的管理员后台，开箱即用、运维可控。
+### `v1.1.1` — 动画提速、发布自动化与 Android 联网修复
+- **开场提速与资源缓存**：开场精灵图动画缩至 2 秒、四字出场时长减半；Nginx 为图片与音视频补充 7 天浏览器缓存。
+- **发版说明自动同步**：新增 [RELEASE_NOTES.md](./RELEASE_NOTES.md)，自动同步至 GitHub Releases 发布页与桌面端更新弹窗。
+- **修复 Android 正式包联网失败**：修正 Tauri 2 Android 模板默认 `usesCleartextTraffic="false"` 导致的注册/登录 `Failed to fetch` 与 WebSocket 连接失败，并补充 `network_security_config.xml` 兼容各国产 ROM。
+
+### `v1.1.0` — 单人游玩人机对战、大厅重构与全机型适配
+- **单人游玩 · 专属人机对战**：内置 `塞狗肥 / 油 / 头家 / 外省` 4 位随机人机与三档难度 AI，支持 18 句方言快捷语与扔道具彩蛋，可随时暂停/提前结束牌局，纯内存运行自动回收、不计经验与排行榜。
+- **大厅与视觉焕新**：重构大厅为游戏级 HUD 顶栏 + 2.5D 国风立体牌卡，重绘 4 枚塞狗红中原创矢量图标；开场动画升级为 384×384 高清 64 帧精灵图并加入塞狗趣味随机启动提示语；统一 `#042921` 无边框图标。
+- **全机型移动端适配**：优化竖屏/横屏候场室、个人资料、单人结算页与大厅导航栏交互，做到少下拉/零滚动、无横拉。
+- **性能与自动更新优化**：优化会话持久化（内存命中跳过重复写库 + 单条 Upsert）消除慢 SQL；桌面端自动更新新增国内服务器优先源并支持 HTTP 通道；修复 macOS 打包图标 RGBA 校验报错。
+
+### `v1.0.0` — 核心双玩法、社交趣味体系与多端互通
+- **双玩法引擎与自定义建房**：支持 **经典东风（136 张）** 与 **红中百变（112 张）**，建房可自定义局数、出牌限时、翻码/扎鸟码数、首轮跟张、无红中翻倍与密码房；支持在线房间大厅筛选与一键入座。
+- **伪 3D 牌桌与流畅交互**：四方位零遮挡弃牌区、选牌全局同张高亮、手机端上滑拖牌出牌与防误触、听牌静默灯泡与实时余张预览、3 套桌布与牌背热切换。
+- **服务端智能托管与房间生命周期**：真·服务端 AI 托管（离线/锁屏不中断）、意外退出一键重连、单端登录互踢、同座位顶号接管、房主转让、整场 `+4/+8/+16` 续局投票及 24 小时超时房间自动清理。
+- **三语音频与 iOS 兼容**：普通话 / 粤语 / 潮汕话三语报牌、3 首国潮 BGM 与智能压低（Audio Ducking）、iOS 物理静音键与锁屏中断自愈。
+- **社交趣味与成长体系**：4 榜趣味排行榜（雀神榜 / 点炮慈善家 / 红中批发王 / 流局大师）、12 枚 4 阶原创矢量成就徽章、LV.1–LV.10 抽象称号与全屏碰杠胡特效、牌桌扔互动道具（鲜花 / 干杯 / 闹钟 / 拖鞋）。
+- **管理后台与上帝视角回放**：管理员总览、房间与玩家管理、基于开局快照与操作日志的四方位牌桌上帝视角录像回放（支持切视角、倍速与单步）。
 
 ---
 
@@ -39,38 +60,26 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/assets/table-3d-preview.png" alt="伪 3D 塞狗红中牌桌、紧贴罗盘零遮挡弃牌区、立体印章与语音聊天气泡" width="420" />
+      <img src="./docs/assets/table-3d-preview.png" alt="伪 3D 塞狗红中牌桌" width="420" />
       <br />
-      <sub><b>伪 3D 牌桌 · 四方位零遮挡弃牌区、选牌全局同张高亮与语音气泡</b></sub>
+      <sub><b>伪 3D 牌桌 · 四方位弃牌区、全局同张高亮与语音气泡</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/assets/landscape-preview.png" alt="手机横屏 16:9 自适应 3D 牌桌与零遮挡弃牌布局" width="420" />
+      <img src="./docs/assets/landscape-preview.png" alt="手机横屏自适应牌桌" width="420" />
       <br />
-      <sub><b>手机横屏自适应 · 16:9 宽屏弃牌布局、上滑拖牌出牌与悬浮 HUD</b></sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="./docs/assets/vfx-zimo-preview.png" alt="LV.10 至尊御金自摸全屏特效、称号横幅与流金粒子" width="420" />
-      <br />
-      <sub><b>LV.10 至尊御金自摸特效 · 全屏称号横幅、流金光束与粒子雨</b></sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./docs/assets/vfx-gang-preview.png" alt="LV.9 极光幻彩明杠特效、能量环与六芒光阵" width="420" />
-      <br />
-      <sub><b>LV.9 极光幻彩明杠特效 · 专属能量光环、六芒阵与分级印章</b></sub>
+      <sub><b>手机横屏自适应 · 宽屏弃牌布局与上滑拖牌出牌</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="./docs/assets/lobby-preview.png" alt="塞狗红中游戏大厅、创建房间弹框与在线房间查找" width="420" />
+      <img src="./docs/assets/vfx-zimo-preview.png" alt="自摸全屏特效" width="420" />
       <br />
-      <sub><b>塞狗红中大厅 · 极简入口、未结束牌局一键重连与在线房间查找</b></sub>
+      <sub><b>LV.10 至尊御金自摸特效 · 称号横幅与粒子光束</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="./docs/assets/settlement-3d-preview.png" alt="单局结算弹窗、翻码/扎鸟、四维账单与等级经验晋升" width="420" />
+      <img src="./docs/assets/settlement-3d-preview.png" alt="单局结算与翻码" width="420" />
       <br />
-      <sub><b>本局结算 · 四家摊牌、翻码/扎鸟高亮、四维账单与成就解锁</b></sub>
+      <sub><b>本局结算 · 四家摊牌、翻码/扎鸟与成就解锁</b></sub>
     </td>
   </tr>
 </table>
@@ -78,138 +87,33 @@
 
 ---
 
-## ✨ 核心功能全景
-
-### 1. 丝滑牌桌交互与操作体验
-- **冷启动开场动画**：接入 768×768 无水印哈士奇红中开场视频（4.5s 压缩播 + 加粗鎏金进度条），检测到本地登录/游客缓存时停滞 1s 显示「正在自动登录…」后平滑进大厅；同会话仅播一次，支持右上角一键跳过，对局刷新与管理后台零打扰。
-- **选牌全局同张高亮**：点击或选中任意手牌时，四家弃牌河与碰杠副露区中所有相同牌张同步鎏金高亮，算余张一眼看清。
-- **手机端上滑拖牌出牌 + 误触防抖**：保留「单击起立、再点出牌」，同时支持移动端/触控屏按住手牌向上滑动超过阈值直接打出，松手低于阈值平滑回弹；内置连点防抖与出牌锁定，彻底杜绝误触连打。
-- **听牌静默灯泡与实时余张预览**：听牌后底部灯泡静默点亮显示听张数；14 张出牌阶段抬起手牌即时预览「打 X 听 Y（剩 Z 张）」，全听自动折叠展示「任意」。
-- **多主题与竖横屏自适应**：支持 `翡翠玉堂` / `朱漆东风` / `青瓷雅室` 3 套桌布与 3 款牌背热切换；竖屏/横屏双布局零遮挡，设置与建房弹窗均采用固定顶栏 + 独立滚动区设计。
-
-### 2. 服务端智能托管（离线不掉链子）
-- **真·服务端 AI 托管**：点击牌桌底部「托管」后由 Go 服务端接管，即使锁屏、切后台或临时掉线也会按 `0.9s` 拟人节奏自动出牌/响应；玩家手动点牌或响应时自动退出托管，绝不抢操作。
-- **智能出牌策略**：能自摸胡立刻胡（含四红中直胡）→ 未听牌优先暗杠/补杠（严守不杠红中）→ 一手可听时遍历最优听牌打法（按剩余可胡张数 > 听口数 > 番数择优）→ 未听牌综合评估面子/搭子/对子价值，死保红中、优先打孤立字牌与牌河已现熟张；响应阶段能胡必胡、已听不拆听、按需碰杠。
-
-### 3. 在线房间、密码房、登录缓存与账号安全
-- **弹框化建房 + 在线房间大厅**：大厅首页保持极简，点击「创建房间」弹出配置窗口，支持设密码保护或公开创建；「在线房间」支持按房号/房主昵称/玩法筛选当前候场房间，公开房一键入座，密码房校验后入座。
-- **登录态缓存与意外退出一键重连**：登录账号与游客身份均自动缓存直达大厅；若对局中意外关闭/切后台重进，大厅顶部自动弹出「检测到未结束牌局 · 一键重连」横幅，一键回到原座位继续打。
-- **单端登录互踢 & 同房防重入**：同一账号在新设备登录自动失效旧端凭证；同账号禁止重复加入同一房间；同座位多开标签页触发 WS 顶号接管（旧连接收到明确提示且不误判离线）。
-- **完整房间生命周期**：支持 2–4 人自由选座、单人满座练习、房主转让、单局结束后提前解散结算、整场结束发起 `+4 / +8 / +16` 局全员续局（总分累积），以及 24 小时超时房间（含 `waiting` / `playing` / `finished`）自动清理。
-
-### 4. 音频系统与 iOS 深度兼容
-- **三语报牌 + 物理音效 + 10 条快捷语音语录**：内置普通话、粤语、潮汕话完整 39 词语音包，叠加 Web Audio 合成牌桌音效与全桌同步语音聊天气泡（支持历史消息点击重播）。
-- **3 首国潮 BGM + 智能压低（Audio Ducking）**：内置 `塞狗夜宴`、`红中战鼓`、`夜市搓麻` 无缝循环 BGM；报牌或语音语录响起时 `45ms` 快速压低至 `28%`，播完后 `240ms` 柔和回弹。
-- **iOS 静音键与中断自愈**：显式声明 `ambient` 音频会话且 iOS 端全程走 Web Audio API，严格遵循 iPhone 物理静音开关；检测到锁屏/切后台 `interrupted` 或 `resume()` 挂起超时时自动重建 `AudioContext`，告别无声需重启。
-
----
-
-## 🀄 双玩法与建房自定义微调
-
-建房弹框支持在 **经典东风** 与 **红中百变** 之间切换，并按玩法提供实时生效的自定义微调选项（持久化至房间配置）：
+## 🀄 双玩法规则速查
 
 | 维度 | 经典东风（`classic` · 136 张） | 红中百变（`hongzhong` · 112 张） |
 | --- | --- | --- |
-| **牌张与胡法** | 万/条/筒 + 东南西北 + 中发白；只碰杠不吃；支持自摸、点炮、一炮多响、抢补杠胡 | 万/条/筒 + 4 张百变红中；**仅自摸**；四红中轮到出牌直胡；打出红中二次确认且他家不可碰杠 |
-| **码牌规则（可微调）** | 默认**翻 1 码**（1=+10、2–5/字=+5、6–9=面值）；**可选改为扎鸟 4 / 6 / 8 码（命中 1/5/9/东 每码 +1）** | 扎鸟多码，支持微调 **4 码 / 6 码 / 8 码（默认）**（命中 **1/5/9/红中** 每码 +1） |
-| **倍数规则** | 十三幺 `13×` · 天/地胡 `10×` · 七小对/碰碰胡/混一色/三元/四喜/杠上开花/杠后点炮 `2×`（取最高） | 大牌均 `1×`；**无红中自摸翻倍 2×（建房可微调开启/关闭）** |
-| **首轮跟张（可微调）** | 默认开启（庄家首打后三家依次跟同张，庄家赔每家 1 分），**建房可关闭** | 默认关闭 |
-| **出牌限时（可微调）** | 支持 **15 秒 / 30 秒（默认）/ 60 秒**；响应限时固定 10 秒 | 同左 |
-| **通用杠分** | 暗杠每家 `2` 分 · 补杠每家 `1` 分 · 明杠放杠者 `3` 分 | 同左 |
+| **牌张与胡法** | 万/条/筒 + 东南西北 + 中发白；碰杠不吃；支持自摸、点炮、一炮多响、抢补杠胡 | 万/条/筒 + 4 张百变红中；**仅自摸**；四红中直胡；打出红中二次确认且他家不可碰杠 |
+| **码牌规则（可微调）** | 默认翻 1 码（1=+10、2–5/字=+5、6–9=面值）；可选扎鸟 4/6/8 码（1/5/9/东） | 扎鸟 4 / 6 / 8 码（默认 8 码，命中 1/5/9/红中 每码 +1） |
+| **倍数与杠分** | 十三幺 `13×` · 天/地胡 `10×` · 七小对/碰碰胡/混一色等 `2×`（取最高）；暗杠 2 / 补杠 1 / 明杠 3 | 无红中自摸 `2×`（可关闭）；暗杠 2 / 补杠 1 / 明杠 3 |
+| **出牌限时** | 15 / 30（默认）/ 60 秒；响应限时 10 秒 | 同左 |
 
 ---
 
-## 🎉 熟人社交趣味体系
+## 📱 多端打包与更新
 
-### 1. 大厅熟人趣味排行榜（竖横屏双适配）
-大厅顶部「趣味榜单」支持查看 4 个实时分榜（登录玩家底部展示「我的排名」）：
-- **👑 雀神榜**：按累计胡牌数、经验与胜率排序
-- **🔥 点炮慈善家**：按累计点炮次数与慈善率排序
-- **✨ 红中批发王**：按累计摸/持红中张数与场均红中排序
-- **🌊 流局大师**：按累计参与流局次数与流局率排序
-
-### 2. 牌桌互动扔道具
-点击任意对手头像名片，底部可一键送出 4 种互动道具：**💐 鲜花**、**🍻 干杯**、**⏰ 闹钟**、**🩴 拖鞋**。服务端全桌广播 `table.prop`，客户端按四家头像实时坐标播放二次贝塞尔抛物线飞行动画、命中气泡文案与 Web Audio 合成音效（内置 1.4s 防刷屏冷却）。
-
-### 3. 12 枚原创矢量成就徽章（4 阶视觉升级）
-所有 12 枚徽章均为独立设计的八角御牌矢量 SVG 图标，按 **未解锁 → Lv.1 墨铜 → Lv.2 霜银 → Lv.3 鎏金 → Lv.4 传说紫金（外星芒呼吸光效）** 逐级进化：
-- **6 枚多阶升级徽章**（自动复用历史战绩点亮）：`天选胡牌圣体`（累计胡牌）、`点炮慈善大师`（累计点炮）、`红中进货渠道`（累计红中）、`牌墙清道夫`（累计流局）、`自摸永动机`（累计自摸）、`牌桌钉子户`（累计小局）。
-- **6 枚名场面传说徽章**：`四中直接下班`（四红中直胡）、`纯血零赖战神`（无红中自摸）、`杠完就胡离谱`（杠上开花）、`一炮全桌买单`（一炮多响）、`抓鸟雷达满格`（单局扎中 ≥ 6 码）、`焊死庄家位`（同场连续坐庄 3 把）。
-- 结算新解锁或升阶时牌桌顶部滑出提示横幅，个人资料卡「成就徽章」页签展示完整徽章墙，牌桌点击对手头像亦可查看对方最高阶的 4 枚精选徽章。
-
-### 4. LV.1–LV.10 抽象称号体系
-登录账号完成 1 小局 `+1 EXP`、胡牌额外 `+1 EXP`，逐步解锁抽象称号与 5 档碰杠胡全屏特效（可在「等级图鉴」随时预览各等级特效）：
-
-| 等级 | 称号 | 所需经验 | 等级 | 称号 | 所需经验 |
-| :---: | --- | :---: | :---: | --- | :---: |
-| **LV.1** | 纯血大冤种 | 0 | **LV.6** | 红中批发商 | 450 |
-| **LV.2** | 麻将绝缘体 | 30 | **LV.7** | 牌桌土匪头 | 680 |
-| **LV.3** | 见牌就碰怪 | 80 | **LV.8** | 发牌机亲戚 | 980 |
-| **LV.4** | 已读乱胡王 | 160 | **LV.9** | 人形自走挂 | 1400 |
-| **LV.5** | 暗中扣牌鼠 | 280 | **LV.10** | 万物皆可胡 | 2000 |
-
----
-
-## 🛡️ 管理后台与上帝视角录像回放
-
-账号角色为 `admin`（`users.role = 'admin'`）时，大厅左上角出现「管理后台」入口（`/admin`），沿用墨玉鎏金暗色风格：
-- **实时总览**：在线人数、活跃房间、注册用户与对局统计。
-- **房间管理**：支持按 `joinCode` / `roomCode` 反查、分页浏览进行中/候场/已结束及已解散的历史房间，支持强制解散或提前结算。
-- **玩家管理**：用户列表搜索、修改昵称/经验/角色、重置头像/密码、封禁与解封。
-- **上帝视角录像回放与日志排查**：基于开局快照 + 操作日志还原真实四方位牌桌画面（明牌展示四家手牌顺序、朝向、副露、弃牌河与中央罗盘），支持**自由切换任意玩家主视角**、单步前进/后退、`0.5x / 1x / 2x` 倍速播放、进度条拖拽及异常/超时操作日志筛选。
-
----
-
-## 🏛️ 架构总览
-
-```mermaid
-flowchart LR
-    Clients["多端客户端<br/>Web / iOS PWA / macOS / Windows / Android<br/>(React 18 + Vite + Tauri 2.0)"]
-    Nginx["Nginx 反向代理<br/>入口 HTML 禁缓存 / assets 长缓存 / /api /ws"]
-
-    subgraph Server["Go 服务端 (Gin + gorilla/websocket)"]
-        HTTP["HTTP REST API<br/>认证 / 房间 / 排行榜 / 管理员接口"]
-        WS["WebSocket Hub & Handler<br/>视角快照 / 聊天 / 托管 / 扔道具 / 顶号接管"]
-        Auth["AuthService<br/>bcrypt / 长期会话 / 等级 / 趣味榜单 / 12成就"]
-        Service["RoomService & Trustee & AdminService<br/>房间生命周期 / 服务端智能托管 / 录像回放"]
-        Runtime["RoomRuntime Registry<br/>房间级互斥锁 / 版本化超时调度"]
-        Engine["Engine & Rules & TrusteeAI<br/>经典东风 & 红中百变双规则引擎 + AI 决策"]
-    end
-
-    DB[("MySQL 8.0 (GORM · 9 张表)<br/>用户 / 会话 / 房间 / 运行态 / 结算 / 开局快照 / 操作日志")]
-
-    Clients <-->|"HTTP / WS"| Nginx
-    Nginx <--> HTTP
-    Nginx <--> WS
-    HTTP --> Auth
-    HTTP --> Service
-    WS <--> Service
-    Service <--> Auth
-    Service <--> Runtime
-    Service --> Engine
-    Auth <--> DB
-    Service <--> DB
-```
-
----
-
-## 📱 多端客户端与打包指南
-
-原生客户端复用 `web/` 前端与 `src-tauri/` 工程，后端地址通过 `VITE_API_BASE_URL` 注入（`web/.env.desktop` 已忽略入库）：
+客户端复用 `web/` 前端与 `src-tauri/` 工程，后端地址通过 `VITE_API_BASE_URL` 注入：
 
 ```bash
 cp web/.env.desktop.example web/.env.desktop
-# 将 VITE_API_BASE_URL 修改为你的线上后端地址
 ```
 
 | 平台 | 产物 | 构建 / 使用方式 |
 | --- | --- | --- |
-| **macOS** | `Maja.app` / `.dmg` | `npm --prefix web run desktop:build`（调试：`desktop:dev`） |
-| **Windows** | `Maja_*_x64-setup.exe` / `.msi` | Windows 执行 `npm --prefix web run desktop:build:win` 或 GitHub Actions 云端构建 |
-| **Android** | 已签名 `.apk` | `npm --prefix web run android:init` 后 `android:build` 或 GitHub Actions 云端构建 |
-| **iOS** | 主屏全屏 PWA | Safari 打开线上地址 →「分享 → 添加到主屏幕」即可全屏运行（Nginx 已为入口 HTML 禁用缓存，杀后台重开即同步最新版） |
+| **macOS** | `.dmg` / `.app.tar.gz` | `npm --prefix web run desktop:build` |
+| **Windows** | `.exe` / `.msi` | `npm --prefix web run desktop:build:win` 或 GitHub Actions |
+| **Android** | 已签名 `.apk` | `npm --prefix web run android:init` 后 `android:build` 或 GitHub Actions |
+| **iOS** | 主屏全屏 PWA | Safari 打开线上地址 →「添加到主屏幕」 |
 
-支持通过 [.github/workflows/desktop-build.yml](./.github/workflows/desktop-build.yml) 自动构建多端安装包并发布到 GitHub Releases，配合 [deploy/sync-downloads.sh](./deploy/sync-downloads.sh) 同步到私人服务器 `/var/www/maja/downloads/` 实现国内高速直连与桌面端双源自动更新。
+通过 [.github/workflows/desktop-build.yml](./.github/workflows/desktop-build.yml) 支持全平台或单平台构建发布至 GitHub Releases，配合 [deploy/sync-downloads.sh](./deploy/sync-downloads.sh) 同步到私人服务器实现国内直连下载与双源更新。
 
 ---
 
@@ -218,66 +122,47 @@ cp web/.env.desktop.example web/.env.desktop
 ### 环境要求
 - **Go** `1.26+` · **Node.js** `22+` · **MySQL** `8.0+`（可选，未配置 DSN 时自动降级内存模式）
 
-### 本地开发
+### 本地开发与测试
 ```bash
 cp .env.example .env
-# macOS / Linux
+# macOS / Linux 启动前后端
 chmod +x start.sh && ./start.sh
-# Windows
+# Windows 启动前后端
 start.bat
-```
-启动后访问 `http://127.0.0.1:5173/`（前端开发代理默认转发 `/api` 与 `/ws` 至 `127.0.0.1:1127`）。
 
-### 运行测试
-```bash
-# 后端全量单测
+# 后端与前端测试及构建
 GO111MODULE=on go test ./...
-
-# 前端全量单测（Vitest + Testing Library）与生产构建
 npm --prefix web test -- --run && npm --prefix web run build
 ```
 
 ### 生产部署
 ```bash
-# 1. 后端 Docker 容器（支持接入外部 MySQL Docker 内网并配置连接池）
+# 1. 启动后端 Docker 容器
 docker compose up -d --build
 curl http://127.0.0.1:1127/health
 
-# 2. 前端构建与静态产物发布
+# 2. 构建并发布前端静态资源
 ./deploy-web.sh
 ```
-将 [deploy/nginx/maja.conf](./deploy/nginx/maja.conf) 放入服务器 Nginx 配置目录并重载 `sudo nginx -t && sudo nginx -s reload`（已内置 `/index.html` 禁缓存、`/assets/` 30 天强缓存、`/downloads/` 客户端下载与 `/ws/` 长连接代理）。
+Nginx 参考配置见 [deploy/nginx/maja.conf](./deploy/nginx/maja.conf)，数据库建表参考见 [docs/db/create.sql](./docs/db/create.sql)（服务启动时 GORM 亦会自动迁移全部 11 张表）。
 
 ---
 
-## 🧭 文档与目录导航
-
-| 文档 | 说明 |
-| --- | --- |
-| [README_EN.md](./README_EN.md) | English README |
-| [docs/PRODUCT.md](./docs/PRODUCT.md) | 产品定位、用户旅程与规则细则 |
-| [docs/TECHNICAL.md](./docs/TECHNICAL.md) | 系统架构、状态机引擎、并发超时与协议实现 |
-| [START.md](./START.md) | 本地开发脚本与 Docker 部署速查 |
-| [docs/db/create.sql](./docs/db/create.sql) | MySQL 建表 DDL 参考（服务启动亦会自动迁移） |
+## 📁 目录结构
 
 ```text
 maja/
-├── cmd/server/                   # 后端入口（配置、MySQL 连接池、AuthService、Hub、Router）
+├── cmd/server/                   # Go 后端入口（配置、MySQL、Auth/Room/Social 服务与 WS Hub）
 ├── internal/
-│   ├── config/                   # .env 与环境变量加载
-│   ├── domain/                   # 领域模型（User/成就/等级、Room/RuleConfig、RoundState、Result）
-│   ├── rules/                    # 原子麻将规则判定（碰/明杠/暗杠/补杠/优先级/流局）
-│   ├── engine/                   # 经典东风 & 红中百变双规则引擎 + 智能托管 AI（trustee_ai.go）
-│   ├── runtime/                  # 房间级互斥锁与乐观版本号超时调度
-│   ├── service/                  # Auth、Room、Trustee、Leaderboard、Admin 业务服务与复盘日志
-│   ├── store/                    # GORM MySQL 仓储（9 张业务表，主键索引与按需列投影优化）
-│   └── transport/
-│       ├── http/                 # Gin REST API（认证/房间/榜单/管理后台）与 CORS 中间件
-│       └── ws/                   # WebSocket Hub、视角快照、聊天/托管/扔道具与顶号接管
+│   ├── domain/                   # 领域模型（用户/好友/私聊/成就、房间、牌局状态、结算）
+│   ├── rules/ & engine/          # 经典东风 & 红中百变双规则引擎与 AI 决策
+│   ├── runtime/                  # 房间级互斥锁与版本化超时调度
+│   ├── service/                  # Auth、Room、Bot、Trustee、History、Social、Leaderboard、Admin 服务
+│   ├── store/                    # GORM MySQL 仓储（11 张表）
+│   └── transport/                # Gin REST API（含短语音存储与好友接口）与 Room/User WebSocket
 ├── web/                          # React 18 + TypeScript + Vite + PWA 前端工程
-│   ├── public/                   # 无边框塞狗红中图标、开场动画 MP4、牌面 SVG、三语语音与国潮 BGM
-│   └── src/                      # 大厅、候场、伪 3D 牌桌、排行榜、成就徽章、管理后台与上帝视角回放
-├── src-tauri/                    # Tauri 2.0 跨平台原生工程（macOS / Windows / Android）
-├── deploy/                       # Nginx 配置模板与客户端发布同步脚本
-└── docs/                         # 产品文档、技术文档、数据库脚本与预览截图
+├── src-tauri/                    # Tauri 2.0 跨端工程（macOS / Windows / Android）
+├── scripts/                      # Tauri 构建、Android 权限/明文策略修补、latest.json 生成脚本
+├── deploy/                       # Nginx 配置模板与安装包同步脚本
+└── docs/                         # 界面预览图与数据库初始化脚本
 ```

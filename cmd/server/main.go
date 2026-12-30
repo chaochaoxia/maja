@@ -41,10 +41,23 @@ func main() {
 	_ = roomService.RestoreFromRepository()
 	roomService.StartExpiredRoomSweep()
 	roomSocketHandler := appws.NewHandler(roomService, sessions, roomHub)
+	userHub := appws.NewUserHub(authService)
+	var socialRepo store.SocialRepository
+	if repo != nil {
+		if typed, ok := repo.(store.SocialRepository); ok {
+			socialRepo = typed
+		}
+	}
+	socialService := service.NewSocialService(authService, roomService, socialRepo, userHub)
+	if err := socialService.RestoreFromRepository(); err != nil {
+		log.Printf("social restore warning: %v", err)
+	}
 	router := apphttp.NewRouter(&apphttp.Dependencies{
 		RoomService:       roomService,
 		AuthService:       authService,
+		SocialService:     socialService,
 		RoomSocketHandler: roomSocketHandler.Handle,
+		UserSocketHandler: userHub.Handle,
 		WSStats:           roomHub,
 	})
 	_ = router.Run(cfg.Port)

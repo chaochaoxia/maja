@@ -10,8 +10,12 @@ type Dependencies struct {
 	RoomService roomService
 	// AuthService 表示 HTTP 层依赖的用户认证与等级服务。
 	AuthService authService
+	// SocialService 表示好友系统、私聊与实时邀房服务。
+	SocialService socialService
 	// RoomSocketHandler 表示房间 WebSocket 连接入口处理函数。
 	RoomSocketHandler gin.HandlerFunc
+	// UserSocketHandler 表示用户级全局推送 WebSocket 连接入口处理函数。
+	UserSocketHandler gin.HandlerFunc
 	// WSStats 表示可选的 WebSocket 连接统计提供方。
 	WSStats wsStatsProvider
 }
